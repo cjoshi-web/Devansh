@@ -9,6 +9,7 @@
 
 import { ICONS } from './icons.js';
 import { QUICK_SYMBOLS, searchSymbols } from './api.js';
+import { RENKO_AUTO_PRESETS } from './chartTypes.js';
 import { AVAILABLE_INDICATORS, getIndicatorDefinition } from '../indicators/registry.js';
 import {
   CUSTOM_UNITS,
@@ -526,7 +527,19 @@ export function createUIController(callbacks) {
     return favs;
   }
 
-  function formatRenkoModeTag(renkoBoxMode, atrLen, pctVal) {
+  function formatRenkoModeTag(renkoBoxMode, atrLen, pctVal, autoPreset, bricksPerDay) {
+    if (renkoBoxMode === 'auto_vol') {
+      const bpd = bricksPerDay ?? RENKO_AUTO_PRESETS[autoPreset] ?? 14;
+      const lbl =
+        autoPreset === 'scalp'
+          ? 'Scalp'
+          : autoPreset === 'swing'
+            ? 'Swing'
+            : autoPreset === 'custom'
+              ? 'Custom'
+              : 'Intraday';
+      return `Auto ${lbl} ${bpd}B`;
+    }
     if (renkoBoxMode === 'fixed') return 'Fixed';
     if (renkoBoxMode === 'pct_ltp') return `${pctVal ?? 0.25}% LTP`;
     if (renkoBoxMode === 'pct_compounding') return `${pctVal ?? 0.25}% Comp.`;
@@ -714,7 +727,19 @@ export function createUIController(callbacks) {
     if (resultInfo && Number.isFinite(resultInfo.boxSize) && resultInfo.boxSize > 0) {
       const banner = document.createElement('div');
       banner.className = 'info-banner';
-      if (resultInfo.boxMode === 'fixed') {
+      if (resultInfo.boxMode === 'auto_vol') {
+        const bpd = resultInfo.autoBricksPerDay ?? 14;
+        const pName =
+          resultInfo.autoPreset === 'scalp'
+            ? 'Scalp'
+            : resultInfo.autoPreset === 'swing'
+              ? 'Swing'
+              : resultInfo.autoPreset === 'custom'
+                ? 'Custom'
+                : 'Intraday';
+        const dVolTxt = resultInfo.dailyVol > 0 ? ` · Daily Vol: ${formatPrice(resultInfo.dailyVol)}` : '';
+        banner.textContent = `Renko Brick Size: ${formatPrice(resultInfo.boxSize)} (Auto ${pName} · ${bpd} B/day${dVolTxt})`;
+      } else if (resultInfo.boxMode === 'fixed') {
         banner.textContent = `Renko Brick Size: ${formatPrice(resultInfo.boxSize)} (Fixed)`;
       } else if (resultInfo.boxMode === 'pct_ltp') {
         banner.textContent = `Renko Brick Size: ${formatPrice(resultInfo.boxSize)} (${resultInfo.pctValue}% LTP)`;
@@ -747,15 +772,21 @@ export function createUIController(callbacks) {
     const inputRefs = {};
     const fieldWraps = {};
 
+    function evalShowWhen(cond) {
+      if (!cond) return true;
+      const controller = inputRefs[cond.key];
+      const currentVal = controller ? controller.value : params[cond.key];
+      const baseMatch = Array.isArray(cond.in)
+        ? cond.in.includes(currentVal)
+        : currentVal === cond.equals;
+      if (!baseMatch) return false;
+      return cond.and ? evalShowWhen(cond.and) : true;
+    }
+
     function syncConditionalFields() {
       for (const entry of Object.values(fieldWraps)) {
         if (!entry.showWhen) continue;
-        const controller = inputRefs[entry.showWhen.key];
-        const currentVal = controller ? controller.value : params[entry.showWhen.key];
-        const matches = Array.isArray(entry.showWhen.in)
-          ? entry.showWhen.in.includes(currentVal)
-          : currentVal === entry.showWhen.equals;
-        entry.wrap.classList.toggle('hidden', !matches);
+        entry.wrap.classList.toggle('hidden', !evalShowWhen(entry.showWhen));
       }
     }
 
@@ -774,6 +805,16 @@ export function createUIController(callbacks) {
         inp.max = String(field.max ?? 100000);
         inp.step = String(field.step ?? 1);
         inp.value = String(params[field.key]);
+
+        if (field.key === 'renkoBricksPerDay') {
+          inp.addEventListener('input', () => {
+            const presetSel = inputRefs.renkoAutoPreset;
+            if (!presetSel) return;
+            const n = Number(inp.value);
+            const matched = Object.entries(RENKO_AUTO_PRESETS).find(([, v]) => v === n);
+            presetSel.value = matched ? matched[0] : 'custom';
+          });
+        }
 
         inputRefs[field.key] = inp;
         fieldWraps[field.key] = { wrap, showWhen: field.showWhen };
@@ -820,7 +861,15 @@ export function createUIController(callbacks) {
         }
 
         populateSelectOptions(params[field.key]);
-        sel.addEventListener('change', syncConditionalFields);
+        sel.addEventListener('change', () => {
+          if (field.key === 'renkoAutoPreset' && inputRefs.renkoBricksPerDay) {
+            const presetNum = RENKO_AUTO_PRESETS[sel.value];
+            if (presetNum) {
+              inputRefs.renkoBricksPerDay.value = String(presetNum);
+            }
+          }
+          syncConditionalFields();
+        });
 
         inputRefs[field.key] = sel;
         fieldWraps[field.key] = { wrap, showWhen: field.showWhen };
@@ -1080,7 +1129,20 @@ export function createUIController(callbacks) {
     const liveAtrInfo = document.createElement('div');
     liveAtrInfo.className = 'info-banner';
     const pctLabel = state.renko.pctValue ?? 0.25;
-    if (state.renko.boxMode === 'pct_ltp') {
+    if (state.renko.boxMode === 'auto_vol') {
+      const bpd = state.renko.autoBricksPerDay ?? 14;
+      const pName =
+        state.renko.autoPreset === 'scalp'
+          ? 'Scalp'
+          : state.renko.autoPreset === 'swing'
+            ? 'Swing'
+            : state.renko.autoPreset === 'custom'
+              ? 'Custom'
+              : 'Intraday';
+      const volStr = state.currentDailyVol > 0 ? `  ·  Daily Vol: ${formatPrice(state.currentDailyVol)}` : '';
+      liveAtrInfo.textContent =
+        `Active Brick Value: ${formatPrice(state.currentBoxSize)} (Auto ${pName} · ${bpd} B/day)${volStr}`;
+    } else if (state.renko.boxMode === 'pct_ltp') {
       liveAtrInfo.textContent =
         `Active Brick Value: ${formatPrice(state.currentBoxSize)} (${pctLabel}% of LTP)  ·  ATR(${state.renko.atrLength}): ${formatPrice(state.currentAtrValue)}`;
     } else if (state.renko.boxMode === 'pct_compounding') {
@@ -1098,7 +1160,7 @@ export function createUIController(callbacks) {
     const explain = document.createElement('div');
     explain.className = 'setting-desc';
     explain.textContent =
-      'Choose how Renko bricks are sized: ATR (Wilder ATR), Traditional Fixed Size, Percentage (LTP) for a constant % of latest price, or Percentage (Compounding) where each brick scales by % of the previous brick.';
+      'Auto Volatility (Daily ATR) automatically scales brick size for any stock or index (Scalp, Intraday, Swing, or Custom Bricks/Day) to keep intraday noise low. Or choose ATR, Fixed Size, or Percentage.';
     card.appendChild(explain);
 
     const grid = document.createElement('div');
@@ -1112,7 +1174,8 @@ export function createUIController(callbacks) {
     const modeSelect = document.createElement('select');
     modeSelect.className = 'form-select';
     modeSelect.innerHTML = `
-      <option value="atr">ATR (TradingView Default)</option>
+      <option value="auto_vol">Auto Volatility (Daily ATR Target)</option>
+      <option value="atr">ATR (Chart Timeframe)</option>
       <option value="fixed">Traditional (Fixed Size)</option>
       <option value="pct_ltp">Percentage (LTP)</option>
       <option value="pct_compounding">Percentage (Compounding)</option>
@@ -1120,6 +1183,51 @@ export function createUIController(callbacks) {
     modeSelect.value = state.renko.boxMode;
     modeField.appendChild(modeLabel);
     modeField.appendChild(modeSelect);
+
+    const autoPresetField = document.createElement('div');
+    autoPresetField.className = 'form-field';
+    const autoPresetLabel = document.createElement('label');
+    autoPresetLabel.className = 'form-label';
+    autoPresetLabel.textContent = 'Auto Style Preset';
+    const autoPresetSelect = document.createElement('select');
+    autoPresetSelect.className = 'form-select';
+    autoPresetSelect.innerHTML = `
+      <option value="scalp">Scalp (Fast · 24 bricks/day)</option>
+      <option value="intraday">Intraday (Balanced · 14 bricks/day)</option>
+      <option value="swing">Swing (Trend · 6 bricks/day)</option>
+      <option value="custom">Custom Bricks / Day</option>
+    `;
+    autoPresetSelect.value = state.renko.autoPreset || 'intraday';
+    autoPresetField.appendChild(autoPresetLabel);
+    autoPresetField.appendChild(autoPresetSelect);
+
+    const bricksPerDayField = document.createElement('div');
+    bricksPerDayField.className = 'form-field';
+    const bricksPerDayLabel = document.createElement('label');
+    bricksPerDayLabel.className = 'form-label';
+    bricksPerDayLabel.textContent = 'Target Bricks / Day (Custom or Override)';
+    const bricksPerDayInput = document.createElement('input');
+    bricksPerDayInput.type = 'number';
+    bricksPerDayInput.className = 'form-input';
+    bricksPerDayInput.min = '2';
+    bricksPerDayInput.max = '120';
+    bricksPerDayInput.step = '1';
+    bricksPerDayInput.value = String(state.renko.autoBricksPerDay ?? 14);
+    bricksPerDayField.appendChild(bricksPerDayLabel);
+    bricksPerDayField.appendChild(bricksPerDayInput);
+
+    autoPresetSelect.addEventListener('change', () => {
+      const presetVal = RENKO_AUTO_PRESETS[autoPresetSelect.value];
+      if (presetVal) {
+        bricksPerDayInput.value = String(presetVal);
+      }
+    });
+
+    bricksPerDayInput.addEventListener('input', () => {
+      const n = Number(bricksPerDayInput.value);
+      const matched = Object.entries(RENKO_AUTO_PRESETS).find(([, v]) => v === n);
+      autoPresetSelect.value = matched ? matched[0] : 'custom';
+    });
 
     const atrField = document.createElement('div');
     atrField.className = 'form-field';
@@ -1167,6 +1275,8 @@ export function createUIController(callbacks) {
 
     function syncVisibility() {
       const mode = modeSelect.value;
+      autoPresetField.classList.toggle('hidden', mode !== 'auto_vol');
+      bricksPerDayField.classList.toggle('hidden', mode !== 'auto_vol');
       atrField.classList.toggle('hidden', mode !== 'atr');
       fixedField.classList.toggle('hidden', mode !== 'fixed');
       pctField.classList.toggle('hidden', mode !== 'pct_ltp' && mode !== 'pct_compounding');
@@ -1175,6 +1285,8 @@ export function createUIController(callbacks) {
     syncVisibility();
 
     grid.appendChild(modeField);
+    grid.appendChild(autoPresetField);
+    grid.appendChild(bricksPerDayField);
     grid.appendChild(atrField);
     grid.appendChild(fixedField);
     grid.appendChild(pctField);
@@ -1193,6 +1305,8 @@ export function createUIController(callbacks) {
         atrLength: 5,
         fixedBoxSize: state.currentAtrValue || 50,
         pctValue: 0.25,
+        autoPreset: 'intraday',
+        autoBricksPerDay: 14,
       });
       closeAllModals();
     });
@@ -1202,12 +1316,16 @@ export function createUIController(callbacks) {
     saveBtn.className = 'primary-btn';
     saveBtn.textContent = 'Apply Settings';
     saveBtn.addEventListener('click', () => {
-      const validModes = new Set(['atr', 'fixed', 'pct_ltp', 'pct_compounding']);
+      const validModes = new Set(['atr', 'auto_vol', 'fixed', 'pct_ltp', 'pct_compounding']);
       const selectedMode = validModes.has(modeSelect.value) ? modeSelect.value : 'atr';
       const rawPct = Number(pctInput.value);
       const clampedPct = Number.isFinite(rawPct) ? Math.max(0.02, Math.min(50, rawPct)) : 0.25;
+      const rawBpd = Number(bricksPerDayInput.value);
+      const clampedBpd = Number.isFinite(rawBpd) ? Math.max(2, Math.min(120, Math.round(rawBpd))) : 14;
       callbacks.onUpdateRenkoSettings({
         boxMode: selectedMode,
+        autoPreset: autoPresetSelect.value || 'intraday',
+        autoBricksPerDay: clampedBpd,
         atrLength: Math.max(1, Math.min(100, Number(atrInput.value) || 5)),
         fixedBoxSize: Math.max(0.01, Number(fixedInput.value) || state.currentAtrValue || 50),
         pctValue: clampedPct,
@@ -1242,7 +1360,18 @@ export function createUIController(callbacks) {
     const chartInfoEl = document.getElementById('legend-chart-info');
     if (chartType === 'renko' && renkoInfo) {
       chartInfoEl.classList.remove('hidden');
-      if (renkoInfo.boxMode === 'fixed') {
+      if (renkoInfo.boxMode === 'auto_vol') {
+        const bpd = renkoInfo.autoBricksPerDay ?? 14;
+        const lbl =
+          renkoInfo.autoPreset === 'scalp'
+            ? 'Scalp'
+            : renkoInfo.autoPreset === 'swing'
+              ? 'Swing'
+              : renkoInfo.autoPreset === 'custom'
+                ? 'Custom'
+                : 'Intraday';
+        chartInfoEl.textContent = `Renko · Brick Size: ${formatPrice(renkoInfo.boxSize)} (Auto ${lbl} · ${bpd}B/d)`;
+      } else if (renkoInfo.boxMode === 'fixed') {
         chartInfoEl.textContent = `Renko · Brick Size: ${formatPrice(renkoInfo.boxSize)} (Fixed)`;
       } else if (renkoInfo.boxMode === 'pct_ltp') {
         chartInfoEl.textContent = `Renko · Brick Size: ${formatPrice(renkoInfo.boxSize)} (${renkoInfo.pctValue ?? 0.25}% LTP)`;
@@ -1318,7 +1447,9 @@ export function createUIController(callbacks) {
         const renkoModeTag = formatRenkoModeTag(
           instance.params.renkoBoxMode,
           instance.params.renkoAtrLength,
-          instance.params.renkoPctValue
+          instance.params.renkoPctValue,
+          instance.params.renkoAutoPreset,
+          instance.params.renkoBricksPerDay
         );
         const tfTag =
           tf === 'chart'
@@ -1333,7 +1464,9 @@ export function createUIController(callbacks) {
             ? `Renko ${formatRenkoModeTag(
                 instance.params.renkoBoxMode,
                 instance.params.renkoAtrLength,
-                instance.params.renkoPctValue
+                instance.params.renkoPctValue,
+                instance.params.renkoAutoPreset,
+                instance.params.renkoBricksPerDay
               )}`
             : 'Chart';
         const tfPrefix = tf === 'chart' ? '' : `${formatTimeframeCode(tf)} · `;
@@ -1356,7 +1489,9 @@ export function createUIController(callbacks) {
         const renkoModeTag = formatRenkoModeTag(
           instance.params.renkoBoxMode,
           instance.params.renkoAtrLength,
-          instance.params.renkoPctValue
+          instance.params.renkoPctValue,
+          instance.params.renkoAutoPreset,
+          instance.params.renkoBricksPerDay
         );
         const tfTag =
           tf === 'chart'

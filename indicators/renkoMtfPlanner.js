@@ -10,6 +10,11 @@
  */
 
 import { formatTimeframeCode, getIndicatorTimeframeOptions } from '../js/timeframes.js';
+import {
+  RENKO_BOX_DEFAULT_PARAMS,
+  createRenkoSizingSchema,
+  extractRenkoOpts,
+} from './renkoConfig.js';
 
 function hexToRgba(hex, alpha) {
   const clean = String(hex || '#089981').replace('#', '');
@@ -109,10 +114,7 @@ export const renkoMtfPlannerIndicator = {
   description: '5-Timeframe Renko Trend Matrix, Live Brick Progress gauge & Auto SL / T1 / T2 levels on Candlesticks',
   defaultParams: {
     timeframe: 'chart',
-    renkoBoxMode: 'atr',
-    renkoAtrLength: 5,
-    renkoFixedBoxSize: 50,
-    renkoPctValue: 0.25,
+    ...RENKO_BOX_DEFAULT_PARAMS,
     tf1: '1m',
     tf2: '5m',
     tf3: '15m',
@@ -136,48 +138,7 @@ export const renkoMtfPlannerIndicator = {
       tab: 'Inputs',
       options: getIndicatorTimeframeOptions,
     },
-    {
-      key: 'renkoBoxMode',
-      label: 'Renko Brick Method',
-      type: 'select',
-      tab: 'Inputs',
-      options: [
-        { value: 'atr', label: 'ATR' },
-        { value: 'fixed', label: 'Fixed Size' },
-        { value: 'pct_ltp', label: 'Percentage (LTP)' },
-        { value: 'pct_compounding', label: 'Percentage (Compounding)' },
-      ],
-    },
-    {
-      key: 'renkoAtrLength',
-      label: 'Renko ATR Length',
-      type: 'number',
-      min: 1,
-      max: 100,
-      step: 1,
-      tab: 'Inputs',
-      showWhen: { key: 'renkoBoxMode', equals: 'atr' },
-    },
-    {
-      key: 'renkoFixedBoxSize',
-      label: 'Renko Fixed Brick Size',
-      type: 'number',
-      min: 0.01,
-      max: 100000,
-      step: 'any',
-      tab: 'Inputs',
-      showWhen: { key: 'renkoBoxMode', equals: 'fixed' },
-    },
-    {
-      key: 'renkoPctValue',
-      label: 'Renko Percentage (%)',
-      type: 'number',
-      min: 0.02,
-      max: 50,
-      step: 0.05,
-      tab: 'Inputs',
-      showWhen: { key: 'renkoBoxMode', in: ['pct_ltp', 'pct_compounding'] },
-    },
+    ...createRenkoSizingSchema(),
     {
       key: 'target1Bricks',
       label: 'Target 1 (Bricks)',
@@ -286,14 +247,7 @@ export const renkoMtfPlannerIndicator = {
     }
 
     const tf = params.timeframe || 'chart';
-    const validModes = new Set(['atr', 'fixed', 'pct_ltp', 'pct_compounding']);
-    const boxMode = validModes.has(params.renkoBoxMode) ? params.renkoBoxMode : 'atr';
-    const renkoOpts = {
-      boxMode,
-      atrLength: Math.max(1, Number(params.renkoAtrLength ?? 5)),
-      fixedBoxSize: Math.max(0.01, Number(params.renkoFixedBoxSize ?? 50)),
-      pctValue: Math.max(0.02, Math.min(50, Number(params.renkoPctValue ?? 0.25))),
-    };
+    const renkoOpts = extractRenkoOpts(params);
 
     const execRenko =
       typeof context.buildRenkoForIndicator === 'function'
@@ -316,7 +270,7 @@ export const renkoMtfPlannerIndicator = {
         priceLines: [],
         legendMap: new Map(),
         latestSummary: null,
-        renkoInfo: { ...renkoOpts, boxSize: 0, atrValue: 0 },
+        renkoInfo: { ...renkoOpts, boxSize: 0, atrValue: 0, dailyVol: execRenko?.dailyVol || 0 },
       };
     }
 
@@ -533,11 +487,10 @@ export const renkoMtfPlannerIndicator = {
       },
       matrixData,
       renkoInfo: {
-        boxMode: renkoOpts.boxMode,
-        atrLength: renkoOpts.atrLength,
-        pctValue: renkoOpts.pctValue,
+        ...renkoOpts,
         boxSize: execRenko?.boxSize || 0,
         atrValue: execRenko?.atrValue || 0,
+        dailyVol: execRenko?.dailyVol || 0,
       },
     };
   },

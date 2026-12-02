@@ -50,6 +50,65 @@ export function calculateLatestATR(candles, length = 14) {
   return smartRound(Math.max(rma, 0.0001));
 }
 
+export const RENKO_AUTO_PRESETS = {
+  scalp: 24,
+  intraday: 14,
+  swing: 6,
+};
+
+function roundAutoBrickSize(val) {
+  if (!Number.isFinite(val) || val <= 0) return 0.01;
+  if (val >= 100) return Math.round(val * 2) / 2;
+  if (val >= 20) return Math.round(val * 4) / 4;
+  if (val >= 5) return Math.round(val * 10) / 10;
+  if (val >= 1) return Math.round(val * 20) / 20;
+  return smartRound(val);
+}
+
+function synthesizeDailyBars(candles) {
+  if (!Array.isArray(candles) || candles.length === 0) return [];
+  const dayMap = new Map();
+  for (const c of candles) {
+    const dayKey = Math.floor(c.time / 86400);
+    const existing = dayMap.get(dayKey);
+    if (!existing) {
+      dayMap.set(dayKey, {
+        time: dayKey * 86400,
+        open: c.open,
+        high: c.high,
+        low: c.low,
+        close: c.close,
+      });
+    } else {
+      existing.high = Math.max(existing.high, c.high);
+      existing.low = Math.min(existing.low, c.low);
+      existing.close = c.close;
+    }
+  }
+  return Array.from(dayMap.values());
+}
+
+export function calculateDailyVolatility(candles, dailyCandles) {
+  const sourceDaily =
+    Array.isArray(dailyCandles) && dailyCandles.length >= 6
+      ? dailyCandles
+      : synthesizeDailyBars(candles);
+
+  if (sourceDaily.length >= 6) {
+    const atr14 = calculateLatestATR(sourceDaily, Math.min(14, sourceDaily.length - 1));
+    const atr5 = calculateLatestATR(sourceDaily, Math.min(5, sourceDaily.length - 1));
+    return smartRound(0.7 * atr14 + 0.3 * atr5);
+  }
+
+  if (Array.isArray(candles) && candles.length >= 2) {
+    const latestClose = candles[candles.length - 1].close || 1;
+    const localAtr = calculateLatestATR(candles, Math.min(14, candles.length - 1));
+    return smartRound(Math.max(localAtr * 3.5, latestClose * 0.012));
+  }
+
+  return 1;
+}
+
 /**
  * Converts OHLC candles into TradingView-style Renko bricks.
  * Uses unique sequential timestamps for Lightweight Charts while preserving
@@ -61,10 +120,21 @@ export function buildRenko(candles, options = {}) {
     atrLength = 5,
     fixedBoxSize = 50,
     pctValue = 0.25,
+    autoPreset = 'intraday',
+    autoBricksPerDay = 14,
+    dailyCandles = null,
     stepSeconds = 86400,
   } = options;
 
   const safePctValue = Math.max(0.02, Math.min(50, Number(pctValue) || 0.25));
+  const presetBricks = RENKO_AUTO_PRESETS[autoPreset] || 14;
+  const parsedBricks = Number(autoBricksPerDay);
+  const safeBricksPerDay =
+    autoPreset === 'custom'
+      ? Math.max(2, Math.min(120, Number.isFinite(parsedBricks) && parsedBricks > 0 ? parsedBricks : 14))
+      : Number.isFinite(parsedBricks) && parsedBricks >= 2 && parsedBricks <= 120
+        ? parsedBricks
+        : presetBricks;
 
   if (!Array.isArray(candles) || candles.length === 0) {
     return {
@@ -72,14 +142,21 @@ export function buildRenko(candles, options = {}) {
       realTimeMap: new Map(),
       boxSize: 0,
       atrValue: 0,
+      dailyVol: 0,
       boxMode,
       atrLength,
       pctValue: safePctValue,
+      autoPreset,
+      autoBricksPerDay: safeBricksPerDay,
       isNonLinearTime: true,
     };
   }
 
   const atrValue = calculateLatestATR(candles, atrLength);
+  const dailyVol =
+    boxMode === 'auto_vol' || (Array.isArray(dailyCandles) && dailyCandles.length >= 6)
+      ? calculateDailyVolatility(candles, dailyCandles)
+      : 0;
   const latestClose = candles[candles.length - 1].close || 1;
   const minSafeBox = latestClose * 0.0002;
   const pctFraction = safePctValue / 100;
@@ -89,6 +166,9 @@ export function buildRenko(candles, options = {}) {
     boxSize = Number(fixedBoxSize);
   } else if (boxMode === 'pct_ltp' || boxMode === 'pct_compounding') {
     boxSize = smartRound(Math.max(latestClose * pctFraction, minSafeBox));
+  } else if (boxMode === 'auto_vol') {
+    const vol = dailyVol > 0 ? dailyVol : calculateDailyVolatility(candles, dailyCandles);
+    boxSize = roundAutoBrickSize(Math.max(vol / safeBricksPerDay, minSafeBox));
   } else {
     boxSize = atrValue;
   }
@@ -345,9 +425,12 @@ export function buildRenko(candles, options = {}) {
     realTimeMap,
     boxSize,
     atrValue,
+    dailyVol,
     boxMode,
     atrLength,
     pctValue: safePctValue,
+    autoPreset,
+    autoBricksPerDay: safeBricksPerDay,
     isNonLinearTime: true,
   };
 }

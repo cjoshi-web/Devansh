@@ -23,10 +23,12 @@ const state = {
   chartType: 'renko', // 'renko' | 'candlesticks' | 'heikin_ashi'
   theme: localStorage.getItem(STORAGE_THEME_KEY) === 'dark' ? 'dark' : 'light',
   renko: {
-    boxMode: 'atr', // 'atr' | 'fixed' | 'pct_ltp' | 'pct_compounding'
+    boxMode: 'atr', // 'atr' | 'auto_vol' | 'fixed' | 'pct_ltp' | 'pct_compounding'
     atrLength: 5,
     fixedBoxSize: 50,
     pctValue: 0.25,
+    autoPreset: 'intraday', // 'scalp' | 'intraday' | 'swing' | 'custom'
+    autoBricksPerDay: 14,
   },
   activeIndicators: [
     {
@@ -52,6 +54,7 @@ const state = {
   isNonLinearTime: true,
   currentBoxSize: 0,
   currentAtrValue: 0,
+  currentDailyVol: 0,
 };
 
 let chart = null;
@@ -191,9 +194,10 @@ const ui = createUIController({
     await applyActiveIndicators();
     refreshLegend();
   },
-  onUpdateRenkoSettings(nextRenko) {
+  async onUpdateRenkoSettings(nextRenko) {
     state.renko = { ...state.renko, ...nextRenko };
-    renderChartSeries();
+    await ensureDailyCandlesIfNeeded();
+    await renderChartSeries();
   },
   getActiveIndicators() {
     return state.activeIndicators;
@@ -300,7 +304,10 @@ function refreshLegend() {
             boxMode: state.renko.boxMode,
             atrLength: state.renko.atrLength,
             pctValue: state.renko.pctValue,
+            autoPreset: state.renko.autoPreset,
+            autoBricksPerDay: state.renko.autoBricksPerDay,
             atrValue: state.currentAtrValue,
+            dailyVol: state.currentDailyVol,
             boxSize: state.currentBoxSize,
           }
         : null,
@@ -310,8 +317,32 @@ function refreshLegend() {
   });
 }
 
+function getCachedDailyCandles() {
+  if (state.interval === '1d') return state.rawCandles;
+  return state.mtfCandlesCache.get(`${state.symbol}::1d`) || null;
+}
+
+async function ensureDailyCandlesIfNeeded() {
+  const mainNeedsDaily = state.renko.boxMode === 'auto_vol';
+  const indNeedsDaily = state.activeIndicators.some(
+    (ind) => ind.visible && ind.params?.renkoBoxMode === 'auto_vol'
+  );
+  if ((!mainNeedsDaily && !indNeedsDaily) || state.interval === '1d') return;
+  const cacheKey = `${state.symbol}::1d`;
+  if (state.mtfCandlesCache.has(cacheKey)) return;
+  try {
+    const res = await fetchChartData({ symbol: state.symbol, interval: '1d' });
+    state.mtfCandlesCache.set(cacheKey, Array.isArray(res.candles) ? res.candles : []);
+  } catch {
+    // Fallback to synthesized daily bars in buildRenko
+  }
+}
+
 async function ensureMtfCandlesLoaded() {
   const neededTfs = new Set();
+  if (state.renko.boxMode === 'auto_vol' && state.interval !== '1d') {
+    neededTfs.add('1d');
+  }
 
   for (const ind of state.activeIndicators) {
     if (!ind.visible) continue;
@@ -326,6 +357,9 @@ async function ensureMtfCandlesLoaded() {
     const tf = ind.params?.timeframe;
     if (tf && tf !== 'chart' && tf !== state.interval) {
       neededTfs.add(tf);
+    }
+    if (ind.params?.renkoBoxMode === 'auto_vol' && state.interval !== '1d') {
+      neededTfs.add('1d');
     }
   }
 
@@ -404,7 +438,9 @@ async function applyActiveIndicators() {
           ? renkoOpts.atrLength === state.renko.atrLength
           : renkoOpts.boxMode === 'fixed'
             ? renkoOpts.fixedBoxSize === state.renko.fixedBoxSize
-            : renkoOpts.pctValue === state.renko.pctValue;
+            : renkoOpts.boxMode === 'auto_vol'
+              ? renkoOpts.autoBricksPerDay === state.renko.autoBricksPerDay
+              : renkoOpts.pctValue === state.renko.pctValue;
 
       if (
         resolvedTf === state.interval &&
@@ -415,12 +451,16 @@ async function applyActiveIndicators() {
           bars: state.renkoBars,
           boxSize: state.currentBoxSize,
           atrValue: state.currentAtrValue,
+          dailyVol: state.currentDailyVol,
           pctValue: state.renko.pctValue,
+          autoPreset: state.renko.autoPreset,
+          autoBricksPerDay: state.renko.autoBricksPerDay,
         };
       }
 
       return buildRenko(sourceCandles, {
         ...renkoOpts,
+        dailyCandles: getCachedDailyCandles(),
         stepSeconds: getStepSeconds(resolvedTf),
       });
     },
@@ -446,14 +486,18 @@ async function renderChartSeries() {
     volumeSeries = null;
   }
 
-  // Always compute Renko base from raw candles so Supertrend stays Renko-based on all chart types
+  await ensureDailyCandlesIfNeeded();
+
+  // Always compute Renko base from raw candles so Renko indicators stay Renko-based on all chart types
   const renkoResult = buildRenko(state.rawCandles, {
     ...state.renko,
+    dailyCandles: getCachedDailyCandles(),
     stepSeconds: getStepSeconds(state.interval),
   });
   state.renkoBars = renkoResult.bars;
   state.currentBoxSize = renkoResult.boxSize;
   state.currentAtrValue = renkoResult.atrValue;
+  state.currentDailyVol = renkoResult.dailyVol || 0;
 
   const transformed =
     state.chartType === 'renko'
