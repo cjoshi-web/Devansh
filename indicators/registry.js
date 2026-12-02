@@ -7,6 +7,8 @@
  */
 
 import { supertrendIndicator } from './supertrend.js';
+import { adaptiveSupertrendChannelIndicator } from './adaptiveSupertrendChannel.js';
+import { rsiStepLineIndicator } from './rsiStepLine.js';
 import { renkoZonesIndicator } from './renkoZones.js';
 import { renkoReversalLineIndicator } from './renkoReversalLine.js';
 import { renkoShadowBrickIndicator } from './renkoShadowBrick.js';
@@ -19,6 +21,8 @@ import { keepItSimpleIndicator } from './keepItSimple.js';
 
 export const AVAILABLE_INDICATORS = [
   supertrendIndicator,
+  adaptiveSupertrendChannelIndicator,
+  rsiStepLineIndicator,
   renkoZonesIndicator,
   renkoReversalLineIndicator,
   renkoShadowBrickIndicator,

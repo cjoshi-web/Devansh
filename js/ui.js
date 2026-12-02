@@ -1325,6 +1325,23 @@ export function createUIController(callbacks) {
             ? `Renko ${renkoModeTag}`
             : `${formatTimeframeCode(tf)} Renko ${renkoModeTag}`;
         nameEl.textContent = `${def.shortName} (${instance.params.period}, ${instance.params.multiplier} · ${tfTag})`;
+      } else if (instance.id === 'adaptive_supertrend_channel') {
+        const tf = instance.params.timeframe || 'chart';
+        const calcSrc = instance.params.calcSource === 'chart' ? 'Chart' : 'Renko';
+        const srcTag =
+          calcSrc === 'Renko'
+            ? `Renko ${formatRenkoModeTag(
+                instance.params.renkoBoxMode,
+                instance.params.renkoAtrLength,
+                instance.params.renkoPctValue
+              )}`
+            : 'Chart';
+        const tfPrefix = tf === 'chart' ? '' : `${formatTimeframeCode(tf)} · `;
+        nameEl.textContent = `${def.shortName} (${tfPrefix}${srcTag})`;
+      } else if (instance.id === 'rsi_step_line') {
+        const tf = instance.params.timeframe || 'chart';
+        const tfPrefix = tf === 'chart' ? '' : `${formatTimeframeCode(tf)} · `;
+        nameEl.textContent = `${def.shortName} (${tfPrefix}${instance.params.rsiLength ?? 14}, ${instance.params.rsiLevel ?? 50})`;
       } else if (
         instance.id === 'renko_zones' ||
         instance.id === 'renko_reversal_line' ||
@@ -1364,7 +1381,8 @@ export function createUIController(callbacks) {
           instance.id === 'renko_synthetic_wicks' ||
           instance.id === 'renko_brick_velocity' ||
           instance.id === 'renko_sweep_exhaustion' ||
-          instance.id === 'renko_structure')
+          instance.id === 'renko_structure' ||
+          instance.id === 'rsi_step_line')
       ) {
         if (valInfo.displayText) {
           const valEl = document.createElement('span');
@@ -1372,6 +1390,16 @@ export function createUIController(callbacks) {
           valEl.textContent = valInfo.displayText;
           row.appendChild(valEl);
         }
+      } else if (valInfo && instance.id === 'adaptive_supertrend_channel' && Number.isFinite(valInfo.value)) {
+        const valEl = document.createElement('span');
+        valEl.className = `indicator-legend-val ${valInfo.direction === 1 ? 'val-up' : 'val-down'}`;
+        valEl.textContent = formatPrice(valInfo.value);
+        row.appendChild(valEl);
+
+        const sigEl = document.createElement('span');
+        sigEl.className = `indicator-legend-signal ${valInfo.direction === 1 ? 'val-up' : 'val-down'}`;
+        sigEl.textContent = `${valInfo.direction === 1 ? 'BULL' : 'BEAR'} (${valInfo.effMult}x)`;
+        row.appendChild(sigEl);
       } else if (valInfo && instance.id === 'renko_mtf_planner' && Number.isFinite(valInfo.value)) {
         if (valInfo.alignmentText) {
           const alignEl = document.createElement('span');
