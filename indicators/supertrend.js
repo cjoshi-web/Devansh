@@ -191,6 +191,7 @@ export const supertrendIndicator = {
   id: 'supertrend',
   name: 'Supertrend',
   shortName: 'Supertrend',
+  category: 'Trend',
   description: 'Renko-based ATR trend overlay (default ATR 5) with MTF & Buy/Sell signals',
   defaultParams: {
     period: 10,
@@ -207,12 +208,14 @@ export const supertrendIndicator = {
       key: 'timeframe',
       label: 'Timeframe (Renko Base)',
       type: 'timeframe',
+      tab: 'Inputs',
       options: getIndicatorTimeframeOptions,
     },
     {
       key: 'renkoBoxMode',
       label: 'Renko Brick Method',
       type: 'select',
+      tab: 'Inputs',
       options: [
         { value: 'atr', label: 'ATR' },
         { value: 'fixed', label: 'Fixed Size' },
@@ -227,6 +230,7 @@ export const supertrendIndicator = {
       min: 1,
       max: 100,
       step: 1,
+      tab: 'Inputs',
       showWhen: { key: 'renkoBoxMode', equals: 'atr' },
     },
     {
@@ -236,6 +240,7 @@ export const supertrendIndicator = {
       min: 0.01,
       max: 100000,
       step: 'any',
+      tab: 'Inputs',
       showWhen: { key: 'renkoBoxMode', equals: 'fixed' },
     },
     {
@@ -245,6 +250,7 @@ export const supertrendIndicator = {
       min: 0.02,
       max: 50,
       step: 0.05,
+      tab: 'Inputs',
       showWhen: { key: 'renkoBoxMode', in: ['pct_ltp', 'pct_compounding'] },
     },
     {
@@ -254,6 +260,7 @@ export const supertrendIndicator = {
       min: 1,
       max: 100,
       step: 1,
+      tab: 'Inputs',
     },
     {
       key: 'multiplier',
@@ -262,11 +269,13 @@ export const supertrendIndicator = {
       min: 0.5,
       max: 20,
       step: 0.1,
+      tab: 'Inputs',
     },
     {
       key: 'showSignals',
       label: 'Show Buy / Sell Signals',
       type: 'boolean',
+      tab: 'Style',
     },
   ],
 

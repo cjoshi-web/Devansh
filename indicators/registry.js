@@ -7,10 +7,14 @@
  */
 
 import { supertrendIndicator } from './supertrend.js';
+import { renkoZonesIndicator } from './renkoZones.js';
+import { renkoReversalLineIndicator } from './renkoReversalLine.js';
 import { keepItSimpleIndicator } from './keepItSimple.js';
 
 export const AVAILABLE_INDICATORS = [
   supertrendIndicator,
+  renkoZonesIndicator,
+  renkoReversalLineIndicator,
   keepItSimpleIndicator,
 ];
 
@@ -20,7 +24,8 @@ export function getIndicatorDefinition(id) {
 
 /**
  * Lightweight Charts v4 Series Primitive for rendering translucent Zones
- * (Open, Institution, Deflect, Reversal, CPR) and Band Fills (Supertrend & EMA Cloud).
+ * (Renko Brick Zones, Active Brick Band, Open, Institution, Deflect, Reversal, CPR)
+ * and Band Fills (Supertrend & EMA Cloud).
  */
 class OverlayZonePrimitive {
   constructor() {
@@ -124,10 +129,14 @@ class OverlayZonePrimitive {
               for (const z of zones) {
                 const x1 = timeScale.timeToCoordinate(z.x1);
                 const x2Raw = timeScale.timeToCoordinate(z.x2);
-                if (x1 == null || x2Raw == null) continue;
+                if (x1 == null) continue;
+                if (x2Raw == null && !z.extendToRightEdge) continue;
 
-                const left = Math.min(x1, x2Raw);
-                const right = Math.max(x1, x2Raw, left + 2);
+                const targetRight = z.extendToRightEdge
+                  ? Math.max(x2Raw ?? x1, maxW)
+                  : Math.max(x1, x2Raw, x1 + 2);
+                const left = Math.min(x1, targetRight);
+                const right = Math.max(x1, targetRight, left + 2);
                 if (right < -40 || left > maxW + 40) continue;
 
                 const yTop = series.priceToCoordinate(z.pTop);
@@ -169,6 +178,20 @@ class OverlayZonePrimitive {
                   }
                   ctx.restore();
                 }
+
+                if (z.label && right - left >= 42 && heightPx >= 13) {
+                  ctx.save();
+                  ctx.font = '600 10.5px -apple-system, BlinkMacSystemFont, "Trebuchet MS", sans-serif';
+                  ctx.fillStyle = z.labelColor || z.lineColor || '#131722';
+                  ctx.textBaseline = 'middle';
+                  ctx.textAlign = 'right';
+                  const textX = Math.min(right - 8, maxW - 8);
+                  const textY = topPx + heightPx / 2;
+                  if (textX > left + 12) {
+                    ctx.fillText(z.label, textX, textY);
+                  }
+                  ctx.restore();
+                }
               }
             });
           },
@@ -181,6 +204,7 @@ class OverlayZonePrimitive {
 export class IndicatorManager {
   constructor() {
     this.seriesRefs = [];
+    this.priceLines = [];
     this.computedResults = new Map();
     this.primitive = null;
     this.primitiveSeries = null;
@@ -196,6 +220,15 @@ export class IndicatorManager {
       this.primitive = null;
       this.primitiveSeries = null;
     }
+
+    for (const entry of this.priceLines) {
+      try {
+        entry.series.removePriceLine(entry.line);
+      } catch {
+        // Ignore if series was already removed
+      }
+    }
+    this.priceLines = [];
 
     if (!chart) return;
     for (const series of this.seriesRefs) {
@@ -261,6 +294,13 @@ export class IndicatorManager {
         });
         lineSeries.setData(line.data);
         this.seriesRefs.push(lineSeries);
+      }
+
+      for (const pl of output.priceLines || []) {
+        if (typeof mainSeries.createPriceLine === 'function' && Number.isFinite(pl.price)) {
+          const created = mainSeries.createPriceLine(pl);
+          this.priceLines.push({ series: mainSeries, line: created });
+        }
       }
 
       if (Array.isArray(output.markers)) {

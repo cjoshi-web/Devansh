@@ -90,9 +90,9 @@
 
           <button
             id="btn-indicators"
-            class="tv-btn tv-tool-btn"
+            class="tv-btn tv-indicators-btn"
             type="button"
-            aria-label="Indicators"
+            aria-label="Indicators, Metrics and Strategies"
           >
             <span class="tv-icon" id="icon-indicators"></span>
             <span class="btn-label">Indicators</span>
@@ -213,22 +213,62 @@
         <div id="search-results" class="search-results"></div>
       </section>
 
-      <!-- Indicators Dialog -->
+      <!-- TradingView-Style Indicators Library Dialog -->
       <section
         id="modal-indicators"
-        class="modal-sheet hidden"
+        class="modal-sheet modal-sheet-wide hidden"
         role="dialog"
         aria-modal="true"
         aria-labelledby="indicators-modal-title"
       >
         <div class="sheet-handle" aria-hidden="true"></div>
         <div class="sheet-header">
-          <h2 id="indicators-modal-title" class="sheet-title">Indicators</h2>
+          <h2 id="indicators-modal-title" class="sheet-title">Indicators, Metrics &amp; Strategies</h2>
           <button type="button" class="tv-btn tv-icon-only modal-close" aria-label="Close indicators">
             <span class="tv-icon close-icon-slot"></span>
           </button>
         </div>
-        <div id="indicators-modal-body" class="sheet-body"></div>
+        <div class="search-input-wrap">
+          <span class="search-input-icon" id="indicators-search-icon"></span>
+          <input
+            id="indicators-search-input"
+            class="search-input"
+            type="text"
+            placeholder="Search"
+            autocomplete="off"
+            spellcheck="false"
+          />
+        </div>
+        <div class="ind-lib-layout">
+          <aside id="indicators-categories" class="ind-lib-sidebar" aria-label="Indicator categories"></aside>
+          <div class="ind-lib-main">
+            <div class="ind-lib-colhead">
+              <span>SCRIPT NAME</span>
+              <span>ACTION</span>
+            </div>
+            <div id="indicators-modal-body" class="ind-lib-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Dedicated TradingView-Style Indicator Settings Dialog -->
+      <section
+        id="modal-indicator-settings"
+        class="modal-sheet hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="indicator-settings-title"
+      >
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-header">
+          <h2 id="indicator-settings-title" class="sheet-title">Indicator Settings</h2>
+          <button type="button" class="tv-btn tv-icon-only modal-close" aria-label="Close indicator settings">
+            <span class="tv-icon close-icon-slot"></span>
+          </button>
+        </div>
+        <div id="indicator-settings-tabs" class="tv-tabs hidden" role="tablist"></div>
+        <div id="indicator-settings-body" class="sheet-body"></div>
+        <div id="indicator-settings-footer" class="tv-settings-footer"></div>
       </section>
 
       <!-- Chart / Renko Settings Dialog -->

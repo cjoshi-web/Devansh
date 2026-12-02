@@ -326,6 +326,7 @@ export const keepItSimpleIndicator = {
   id: 'keep_it_simple',
   name: 'Keep It Simple v2.0',
   shortName: 'KIS v2.0',
+  category: 'Institutional & Zones',
   description:
     'Dynamic Step Line (28 sources & 6 box methods), 3 Supertrends, HalfTrend, Smart EMA + 37 MAs/Kernels, Dashboard, Institutional/Reversal/Deflect/Open Zones & CPR',
 

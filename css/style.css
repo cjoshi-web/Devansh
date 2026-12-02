@@ -1114,3 +1114,342 @@ body {
 .kis-dash-normal { font-size: 12.5px; }
 .kis-dash-large { font-size: 14px; }
 
+/* ==========================================================================
+   TradingView-Style Indicators Button, Library Modal & Settings Tabs
+   ========================================================================== */
+
+.tv-indicators-btn {
+  gap: 5px;
+  font-weight: 500;
+}
+
+.indicator-legend-name.clickable {
+  cursor: pointer;
+}
+
+.indicator-legend-name.clickable:hover {
+  color: var(--tv-accent);
+  text-decoration: underline;
+}
+
+.modal-sheet-wide {
+  max-width: 740px;
+  height: min(78vh, 560px);
+  max-height: min(82vh, 640px);
+}
+
+.ind-lib-layout {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ind-lib-sidebar {
+  width: 198px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--tv-border);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+}
+
+.ind-lib-cat-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--tv-text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.ind-lib-cat-btn:hover {
+  background-color: var(--tv-surface-hover);
+}
+
+.ind-lib-cat-btn.active {
+  background-color: var(--tv-surface-active);
+  color: var(--tv-accent);
+  font-weight: 600;
+}
+
+.ind-lib-cat-count {
+  font-size: 11.5px;
+  color: var(--tv-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ind-lib-cat-btn.active .ind-lib-cat-count {
+  color: var(--tv-accent);
+}
+
+.ind-lib-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ind-lib-colhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 16px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--tv-text-muted);
+  border-bottom: 1px solid var(--tv-border);
+  flex-shrink: 0;
+}
+
+.ind-lib-list {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.ind-lib-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--tv-border);
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.ind-lib-row:hover {
+  background-color: var(--tv-surface-hover);
+}
+
+.ind-lib-row.is-active {
+  background-color: rgba(41, 98, 255, 0.04);
+}
+
+.ind-lib-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ind-lib-row-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--tv-text);
+}
+
+.ind-lib-row-meta {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--tv-text-muted);
+}
+
+.ind-lib-row-meta.is-added {
+  color: var(--tv-accent);
+  font-weight: 600;
+}
+
+.ind-lib-row-desc {
+  font-size: 12px;
+  color: var(--tv-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ind-lib-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.ind-lib-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--tv-text-muted);
+  cursor: pointer;
+}
+
+.ind-lib-icon-btn:hover {
+  background-color: var(--tv-surface-hover);
+  color: var(--tv-text);
+}
+
+.ind-lib-add-btn {
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--tv-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--tv-text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.ind-lib-add-btn:hover {
+  border-color: var(--tv-accent);
+  color: var(--tv-accent);
+}
+
+.ind-lib-add-btn.added {
+  border-color: transparent;
+  background-color: var(--tv-surface-active);
+  color: var(--tv-accent);
+}
+
+.ind-lib-empty {
+  padding: 36px 20px;
+  text-align: center;
+  color: var(--tv-text-muted);
+  font-size: 13px;
+}
+
+/* TradingView Indicator Settings Tabs & Footer */
+.tv-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--tv-border);
+  flex-shrink: 0;
+}
+
+.tv-tab-btn {
+  position: relative;
+  height: 40px;
+  padding: 0 12px;
+  border: none;
+  background: transparent;
+  color: var(--tv-text-muted);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tv-tab-btn:hover {
+  color: var(--tv-text);
+}
+
+.tv-tab-btn.active {
+  color: var(--tv-accent);
+}
+
+.tv-tab-btn.active::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 0;
+  height: 2px;
+  background-color: var(--tv-accent);
+  border-radius: 2px 2px 0 0;
+}
+
+.tv-tab-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tv-settings-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--tv-border);
+  background-color: var(--tv-surface);
+  flex-shrink: 0;
+}
+
+.tv-settings-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 768px) {
+  .modal-sheet-wide {
+    max-width: 100%;
+    height: 86dvh;
+    max-height: 86dvh;
+  }
+
+  .ind-lib-layout {
+    flex-direction: column;
+  }
+
+  .ind-lib-sidebar {
+    width: 100%;
+    flex-direction: row;
+    border-right: none;
+    border-bottom: 1px solid var(--tv-border);
+    padding: 6px 10px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .ind-lib-sidebar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .ind-lib-cat-btn {
+    width: auto;
+    min-height: 36px;
+    padding: 0 10px;
+  }
+
+  .ind-lib-row {
+    min-height: 54px;
+    padding: 10px 14px;
+  }
+
+  .ind-lib-icon-btn {
+    width: 38px;
+    height: 38px;
+  }
+
+  .ind-lib-add-btn {
+    min-height: 36px;
+    padding: 0 12px;
+  }
+}

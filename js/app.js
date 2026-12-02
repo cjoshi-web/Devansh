@@ -169,6 +169,13 @@ const ui = createUIController({
     await applyActiveIndicators();
     refreshLegend();
   },
+  async onRemoveIndicator(id) {
+    const idx = state.activeIndicators.findIndex((item) => item.id === id);
+    if (idx < 0) return;
+    state.activeIndicators.splice(idx, 1);
+    await applyActiveIndicators();
+    refreshLegend();
+  },
   async onToggleIndicatorVisibility(id) {
     const item = state.activeIndicators.find((i) => i.id === id);
     if (!item) return;
