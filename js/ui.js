@@ -150,12 +150,20 @@ export function createUIController(callbacks) {
 
   function positionPopover(triggerEl, menuEl, menuWidth) {
     const rect = triggerEl.getBoundingClientRect();
-    const openUpward = rect.bottom + 260 > window.innerHeight && rect.top > 240;
-    const left = Math.max(8, Math.min(rect.left, window.innerWidth - menuWidth - 8));
+    const isMobile = window.innerWidth <= 768;
+    const effectiveWidth = isMobile
+      ? Math.min(Math.max(menuWidth, 240), window.innerWidth - 24)
+      : menuWidth;
+    const openUpward = isMobile || (rect.bottom + 260 > window.innerHeight && rect.top > 240);
+
+    const idealLeft = isMobile && menuWidth >= 240
+      ? Math.round((window.innerWidth - effectiveWidth) / 2)
+      : rect.left;
+    const left = Math.max(10, Math.min(idealLeft, window.innerWidth - effectiveWidth - 10));
     menuEl.style.left = `${left}px`;
 
     if (openUpward) {
-      const bottomOffset = Math.max(8, window.innerHeight - rect.top + 8);
+      const bottomOffset = Math.max(10, window.innerHeight - rect.top + 8);
       menuEl.style.top = 'auto';
       menuEl.style.bottom = `${bottomOffset}px`;
       menuEl.classList.add('popover-up');
@@ -297,6 +305,32 @@ export function createUIController(callbacks) {
   function renderTimeframeDropdown(currentInterval) {
     tfDropdownMenu.innerHTML = '';
 
+    if (window.innerWidth <= 768) {
+      const quickLabel = document.createElement('div');
+      quickLabel.className = 'menu-section-label';
+      quickLabel.textContent = 'Quick Timeframes';
+      tfDropdownMenu.appendChild(quickLabel);
+
+      const quickGrid = document.createElement('div');
+      quickGrid.className = 'tf-quick-grid';
+      for (const qTf of QUICK_TIMEFRAMES) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = `tf-quick-chip ${qTf === currentInterval ? 'active' : ''}`;
+        chip.textContent = formatTimeframeCode(qTf);
+        chip.addEventListener('click', () => {
+          closeTfMenu();
+          callbacks.onChangeTimeframe(qTf);
+        });
+        quickGrid.appendChild(chip);
+      }
+      tfDropdownMenu.appendChild(quickGrid);
+
+      const qDiv = document.createElement('div');
+      qDiv.className = 'menu-divider';
+      tfDropdownMenu.appendChild(qDiv);
+    }
+
     STANDARD_TIMEFRAME_GROUPS.forEach((group, gIdx) => {
       if (gIdx > 0) {
         const div = document.createElement('div');
@@ -435,22 +469,36 @@ export function createUIController(callbacks) {
     toggleChartTypeMenuFrom(mobBtnType);
   });
 
-  document.addEventListener('click', (e) => {
+  function handleOutsideDismiss(target) {
     if (
-      !chartTypeMenu.contains(e.target) &&
-      !btnChartType.contains(e.target) &&
-      (!mobBtnType || !mobBtnType.contains(e.target))
+      !chartTypeMenu.classList.contains('hidden') &&
+      !chartTypeMenu.contains(target) &&
+      !btnChartType.contains(target) &&
+      (!mobBtnType || !mobBtnType.contains(target))
     ) {
       closeChartTypeMenu();
     }
     if (
-      !tfDropdownMenu.contains(e.target) &&
-      !btnTfMenu.contains(e.target) &&
-      (!mobBtnTf || !mobBtnTf.contains(e.target))
+      !tfDropdownMenu.classList.contains('hidden') &&
+      !tfDropdownMenu.contains(target) &&
+      !btnTfMenu.contains(target) &&
+      (!mobBtnTf || !mobBtnTf.contains(target))
     ) {
       closeTfMenu();
     }
+  }
+
+  document.addEventListener('click', (e) => {
+    handleOutsideDismiss(e.target);
   });
+
+  document.addEventListener(
+    'touchstart',
+    (e) => {
+      handleOutsideDismiss(e.target);
+    },
+    { passive: true }
+  );
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
