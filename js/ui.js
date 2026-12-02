@@ -544,6 +544,10 @@ export function createUIController(callbacks) {
           banner.className = 'info-banner';
           if (resultInfo.boxMode === 'fixed') {
             banner.textContent = `Supertrend Renko Brick Size: ${formatPrice(resultInfo.boxSize)} (Fixed)`;
+          } else if (resultInfo.boxMode === 'pct_ltp') {
+            banner.textContent = `Supertrend Renko Brick Size: ${formatPrice(resultInfo.boxSize)} (${resultInfo.pctValue}% LTP)`;
+          } else if (resultInfo.boxMode === 'pct_compounding') {
+            banner.textContent = `Supertrend Renko Brick Size: ${formatPrice(resultInfo.boxSize)} (${resultInfo.pctValue}% Compounding)`;
           } else {
             banner.textContent = `Supertrend Renko Brick Size: ${formatPrice(resultInfo.boxSize)} (ATR ${resultInfo.atrLength})`;
           }
@@ -576,7 +580,10 @@ export function createUIController(callbacks) {
             if (!entry.showWhen) continue;
             const controller = inputRefs[entry.showWhen.key];
             const currentVal = controller ? controller.value : params[entry.showWhen.key];
-            entry.wrap.classList.toggle('hidden', currentVal !== entry.showWhen.equals);
+            const matches = Array.isArray(entry.showWhen.in)
+              ? entry.showWhen.in.includes(currentVal)
+              : currentVal === entry.showWhen.equals;
+            entry.wrap.classList.toggle('hidden', !matches);
           }
         }
 
@@ -806,14 +813,26 @@ export function createUIController(callbacks) {
 
     const liveAtrInfo = document.createElement('div');
     liveAtrInfo.className = 'info-banner';
-    liveAtrInfo.textContent =
-      `Active Brick Value: ${formatPrice(state.currentBoxSize)}  ·  Current ATR(${state.renko.atrLength}): ${formatPrice(state.currentAtrValue)}`;
+    const pctLabel = state.renko.pctValue ?? 0.25;
+    if (state.renko.boxMode === 'pct_ltp') {
+      liveAtrInfo.textContent =
+        `Active Brick Value: ${formatPrice(state.currentBoxSize)} (${pctLabel}% of LTP)  ·  ATR(${state.renko.atrLength}): ${formatPrice(state.currentAtrValue)}`;
+    } else if (state.renko.boxMode === 'pct_compounding') {
+      liveAtrInfo.textContent =
+        `Active Mode: ${pctLabel}% Compounding (Latest step ~${formatPrice(state.currentBoxSize)})  ·  ATR(${state.renko.atrLength}): ${formatPrice(state.currentAtrValue)}`;
+    } else if (state.renko.boxMode === 'fixed') {
+      liveAtrInfo.textContent =
+        `Active Brick Value: ${formatPrice(state.currentBoxSize)} (Fixed)  ·  ATR(${state.renko.atrLength}): ${formatPrice(state.currentAtrValue)}`;
+    } else {
+      liveAtrInfo.textContent =
+        `Active Brick Value: ${formatPrice(state.currentBoxSize)}  ·  Current ATR(${state.renko.atrLength}): ${formatPrice(state.currentAtrValue)}`;
+    }
     card.appendChild(liveAtrInfo);
 
     const explain = document.createElement('div');
     explain.className = 'setting-desc';
     explain.textContent =
-      'ATR mode sets Brick Value = latest Wilder ATR of underlying candles. A new brick forms when Close moves 1x Brick Value in trend direction, or 2x Brick Value to reverse. Supertrend always calculates on this Renko base.';
+      'Choose how Renko bricks are sized: ATR (Wilder ATR), Traditional Fixed Size, Percentage (LTP) for a constant % of latest price, or Percentage (Compounding) where each brick scales by % of the previous brick.';
     card.appendChild(explain);
 
     const grid = document.createElement('div');
@@ -829,6 +848,8 @@ export function createUIController(callbacks) {
     modeSelect.innerHTML = `
       <option value="atr">ATR (TradingView Default)</option>
       <option value="fixed">Traditional (Fixed Size)</option>
+      <option value="pct_ltp">Percentage (LTP)</option>
+      <option value="pct_compounding">Percentage (Compounding)</option>
     `;
     modeSelect.value = state.renko.boxMode;
     modeField.appendChild(modeLabel);
@@ -863,10 +884,26 @@ export function createUIController(callbacks) {
     fixedField.appendChild(fixedLabel);
     fixedField.appendChild(fixedInput);
 
+    const pctField = document.createElement('div');
+    pctField.className = 'form-field';
+    const pctLabelEl = document.createElement('label');
+    pctLabelEl.className = 'form-label';
+    pctLabelEl.textContent = 'Percentage (%)';
+    const pctInput = document.createElement('input');
+    pctInput.type = 'number';
+    pctInput.className = 'form-input';
+    pctInput.min = '0.02';
+    pctInput.max = '50';
+    pctInput.step = '0.05';
+    pctInput.value = String(state.renko.pctValue ?? 0.25);
+    pctField.appendChild(pctLabelEl);
+    pctField.appendChild(pctInput);
+
     function syncVisibility() {
-      const isAtr = modeSelect.value === 'atr';
-      atrField.classList.toggle('hidden', !isAtr);
-      fixedField.classList.toggle('hidden', isAtr);
+      const mode = modeSelect.value;
+      atrField.classList.toggle('hidden', mode !== 'atr');
+      fixedField.classList.toggle('hidden', mode !== 'fixed');
+      pctField.classList.toggle('hidden', mode !== 'pct_ltp' && mode !== 'pct_compounding');
     }
     modeSelect.addEventListener('change', syncVisibility);
     syncVisibility();
@@ -874,6 +911,7 @@ export function createUIController(callbacks) {
     grid.appendChild(modeField);
     grid.appendChild(atrField);
     grid.appendChild(fixedField);
+    grid.appendChild(pctField);
     card.appendChild(grid);
 
     const footer = document.createElement('div');
@@ -888,6 +926,7 @@ export function createUIController(callbacks) {
         boxMode: 'atr',
         atrLength: 5,
         fixedBoxSize: state.currentAtrValue || 50,
+        pctValue: 0.25,
       });
       closeAllModals();
     });
@@ -897,10 +936,15 @@ export function createUIController(callbacks) {
     saveBtn.className = 'primary-btn';
     saveBtn.textContent = 'Apply Settings';
     saveBtn.addEventListener('click', () => {
+      const validModes = new Set(['atr', 'fixed', 'pct_ltp', 'pct_compounding']);
+      const selectedMode = validModes.has(modeSelect.value) ? modeSelect.value : 'atr';
+      const rawPct = Number(pctInput.value);
+      const clampedPct = Number.isFinite(rawPct) ? Math.max(0.02, Math.min(50, rawPct)) : 0.25;
       callbacks.onUpdateRenkoSettings({
-        boxMode: modeSelect.value === 'fixed' ? 'fixed' : 'atr',
+        boxMode: selectedMode,
         atrLength: Math.max(1, Math.min(100, Number(atrInput.value) || 5)),
         fixedBoxSize: Math.max(0.01, Number(fixedInput.value) || state.currentAtrValue || 50),
+        pctValue: clampedPct,
       });
       closeAllModals();
     });
@@ -934,6 +978,10 @@ export function createUIController(callbacks) {
       chartInfoEl.classList.remove('hidden');
       if (renkoInfo.boxMode === 'fixed') {
         chartInfoEl.textContent = `Renko · Brick Size: ${formatPrice(renkoInfo.boxSize)} (Fixed)`;
+      } else if (renkoInfo.boxMode === 'pct_ltp') {
+        chartInfoEl.textContent = `Renko · Brick Size: ${formatPrice(renkoInfo.boxSize)} (${renkoInfo.pctValue ?? 0.25}% LTP)`;
+      } else if (renkoInfo.boxMode === 'pct_compounding') {
+        chartInfoEl.textContent = `Renko · ${renkoInfo.pctValue ?? 0.25}% Compounding (~${formatPrice(renkoInfo.boxSize)})`;
       } else {
         chartInfoEl.textContent = `Renko · Brick Size: ${formatPrice(renkoInfo.boxSize)} (ATR ${renkoInfo.atrLength})`;
       }
@@ -998,9 +1046,17 @@ export function createUIController(callbacks) {
       nameEl.className = 'indicator-legend-name';
       if (instance.id === 'supertrend') {
         const tf = instance.params.timeframe || 'chart';
-        const boxMode = instance.params.renkoBoxMode === 'fixed' ? 'fixed' : 'atr';
+        const boxMode = instance.params.renkoBoxMode || 'atr';
         const atrLen = instance.params.renkoAtrLength ?? 5;
-        const renkoModeTag = boxMode === 'fixed' ? 'Fixed' : `ATR ${atrLen}`;
+        const pctVal = instance.params.renkoPctValue ?? 0.25;
+        const renkoModeTag =
+          boxMode === 'fixed'
+            ? 'Fixed'
+            : boxMode === 'pct_ltp'
+              ? `${pctVal}% LTP`
+              : boxMode === 'pct_compounding'
+                ? `${pctVal}% Comp.`
+                : `ATR ${atrLen}`;
         const tfTag =
           tf === 'chart'
             ? `Renko ${renkoModeTag}`

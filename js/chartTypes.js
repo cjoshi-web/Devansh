@@ -58,10 +58,13 @@ export function calculateLatestATR(candles, length = 14) {
 export function buildRenko(candles, options = {}) {
   const {
     boxMode = 'atr',
-    atrLength = 14,
+    atrLength = 5,
     fixedBoxSize = 50,
+    pctValue = 0.25,
     stepSeconds = 86400,
   } = options;
+
+  const safePctValue = Math.max(0.02, Math.min(50, Number(pctValue) || 0.25));
 
   if (!Array.isArray(candles) || candles.length === 0) {
     return {
@@ -71,18 +74,26 @@ export function buildRenko(candles, options = {}) {
       atrValue: 0,
       boxMode,
       atrLength,
+      pctValue: safePctValue,
       isNonLinearTime: true,
     };
   }
 
   const atrValue = calculateLatestATR(candles, atrLength);
-  let boxSize = boxMode === 'fixed' && Number(fixedBoxSize) > 0
-    ? Number(fixedBoxSize)
-    : atrValue;
-
-  // Safety guard against degenerate tiny box sizes freezing the browser
   const latestClose = candles[candles.length - 1].close || 1;
   const minSafeBox = latestClose * 0.0002;
+  const pctFraction = safePctValue / 100;
+
+  let boxSize;
+  if (boxMode === 'fixed' && Number(fixedBoxSize) > 0) {
+    boxSize = Number(fixedBoxSize);
+  } else if (boxMode === 'pct_ltp' || boxMode === 'pct_compounding') {
+    boxSize = smartRound(Math.max(latestClose * pctFraction, minSafeBox));
+  } else {
+    boxSize = atrValue;
+  }
+
+  // Safety guard against degenerate tiny box sizes freezing the browser
   if (!Number.isFinite(boxSize) || boxSize <= 0) {
     boxSize = Math.max(atrValue, minSafeBox, 0.01);
   } else if (boxSize < minSafeBox) {
@@ -91,27 +102,112 @@ export function buildRenko(candles, options = {}) {
 
   const rawBricks = [];
   const firstPrice = candles[0].close;
-  const anchor = Math.floor(firstPrice / boxSize) * boxSize;
-
-  let brickLow = anchor;
-  let brickHigh = anchor;
-  let direction = 0; // 0 = unset, 1 = up, -1 = down
   const MAX_BRICKS = 4500;
 
-  for (let i = 0; i < candles.length; i++) {
-    const price = candles[i].close;
-    const realTime = candles[i].time;
+  if (boxMode === 'pct_compounding') {
+    let brickLow = firstPrice;
+    let brickHigh = firstPrice;
+    let direction = 0;
 
-    if (direction === 0) {
-      while (price >= brickHigh + boxSize && rawBricks.length < MAX_BRICKS) {
-        const open = brickHigh;
-        const close = brickHigh + boxSize;
-        rawBricks.push({ realTime, open, high: close, low: open, close });
-        brickLow = open;
-        brickHigh = close;
-        direction = 1;
-      }
+    for (let i = 0; i < candles.length; i++) {
+      const price = candles[i].close;
+      const realTime = candles[i].time;
+
       if (direction === 0) {
+        while (price >= brickHigh * (1 + pctFraction) && rawBricks.length < MAX_BRICKS) {
+          const open = brickHigh;
+          const close = brickHigh * (1 + pctFraction);
+          rawBricks.push({ realTime, open, high: close, low: open, close });
+          brickLow = open;
+          brickHigh = close;
+          direction = 1;
+        }
+        if (direction === 0) {
+          while (price <= brickLow * (1 - pctFraction) && rawBricks.length < MAX_BRICKS) {
+            const open = brickLow;
+            const close = brickLow * (1 - pctFraction);
+            rawBricks.push({ realTime, open, high: open, low: close, close });
+            brickHigh = open;
+            brickLow = close;
+            direction = -1;
+          }
+        }
+      } else if (direction === 1) {
+        while (price >= brickHigh * (1 + pctFraction) && rawBricks.length < MAX_BRICKS) {
+          const open = brickHigh;
+          const close = brickHigh * (1 + pctFraction);
+          rawBricks.push({ realTime, open, high: close, low: open, close });
+          brickLow = open;
+          brickHigh = close;
+        }
+        // 2-box reversal down: 1 compounding brick below brickLow
+        while (price <= brickLow * (1 - pctFraction) && rawBricks.length < MAX_BRICKS) {
+          const open = brickLow;
+          const close = brickLow * (1 - pctFraction);
+          rawBricks.push({ realTime, open, high: open, low: close, close });
+          brickHigh = open;
+          brickLow = close;
+          direction = -1;
+        }
+      } else {
+        while (price <= brickLow * (1 - pctFraction) && rawBricks.length < MAX_BRICKS) {
+          const open = brickLow;
+          const close = brickLow * (1 - pctFraction);
+          rawBricks.push({ realTime, open, high: open, low: close, close });
+          brickHigh = open;
+          brickLow = close;
+        }
+        // 2-box reversal up: 1 compounding brick above brickHigh
+        while (price >= brickHigh * (1 + pctFraction) && rawBricks.length < MAX_BRICKS) {
+          const open = brickHigh;
+          const close = brickHigh * (1 + pctFraction);
+          rawBricks.push({ realTime, open, high: close, low: open, close });
+          brickLow = open;
+          brickHigh = close;
+          direction = 1;
+        }
+      }
+
+      if (rawBricks.length >= MAX_BRICKS) break;
+    }
+  } else {
+    const anchor = Math.floor(firstPrice / boxSize) * boxSize;
+    let brickLow = anchor;
+    let brickHigh = anchor;
+    let direction = 0; // 0 = unset, 1 = up, -1 = down
+
+    for (let i = 0; i < candles.length; i++) {
+      const price = candles[i].close;
+      const realTime = candles[i].time;
+
+      if (direction === 0) {
+        while (price >= brickHigh + boxSize && rawBricks.length < MAX_BRICKS) {
+          const open = brickHigh;
+          const close = brickHigh + boxSize;
+          rawBricks.push({ realTime, open, high: close, low: open, close });
+          brickLow = open;
+          brickHigh = close;
+          direction = 1;
+        }
+        if (direction === 0) {
+          while (price <= brickLow - boxSize && rawBricks.length < MAX_BRICKS) {
+            const open = brickLow;
+            const close = brickLow - boxSize;
+            rawBricks.push({ realTime, open, high: open, low: close, close });
+            brickHigh = open;
+            brickLow = close;
+            direction = -1;
+          }
+        }
+      } else if (direction === 1) {
+        while (price >= brickHigh + boxSize && rawBricks.length < MAX_BRICKS) {
+          const open = brickHigh;
+          const close = brickHigh + boxSize;
+          rawBricks.push({ realTime, open, high: close, low: open, close });
+          brickLow = open;
+          brickHigh = close;
+        }
+        // 2-box reversal from top (1 box below brickLow)
         while (price <= brickLow - boxSize && rawBricks.length < MAX_BRICKS) {
           const open = brickLow;
           const close = brickLow - boxSize;
@@ -120,44 +216,27 @@ export function buildRenko(candles, options = {}) {
           brickLow = close;
           direction = -1;
         }
+      } else {
+        while (price <= brickLow - boxSize && rawBricks.length < MAX_BRICKS) {
+          const open = brickLow;
+          const close = brickLow - boxSize;
+          rawBricks.push({ realTime, open, high: open, low: close, close });
+          brickHigh = open;
+          brickLow = close;
+        }
+        // 2-box reversal from bottom (1 box above brickHigh)
+        while (price >= brickHigh + boxSize && rawBricks.length < MAX_BRICKS) {
+          const open = brickHigh;
+          const close = brickHigh + boxSize;
+          rawBricks.push({ realTime, open, high: close, low: open, close });
+          brickLow = open;
+          brickHigh = close;
+          direction = 1;
+        }
       }
-    } else if (direction === 1) {
-      while (price >= brickHigh + boxSize && rawBricks.length < MAX_BRICKS) {
-        const open = brickHigh;
-        const close = brickHigh + boxSize;
-        rawBricks.push({ realTime, open, high: close, low: open, close });
-        brickLow = open;
-        brickHigh = close;
-      }
-      // 2-box reversal from top (1 box below brickLow)
-      while (price <= brickLow - boxSize && rawBricks.length < MAX_BRICKS) {
-        const open = brickLow;
-        const close = brickLow - boxSize;
-        rawBricks.push({ realTime, open, high: open, low: close, close });
-        brickHigh = open;
-        brickLow = close;
-        direction = -1;
-      }
-    } else {
-      while (price <= brickLow - boxSize && rawBricks.length < MAX_BRICKS) {
-        const open = brickLow;
-        const close = brickLow - boxSize;
-        rawBricks.push({ realTime, open, high: open, low: close, close });
-        brickHigh = open;
-        brickLow = close;
-      }
-      // 2-box reversal from bottom (1 box above brickHigh)
-      while (price >= brickHigh + boxSize && rawBricks.length < MAX_BRICKS) {
-        const open = brickHigh;
-        const close = brickHigh + boxSize;
-        rawBricks.push({ realTime, open, high: close, low: open, close });
-        brickLow = open;
-        brickHigh = close;
-        direction = 1;
-      }
-    }
 
-    if (rawBricks.length >= MAX_BRICKS) break;
+      if (rawBricks.length >= MAX_BRICKS) break;
+    }
   }
 
   // Fallback if total movement was smaller than 1 box
@@ -195,6 +274,7 @@ export function buildRenko(candles, options = {}) {
     atrValue,
     boxMode,
     atrLength,
+    pctValue: safePctValue,
     isNonLinearTime: true,
   };
 }

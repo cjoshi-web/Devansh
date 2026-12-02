@@ -199,6 +199,7 @@ export const supertrendIndicator = {
     renkoBoxMode: 'atr',
     renkoAtrLength: 5,
     renkoFixedBoxSize: 50,
+    renkoPctValue: 0.25,
     showSignals: true,
   },
   paramSchema: [
@@ -215,6 +216,8 @@ export const supertrendIndicator = {
       options: [
         { value: 'atr', label: 'ATR' },
         { value: 'fixed', label: 'Fixed Size' },
+        { value: 'pct_ltp', label: 'Percentage (LTP)' },
+        { value: 'pct_compounding', label: 'Percentage (Compounding)' },
       ],
     },
     {
@@ -234,6 +237,15 @@ export const supertrendIndicator = {
       max: 100000,
       step: 'any',
       showWhen: { key: 'renkoBoxMode', equals: 'fixed' },
+    },
+    {
+      key: 'renkoPctValue',
+      label: 'Renko Percentage (%)',
+      type: 'number',
+      min: 0.02,
+      max: 50,
+      step: 0.05,
+      showWhen: { key: 'renkoBoxMode', in: ['pct_ltp', 'pct_compounding'] },
     },
     {
       key: 'period',
@@ -263,10 +275,13 @@ export const supertrendIndicator = {
     const multiplier = Math.max(0.1, Number(params.multiplier ?? 3));
     const showSignals = params.showSignals !== false;
     const tf = params.timeframe || 'chart';
+    const validModes = new Set(['atr', 'fixed', 'pct_ltp', 'pct_compounding']);
+    const boxMode = validModes.has(params.renkoBoxMode) ? params.renkoBoxMode : 'atr';
     const renkoOpts = {
-      boxMode: params.renkoBoxMode === 'fixed' ? 'fixed' : 'atr',
+      boxMode,
       atrLength: Math.max(1, Number(params.renkoAtrLength ?? 5)),
       fixedBoxSize: Math.max(0.01, Number(params.renkoFixedBoxSize ?? 50)),
+      pctValue: Math.max(0.02, Math.min(50, Number(params.renkoPctValue ?? 0.25))),
     };
 
     const renkoResult =
@@ -305,6 +320,7 @@ export const supertrendIndicator = {
       renkoInfo: {
         boxMode: renkoOpts.boxMode,
         atrLength: renkoOpts.atrLength,
+        pctValue: renkoOpts.pctValue,
         boxSize: renkoResult.boxSize,
         atrValue: renkoResult.atrValue,
       },

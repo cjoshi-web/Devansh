@@ -23,9 +23,10 @@ const state = {
   chartType: 'renko', // 'renko' | 'candlesticks' | 'heikin_ashi'
   theme: localStorage.getItem(STORAGE_THEME_KEY) === 'dark' ? 'dark' : 'light',
   renko: {
-    boxMode: 'atr', // 'atr' | 'fixed'
+    boxMode: 'atr', // 'atr' | 'fixed' | 'pct_ltp' | 'pct_compounding'
     atrLength: 5,
     fixedBoxSize: 50,
+    pctValue: 0.25,
   },
   activeIndicators: [
     {
@@ -291,6 +292,7 @@ function refreshLegend() {
         ? {
             boxMode: state.renko.boxMode,
             atrLength: state.renko.atrLength,
+            pctValue: state.renko.pctValue,
             atrValue: state.currentAtrValue,
             boxSize: state.currentBoxSize,
           }
@@ -385,17 +387,23 @@ async function applyActiveIndicators() {
           ? state.rawCandles
           : state.mtfCandlesCache.get(`${state.symbol}::${resolvedTf}`) || [];
 
+      const sameSizing =
+        renkoOpts.boxMode === 'atr'
+          ? renkoOpts.atrLength === state.renko.atrLength
+          : renkoOpts.boxMode === 'fixed'
+            ? renkoOpts.fixedBoxSize === state.renko.fixedBoxSize
+            : renkoOpts.pctValue === state.renko.pctValue;
+
       if (
         resolvedTf === state.interval &&
         renkoOpts.boxMode === state.renko.boxMode &&
-        (renkoOpts.boxMode === 'atr'
-          ? renkoOpts.atrLength === state.renko.atrLength
-          : renkoOpts.fixedBoxSize === state.renko.fixedBoxSize)
+        sameSizing
       ) {
         return {
           bars: state.renkoBars,
           boxSize: state.currentBoxSize,
           atrValue: state.currentAtrValue,
+          pctValue: state.renko.pctValue,
         };
       }
 
