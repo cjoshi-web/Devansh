@@ -6,30 +6,16 @@
  *   2. Import it below and add it to AVAILABLE_INDICATORS
  */
 
-import { supertrendIndicator } from './supertrend.js';
-import { adaptiveSupertrendChannelIndicator } from './adaptiveSupertrendChannel.js';
-import { rsiStepLineIndicator } from './rsiStepLine.js';
-import { renkoZonesIndicator } from './renkoZones.js';
 import { renkoReversalLineIndicator } from './renkoReversalLine.js';
 import { renkoShadowBrickIndicator } from './renkoShadowBrick.js';
-import { renkoSyntheticWicksIndicator } from './renkoSyntheticWicks.js';
-import { renkoBrickVelocityIndicator } from './renkoBrickVelocity.js';
-import { renkoSweepExhaustionIndicator } from './renkoSweepExhaustion.js';
-import { renkoStructureIndicator } from './renkoStructure.js';
+import { renkoZonesIndicator } from './renkoZones.js';
 import { renkoMtfPlannerIndicator } from './renkoMtfPlanner.js';
 import { keepItSimpleIndicator } from './keepItSimple.js';
 
 export const AVAILABLE_INDICATORS = [
-  supertrendIndicator,
-  adaptiveSupertrendChannelIndicator,
-  rsiStepLineIndicator,
-  renkoZonesIndicator,
   renkoReversalLineIndicator,
   renkoShadowBrickIndicator,
-  renkoSyntheticWicksIndicator,
-  renkoBrickVelocityIndicator,
-  renkoSweepExhaustionIndicator,
-  renkoStructureIndicator,
+  renkoZonesIndicator,
   renkoMtfPlannerIndicator,
   keepItSimpleIndicator,
 ];

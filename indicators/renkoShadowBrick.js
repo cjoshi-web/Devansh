@@ -1,11 +1,9 @@
 /**
- * Renko Shadow Brick & Flip Projection (Overlay on Renko & Candlesticks)
+ * Renko TP/SL Indicator (5 Take-Profit Targets + 2-Brick Reversal Stop-Loss)
  *
- * Draws two dotted 4-sided "Shadow Bricks" ahead of the live bar/brick plus
- * exact horizontal trigger price lines:
- *   1. Next Continuation Shadow Brick (exact price where the next trend brick forms)
- *   2. 2x Reversal Flip Shadow Brick (exact price where Renko flips color — ideal for Trailing SL)
- *   3. Optional historical Trailing 2-Brick Reversal Step Line
+ * Projects 5 Take-Profit levels (TP1–TP5) and a 2-brick Reversal Stop-Loss
+ * ahead of the live bar as dotted Shadow Bricks & horizontal price lines on
+ * Renko, Candlesticks, and Heikin Ashi charts.
  */
 
 import { getIndicatorTimeframeOptions } from '../js/timeframes.js';
@@ -18,7 +16,7 @@ import {
 } from './renkoConfig.js';
 
 function hexToRgba(hex, alpha) {
-  const clean = String(hex || '#089981').replace('#', '');
+  const clean = String(hex || '#059669').replace('#', '');
   const full =
     clean.length === 3
       ? clean
@@ -27,7 +25,7 @@ function hexToRgba(hex, alpha) {
           .join('')
       : clean.padEnd(6, '0').slice(0, 6);
   const num = parseInt(full, 16);
-  if (!Number.isFinite(num)) return `rgba(8, 153, 129, ${alpha})`;
+  if (!Number.isFinite(num)) return `rgba(5, 150, 105, ${alpha})`;
   return `rgba(${(num >> 16) & 255}, ${(num >> 8) & 255}, ${num & 255}, ${alpha})`;
 }
 
@@ -41,24 +39,30 @@ function formatCompactPrice(val) {
   });
 }
 
-function computeShadowStates(sourceBricks, boxMode, boxSize, pctValue) {
+function computeTpSlStates(sourceBricks, boxMode, boxSize, pctValue, slBricks, tpBricksList) {
   const safeBox = Math.max(0.0001, Number(boxSize) || 1);
   const pctFrac = Math.max(0.0002, Math.min(0.5, (Number(pctValue) || 0.25) / 100));
   const isComp = boxMode === 'pct_compounding';
+  const slCount = Math.max(1, Math.min(10, Math.floor(Number(slBricks) || 2)));
 
   return sourceBricks.map((b) => {
     const dir = b.close >= b.open ? 1 : -1;
     const brickLow = Math.min(b.open, b.close);
     const brickHigh = Math.max(b.open, b.close);
 
-    let contLevel;
     let flipLevel;
+    const tpLevels = [];
+
     if (dir === 1) {
-      contLevel = isComp ? brickHigh * (1 + pctFrac) : brickHigh + safeBox;
-      flipLevel = isComp ? brickLow * (1 - pctFrac) : brickLow - safeBox;
+      flipLevel = isComp ? brickHigh * Math.pow(1 - pctFrac, slCount) : brickHigh - slCount * safeBox;
+      for (const n of tpBricksList) {
+        tpLevels.push(isComp ? brickHigh * Math.pow(1 + pctFrac, n) : brickHigh + n * safeBox);
+      }
     } else {
-      contLevel = isComp ? brickLow * (1 - pctFrac) : brickLow - safeBox;
-      flipLevel = isComp ? brickHigh * (1 + pctFrac) : brickHigh + safeBox;
+      flipLevel = isComp ? brickLow * Math.pow(1 + pctFrac, slCount) : brickLow + slCount * safeBox;
+      for (const n of tpBricksList) {
+        tpLevels.push(isComp ? brickLow * Math.pow(1 - pctFrac, n) : brickLow - n * safeBox);
+      }
     }
 
     return {
@@ -67,8 +71,10 @@ function computeShadowStates(sourceBricks, boxMode, boxSize, pctValue) {
       dir,
       brickLow,
       brickHigh,
-      contLevel,
+      safeBox,
+      contLevel: tpLevels[0],
       flipLevel,
+      tpLevels,
     };
   });
 }
@@ -80,26 +86,31 @@ function projectStatesToBars(states, displayBars) {
     value: st.flipLevel,
     contLevel: st.contLevel,
     flipLevel: st.flipLevel,
+    tpLevels: st.tpLevels,
   }));
 }
 
 export const renkoShadowBrickIndicator = {
   id: 'renko_shadow_brick',
-  name: 'Renko Shadow Brick & Flip Projection',
-  shortName: 'Shadow Brick',
+  name: 'Renko TP/SL',
+  shortName: 'Renko TP/SL',
   category: 'Renko & Volatility',
-  description: 'Dotted Next-Brick & 2x Reversal Shadow Bricks + Trailing SL trigger levels on Renko & Candlesticks',
+  description: '5 Take-Profit targets (TP1–TP5) & 2-Brick Reversal Stop-Loss projected on Renko & Candlesticks',
   defaultParams: {
     timeframe: 'chart',
     ...RENKO_BOX_DEFAULT_PARAMS,
+    slBricks: 2,
+    tp1Bricks: 1,
+    tp2Bricks: 2,
+    tp3Bricks: 3,
+    tp4Bricks: 4,
+    tp5Bricks: 5,
     showShadowBoxes: true,
-    showPullbackZone: true,
     showPriceLines: true,
     showTrailingSL: false,
-    shadowWidthPx: 58,
-    contColor: '#089981',
-    flipColor: '#f23645',
-    pullbackColor: '#f59e0b',
+    shadowWidthPx: 62,
+    contColor: '#059669',
+    flipColor: '#e11d48',
   },
   paramSchema: [
     {
@@ -111,53 +122,95 @@ export const renkoShadowBrickIndicator = {
     },
     ...createRenkoSizingSchema(),
     {
-      key: 'shadowWidthPx',
-      label: 'Shadow Brick Width (px)',
+      key: 'slBricks',
+      label: 'Stop-Loss Reversal (Bricks)',
       type: 'number',
-      min: 30,
-      max: 120,
-      step: 2,
+      min: 1,
+      max: 10,
+      step: 1,
       tab: 'Inputs',
     },
     {
-      key: 'showShadowBoxes',
-      label: 'Show Dotted Shadow Brick Boxes',
-      type: 'boolean',
+      key: 'tp1Bricks',
+      label: 'TP1 Target (Bricks)',
+      type: 'number',
+      min: 1,
+      max: 30,
+      step: 1,
+      tab: 'Inputs',
+    },
+    {
+      key: 'tp2Bricks',
+      label: 'TP2 Target (Bricks)',
+      type: 'number',
+      min: 1,
+      max: 40,
+      step: 1,
+      tab: 'Inputs',
+    },
+    {
+      key: 'tp3Bricks',
+      label: 'TP3 Target (Bricks)',
+      type: 'number',
+      min: 1,
+      max: 50,
+      step: 1,
+      tab: 'Inputs',
+    },
+    {
+      key: 'tp4Bricks',
+      label: 'TP4 Target (Bricks)',
+      type: 'number',
+      min: 1,
+      max: 60,
+      step: 1,
+      tab: 'Inputs',
+    },
+    {
+      key: 'tp5Bricks',
+      label: 'TP5 Target (Bricks)',
+      type: 'number',
+      min: 1,
+      max: 80,
+      step: 1,
+      tab: 'Inputs',
+    },
+    {
+      key: 'shadowWidthPx',
+      label: 'Target Box Width (px)',
+      type: 'number',
+      min: 34,
+      max: 120,
+      step: 2,
       tab: 'Style',
     },
     {
-      key: 'showPullbackZone',
-      label: 'Show 1-Brick Pullback Buffer Zone',
+      key: 'showShadowBoxes',
+      label: 'Show TP1–TP5 & SL Shadow Boxes',
       type: 'boolean',
       tab: 'Style',
     },
     {
       key: 'showPriceLines',
-      label: 'Show Next Brick & 2x Flip Trigger Lines',
+      label: 'Show TP1–TP5 & SL Price Lines',
       type: 'boolean',
       tab: 'Style',
     },
     {
       key: 'showTrailingSL',
-      label: 'Show Historical Trailing 2x Flip Line',
+      label: 'Show Historical Trailing SL Line',
       type: 'boolean',
       tab: 'Style',
     },
     {
       key: 'contColor',
-      label: 'Next Brick Shadow Color',
+      label: 'Take-Profit (TP) Color',
       type: 'color',
       tab: 'Style',
     },
     {
       key: 'flipColor',
-      label: '2x Reversal Flip Color',
-      type: 'color',
-      tab: 'Style',
-    },
-    {
-      key: 'pullbackColor',
-      label: '1-Brick Pullback Buffer Color',
+      label: 'Stop-Loss (SL) Color',
       type: 'color',
       tab: 'Style',
     },
@@ -189,24 +242,33 @@ export const renkoShadowBrickIndicator = {
       };
     }
 
+    const slBricks = Math.max(1, Math.min(10, Math.floor(Number(params.slBricks ?? 2))));
+    const tpBricksList = [
+      Math.max(1, Math.floor(Number(params.tp1Bricks ?? 1))),
+      Math.max(1, Math.floor(Number(params.tp2Bricks ?? 2))),
+      Math.max(1, Math.floor(Number(params.tp3Bricks ?? 3))),
+      Math.max(1, Math.floor(Number(params.tp4Bricks ?? 4))),
+      Math.max(1, Math.floor(Number(params.tp5Bricks ?? 5))),
+    ];
+
     const showShadowBoxes = params.showShadowBoxes !== false;
-    const showPullbackZone = params.showPullbackZone !== false;
     const showPriceLines = params.showPriceLines !== false;
     const showTrailingSL = Boolean(params.showTrailingSL);
-    const widthPx = Math.max(30, Math.min(120, Number(params.shadowWidthPx ?? 58)));
+    const widthPx = Math.max(34, Math.min(120, Number(params.shadowWidthPx ?? 62)));
 
-    const contColor = params.contColor || '#089981';
-    const flipColor = params.flipColor || '#f23645';
-    const pullbackColor = params.pullbackColor || '#f59e0b';
+    const contColor = params.contColor || '#059669';
+    const flipColor = params.flipColor || '#e11d48';
 
     const effBoxMode = renkoResult?.boxMode || renkoOpts.boxMode;
     const effPctValue = renkoResult?.pctValue ?? renkoOpts.pctValue;
 
-    const states = computeShadowStates(
+    const states = computeTpSlStates(
       sourceBricks,
       effBoxMode,
       renkoResult.boxSize,
-      effPctValue
+      effPctValue,
+      slBricks,
+      tpBricksList
     );
 
     const isDirectMatch =
@@ -223,6 +285,7 @@ export const renkoShadowBrickIndicator = {
           value: s.flipLevel,
           contLevel: s.contLevel,
           flipLevel: s.flipLevel,
+          tpLevels: s.tpLevels,
         }))
       : projectStatesToBars(states, displayBars);
 
@@ -236,7 +299,7 @@ export const renkoShadowBrickIndicator = {
         if (showTrailingSL && seg && seg.data.length > 0) lines.push(seg);
         if (showTrailingSL) {
           seg = {
-            id: `shadow-trail-${lines.length}`,
+            id: `tpsl-trail-${lines.length}`,
             color: pt.dir === 1 ? flipColor : contColor,
             lineWidth: 2,
             lineType: 1,
@@ -255,7 +318,8 @@ export const renkoShadowBrickIndicator = {
         direction: pt.dir,
         contLevel: pt.contLevel,
         flipLevel: pt.flipLevel,
-        displayText: `Next ${formatCompactPrice(pt.contLevel)} · Flip ${formatCompactPrice(pt.flipLevel)}`,
+        tpLevels: pt.tpLevels,
+        displayText: `SL ${formatCompactPrice(pt.flipLevel)} · TP1 ${formatCompactPrice(pt.tpLevels[0])} → TP5 ${formatCompactPrice(pt.tpLevels[4])}`,
       });
     }
     if (showTrailingSL && seg && seg.data.length > 0) lines.push(seg);
@@ -267,90 +331,100 @@ export const renkoShadowBrickIndicator = {
 
     if (last) {
       const isBull = last.dir === 1;
-      const nextColor = isBull ? contColor : flipColor;
-      const revColor = isBull ? flipColor : contColor;
+      const tpColor = isBull ? contColor : flipColor;
+      const slColor = isBull ? flipColor : contColor;
 
       if (showShadowBoxes) {
-        // 1. Next Continuation Shadow Brick
-        const nextTop = isBull ? last.contLevel : last.brickLow;
-        const nextBot = isBull ? last.brickHigh : last.contLevel;
-        zones.push({
-          isShadowBox: true,
-          gapPx: 10,
-          widthPx,
-          x1: lastBarTime,
-          pTop: nextTop,
-          pBot: nextBot,
-          pMid: (nextTop + nextBot) / 2,
-          fillColor: hexToRgba(nextColor, 0.12),
-          lineColor: hexToRgba(nextColor, 0.9),
-          lineWidth: 1.5,
-          dashed: true,
-          showBorder: true,
-          label: isBull ? 'Next ↑' : 'Next ↓',
-          labelPos: 'center',
-          labelColor: nextColor,
-        });
+        // Draw 5 Take-Profit Shadow Brick Boxes (TP1..TP5)
+        let prevEdge = isBull ? last.brickHigh : last.brickLow;
+        let prevBricks = 0;
 
-        // 2. Optional 1-Brick Pullback Buffer (middle brick before flip)
-        if (showPullbackZone) {
+        for (let i = 0; i < last.tpLevels.length; i++) {
+          const tpPrice = last.tpLevels[i];
+          const nBricks = tpBricksList[i];
+          const isConsecutive = nBricks > prevBricks && nBricks - prevBricks <= 2;
+
+          let pTop;
+          let pBot;
+          if (isBull) {
+            pTop = tpPrice;
+            pBot = isConsecutive ? prevEdge : tpPrice - last.safeBox;
+          } else {
+            pBot = tpPrice;
+            pTop = isConsecutive ? prevEdge : tpPrice + last.safeBox;
+          }
+          prevEdge = tpPrice;
+          prevBricks = nBricks;
+
+          const fillAlpha = Math.max(0.06, 0.14 - i * 0.015);
           zones.push({
             isShadowBox: true,
             gapPx: 10,
             widthPx,
             x1: lastBarTime,
-            pTop: last.brickHigh,
-            pBot: last.brickLow,
-            pMid: (last.brickHigh + last.brickLow) / 2,
-            fillColor: hexToRgba(pullbackColor, 0.08),
-            lineColor: hexToRgba(pullbackColor, 0.65),
-            lineWidth: 1,
+            pTop,
+            pBot,
+            pMid: (pTop + pBot) / 2,
+            fillColor: hexToRgba(tpColor, fillAlpha),
+            lineColor: hexToRgba(tpColor, 0.85),
+            lineWidth: 1.25,
             dashed: true,
             showBorder: true,
-            label: '1x Zone',
+            label: `TP${i + 1}`,
             labelPos: 'center',
-            labelColor: pullbackColor,
+            labelColor: tpColor,
           });
         }
 
-        // 3. 2x Reversal Flip Shadow Brick (the actual color-change trigger brick)
-        const flipTop = isBull ? last.brickLow : last.flipLevel;
-        const flipBot = isBull ? last.flipLevel : last.brickHigh;
+        // Draw Reversal Stop-Loss Shadow Box
+        const slTop = isBull
+          ? slBricks === 1
+            ? last.brickHigh
+            : last.brickLow
+          : last.flipLevel;
+        const slBot = isBull
+          ? last.flipLevel
+          : slBricks === 1
+            ? last.brickLow
+            : last.brickHigh;
+
         zones.push({
           isShadowBox: true,
           gapPx: 10,
           widthPx,
           x1: lastBarTime,
-          pTop: flipTop,
-          pBot: flipBot,
-          pMid: (flipTop + flipBot) / 2,
-          fillColor: hexToRgba(revColor, 0.14),
-          lineColor: hexToRgba(revColor, 0.92),
+          pTop: slTop,
+          pBot: slBot,
+          pMid: (slTop + slBot) / 2,
+          fillColor: hexToRgba(slColor, 0.14),
+          lineColor: hexToRgba(slColor, 0.92),
           lineWidth: 1.5,
           dashed: true,
           showBorder: true,
-          label: isBull ? 'Flip ↓ 2x' : 'Flip ↑ 2x',
+          label: `SL ${slBricks}B`,
           labelPos: 'center',
-          labelColor: revColor,
+          labelColor: slColor,
         });
       }
 
       if (showPriceLines) {
-        priceLines.push({
-          price: last.contLevel,
-          color: nextColor,
-          lineWidth: 1,
-          lineStyle: 1, // Dotted
-          axisLabelVisible: true,
-          title: isBull ? 'Next Brick ↑' : 'Next Brick ↓',
-        });
+        for (let i = 0; i < last.tpLevels.length; i++) {
+          priceLines.push({
+            price: last.tpLevels[i],
+            color: tpColor,
+            lineWidth: 1,
+            lineStyle: 1, // Dotted
+            axisLabelVisible: true,
+            title: `TP${i + 1} (+${tpBricksList[i]}B)`,
+          });
+        }
         priceLines.push({
           price: last.flipLevel,
-          color: revColor,
+          color: slColor,
           lineWidth: 2,
           lineStyle: 2, // Dashed
           axisLabelVisible: true,
-          title: isBull ? 'Flip SL ↓ (2x)' : 'Flip SL ↑ (2x)',
+          title: `SL (${slBricks}B)`,
         });
       }
     }
@@ -362,7 +436,8 @@ export const renkoShadowBrickIndicator = {
           direction: latestPt.dir,
           contLevel: latestPt.contLevel,
           flipLevel: latestPt.flipLevel,
-          displayText: `Next ${formatCompactPrice(latestPt.contLevel)} · Flip ${formatCompactPrice(latestPt.flipLevel)}`,
+          tpLevels: latestPt.tpLevels,
+          displayText: `SL ${formatCompactPrice(latestPt.flipLevel)} · TP1 ${formatCompactPrice(latestPt.tpLevels[0])} → TP5 ${formatCompactPrice(latestPt.tpLevels[4])}`,
         }
       : null;
 

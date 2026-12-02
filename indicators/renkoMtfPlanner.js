@@ -106,10 +106,10 @@ function projectTrailingSL(sourceBricks, displayBars, boxMode, boxSize, pctValue
 
 export const renkoMtfPlannerIndicator = {
   id: 'renko_mtf_planner',
-  name: 'MTF Renko Matrix & Auto SL/Target',
-  shortName: 'Renko MTF',
+  name: 'Renko Bias Dashboard',
+  shortName: 'Renko Bias',
   category: 'Renko & Volatility',
-  description: '5-Timeframe Renko Trend Matrix, Live Brick Progress gauge & Auto SL / T1 / T2 levels on Candlesticks',
+  description: 'Multi-Timeframe Renko Bias Dashboard, Live Brick Progress gauge & Auto SL / T1 / T2 levels',
   defaultParams: {
     timeframe: 'chart',
     ...RENKO_BOX_DEFAULT_PARAMS,

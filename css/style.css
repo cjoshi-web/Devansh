@@ -22,6 +22,7 @@
   --tv-shadow: 0 12px 32px rgba(15, 23, 42, 0.1);
   --tv-backdrop: rgba(15, 23, 42, 0.42);
   --tv-legend-bg: rgba(255, 255, 255, 0.82);
+  --tv-specular: rgba(255, 255, 255, 0.75);
   --tv-font: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --tv-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --tv-ease: cubic-bezier(0.16, 1, 0.3, 1);
@@ -46,6 +47,7 @@
   --tv-shadow: 0 18px 44px rgba(0, 0, 0, 0.58);
   --tv-backdrop: rgba(3, 7, 18, 0.68);
   --tv-legend-bg: rgba(13, 19, 32, 0.78);
+  --tv-specular: rgba(255, 255, 255, 0.06);
 }
 
 *,
@@ -384,6 +386,27 @@ body {
   gap: 6px;
 }
 
+.top-ind-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background-color: var(--tv-surface-active);
+  color: var(--tv-accent);
+  font-family: var(--tv-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.mobile-topbar-price {
+  display: none;
+}
+
 /* ==========================================================================
    Popovers & Dropdown Menus
    ========================================================================== */
@@ -402,7 +425,7 @@ body {
   -webkit-backdrop-filter: blur(18px);
   border: 1px solid var(--tv-border-strong);
   border-radius: 12px;
-  box-shadow: var(--tv-shadow);
+  box-shadow: var(--tv-shadow), inset 0 1px 0 var(--tv-specular);
   z-index: 45;
   transform-origin: top left;
   animation: popoverEnter 160ms var(--tv-ease);
@@ -411,6 +434,17 @@ body {
 .tv-popover.popover-up {
   transform-origin: bottom left;
   animation: popoverEnterUp 160ms var(--tv-ease);
+}
+
+.popover-handle,
+.popover-mobile-title {
+  display: none;
+}
+
+.menu-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .menu-item {
@@ -751,7 +785,7 @@ body {
   background-color: var(--tv-legend-bg);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06);
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06), inset 0 1px 0 var(--tv-specular);
   pointer-events: none;
   transition: opacity 150ms ease;
 }
@@ -1054,7 +1088,7 @@ body {
   background-color: var(--tv-surface);
   border: 1px solid var(--tv-border-strong);
   border-radius: 16px;
-  box-shadow: var(--tv-shadow);
+  box-shadow: var(--tv-shadow), inset 0 1px 0 var(--tv-specular);
   overflow: hidden;
   animation: modalEnter 200ms var(--tv-ease);
 }
@@ -1769,7 +1803,7 @@ body {
   background-color: var(--tv-legend-bg);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  box-shadow: var(--tv-shadow);
+  box-shadow: var(--tv-shadow), inset 0 1px 0 var(--tv-specular);
   overflow: hidden;
   pointer-events: auto;
   font-family: var(--tv-mono);
@@ -1919,6 +1953,19 @@ body {
     gap: 6px;
   }
 
+  .mobile-topbar-price {
+    display: inline-flex;
+    align-items: center;
+    font-family: var(--tv-mono);
+    font-size: 11px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+
   .tv-btn {
     height: 36px;
     min-width: 36px;
@@ -1931,7 +1978,7 @@ body {
   }
 
   .tv-symbol-text {
-    max-width: 118px;
+    max-width: 108px;
     overflow: hidden;
     text-overflow: ellipsis;
   }
@@ -1942,14 +1989,40 @@ body {
   }
 
   .tv-popover {
-    max-width: calc(100vw - 20px);
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-width: 440px;
+    margin: 0 auto;
+    border-radius: 18px;
+    padding: 8px 10px 12px;
     max-height: min(68dvh, 480px);
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
   }
 
   .tf-popover {
-    width: min(340px, calc(100vw - 20px));
+    width: auto;
+  }
+
+  .popover-handle {
+    display: block;
+    width: 34px;
+    height: 4px;
+    border-radius: 999px;
+    background-color: var(--tv-border-strong);
+    margin: 2px auto 6px;
+  }
+
+  .popover-mobile-title {
+    display: block;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--tv-text);
+    padding: 2px 6px 8px;
+    border-bottom: 1px solid var(--tv-border);
+    margin-bottom: 6px;
   }
 
   .menu-item {
@@ -1974,6 +2047,7 @@ body {
   }
 
   .mobile-dock-btn {
+    position: relative;
     flex: 1;
     min-width: 44px;
     min-height: 44px;
@@ -2004,6 +2078,17 @@ body {
 
   .mobile-dock-btn.active {
     color: var(--tv-accent);
+    background-color: var(--tv-surface-active);
+  }
+
+  .mobile-dock-btn.active::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    width: 20px;
+    height: 2px;
+    border-radius: 0 0 2px 2px;
+    background-color: var(--tv-accent);
   }
 
   .mobile-dock-icon {
@@ -2029,7 +2114,7 @@ body {
     top: 8px;
     left: 8px;
     max-width: calc(100% - 64px);
-    max-height: 34dvh;
+    max-height: 28dvh;
     overflow-y: auto;
     padding: 5px 8px;
     gap: 3px;
@@ -2061,6 +2146,7 @@ body {
     right: auto;
     left: 8px;
     width: 224px;
+    max-width: calc(100vw - 72px);
   }
 
   .modal-backdrop {
@@ -2141,6 +2227,12 @@ body {
 
 @media (max-width: 420px) {
   .brand-wordmark {
+    display: none;
+  }
+}
+
+@media (max-width: 360px) {
+  .mobile-topbar-price {
     display: none;
   }
 }

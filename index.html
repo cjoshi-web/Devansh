@@ -10,12 +10,12 @@
     <title>ChartView — TradingView Style Charts</title>
     <meta
       name="description"
-      content="Mobile-friendly TradingView-style charting workspace with Renko, Candlesticks, Heikin Ashi, Supertrend Buy/Sell signals, and Yahoo Finance stock search."
+      content="Pro-grade Renko & Candlestick charting workspace with Renko Line, Renko TP/SL (5 targets), Renko Support Resistance, and Renko Bias Dashboard."
     />
-    <meta property="og:title" content="ChartView — TradingView Style Charts" />
+    <meta property="og:title" content="ChartView — Pro Renko & Market Terminal" />
     <meta
       property="og:description"
-      content="Mobile-friendly TradingView-style charting workspace with Renko, Candlesticks, Heikin Ashi, Supertrend Buy/Sell signals, and Yahoo Finance stock search."
+      content="Pro-grade Renko & Candlestick charting workspace with Renko Line, Renko TP/SL (5 targets), Renko Support Resistance, and Renko Bias Dashboard."
     />
     <meta property="og:type" content="website" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -49,6 +49,8 @@
             <span class="kbd-hint" aria-hidden="true">/</span>
             <span class="tv-icon tv-chevron" id="icon-symbol-chevron"></span>
           </button>
+
+          <span id="mobile-topbar-price" class="mobile-topbar-price" aria-live="polite"></span>
 
           <div class="topbar-divider desktop-only-flex" aria-hidden="true"></div>
 
@@ -95,6 +97,7 @@
           >
             <span class="tv-icon" id="icon-indicators"></span>
             <span class="btn-label">Indicators</span>
+            <span id="top-ind-count" class="top-ind-badge hidden">0</span>
           </button>
         </div>
 
@@ -303,16 +306,27 @@
       <!-- Floating Popovers (Mounted outside .topbar & .desktop-only-flex so both desktop & mobile render cleanly) -->
       <div id="tf-dropdown-menu" class="tv-popover tf-popover hidden" role="menu"></div>
       <div id="chart-type-menu" class="tv-popover hidden" role="menu">
+        <div class="popover-handle" aria-hidden="true"></div>
+        <div class="popover-mobile-title">Chart Type</div>
         <button type="button" class="menu-item active" data-type="renko" role="menuitem">
-          <span>Renko</span>
+          <span class="menu-left">
+            <span class="tv-icon" id="menu-icon-renko"></span>
+            <span>Renko</span>
+          </span>
           <span class="menu-check" aria-hidden="true"></span>
         </button>
         <button type="button" class="menu-item" data-type="candlesticks" role="menuitem">
-          <span>Candlesticks</span>
+          <span class="menu-left">
+            <span class="tv-icon" id="menu-icon-candles"></span>
+            <span>Candlesticks</span>
+          </span>
           <span class="menu-check" aria-hidden="true"></span>
         </button>
         <button type="button" class="menu-item" data-type="heikin_ashi" role="menuitem">
-          <span>Heikin Ashi</span>
+          <span class="menu-left">
+            <span class="tv-icon" id="menu-icon-ha"></span>
+            <span>Heikin Ashi</span>
+          </span>
           <span class="menu-check" aria-hidden="true"></span>
         </button>
       </div>

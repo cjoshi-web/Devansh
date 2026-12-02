@@ -84,6 +84,9 @@ export function createUIController(callbacks) {
     'mob-icon-type': ICONS.renko,
     'mob-icon-indicators': ICONS.indicators,
     'mob-icon-settings': ICONS.sliders,
+    'menu-icon-renko': ICONS.renko,
+    'menu-icon-candles': ICONS.candles,
+    'menu-icon-ha': ICONS.heikinAshi,
   };
   for (const [id, svg] of Object.entries(railIcons)) {
     const el = document.getElementById(id);
@@ -151,16 +154,21 @@ export function createUIController(callbacks) {
   function positionPopover(triggerEl, menuEl, menuWidth) {
     const rect = triggerEl.getBoundingClientRect();
     const isMobile = window.innerWidth <= 768;
-    const effectiveWidth = isMobile
-      ? Math.min(Math.max(menuWidth, 240), window.innerWidth - 24)
-      : menuWidth;
-    const openUpward = isMobile || (rect.bottom + 260 > window.innerHeight && rect.top > 240);
 
-    const idealLeft = isMobile && menuWidth >= 240
-      ? Math.round((window.innerWidth - effectiveWidth) / 2)
-      : rect.left;
-    const left = Math.max(10, Math.min(idealLeft, window.innerWidth - effectiveWidth - 10));
+    if (isMobile) {
+      const bottomOffset = Math.max(12, window.innerHeight - rect.top + 8);
+      menuEl.style.left = '';
+      menuEl.style.right = '';
+      menuEl.style.top = 'auto';
+      menuEl.style.bottom = `${bottomOffset}px`;
+      menuEl.classList.add('popover-up');
+      return;
+    }
+
+    const openUpward = rect.bottom + 260 > window.innerHeight && rect.top > 240;
+    const left = Math.max(10, Math.min(rect.left, window.innerWidth - menuWidth - 10));
     menuEl.style.left = `${left}px`;
+    menuEl.style.right = 'auto';
 
     if (openUpward) {
       const bottomOffset = Math.max(10, window.innerHeight - rect.top + 8);
@@ -168,7 +176,7 @@ export function createUIController(callbacks) {
       menuEl.style.bottom = `${bottomOffset}px`;
       menuEl.classList.add('popover-up');
     } else {
-      const topOffset = Math.max(50, Math.min(rect.bottom + 6, window.innerHeight - 320));
+      const topOffset = Math.max(52, Math.min(rect.bottom + 6, window.innerHeight - 320));
       menuEl.style.bottom = 'auto';
       menuEl.style.top = `${topOffset}px`;
       menuEl.classList.remove('popover-up');
@@ -305,12 +313,17 @@ export function createUIController(callbacks) {
   function renderTimeframeDropdown(currentInterval) {
     tfDropdownMenu.innerHTML = '';
 
-    if (window.innerWidth <= 768) {
-      const quickLabel = document.createElement('div');
-      quickLabel.className = 'menu-section-label';
-      quickLabel.textContent = 'Quick Timeframes';
-      tfDropdownMenu.appendChild(quickLabel);
+    const handle = document.createElement('div');
+    handle.className = 'popover-handle';
+    handle.setAttribute('aria-hidden', 'true');
+    tfDropdownMenu.appendChild(handle);
 
+    const mobTitle = document.createElement('div');
+    mobTitle.className = 'popover-mobile-title';
+    mobTitle.textContent = 'Select Timeframe';
+    tfDropdownMenu.appendChild(mobTitle);
+
+    if (window.innerWidth <= 768) {
       const quickGrid = document.createElement('div');
       quickGrid.className = 'tf-quick-grid';
       for (const qTf of QUICK_TIMEFRAMES) {
@@ -715,7 +728,6 @@ export function createUIController(callbacks) {
     const categories = [
       { id: 'All', label: 'All Indicators' },
       { id: 'Favorites', label: 'Favorites' },
-      { id: 'Trend', label: 'Trend' },
       { id: 'Renko & Volatility', label: 'Renko & Volatility' },
       { id: 'Support & Resistance', label: 'Support & Resistance' },
       { id: 'Institutional & Zones', label: 'Institutional & Zones' },
@@ -726,7 +738,7 @@ export function createUIController(callbacks) {
       if (catId === 'All') return true;
       if (catId === 'Favorites') return favIds.has(def.id);
       if (catId === 'Active') return activeIds.has(def.id);
-      return (def.category || 'Trend') === catId;
+      return (def.category || 'Renko & Volatility') === catId;
     }
 
     indicatorsCategoriesEl.innerHTML = '';
@@ -1551,7 +1563,12 @@ export function createUIController(callbacks) {
     }
 
     const priceWrap = document.getElementById('legend-price-wrap');
+    const mobTopPrice = document.getElementById('mobile-topbar-price');
     priceWrap.innerHTML = '';
+    if (mobTopPrice) {
+      mobTopPrice.textContent = '';
+      mobTopPrice.className = 'mobile-topbar-price';
+    }
     if (Number.isFinite(meta.regularMarketPrice) && meta.regularMarketPrice > 0) {
       const price = meta.regularMarketPrice;
       const prev = meta.previousClose || price;
@@ -1564,6 +1581,11 @@ export function createUIController(callbacks) {
       priceSpan.className = cls;
       priceSpan.textContent = `${formatPrice(price)}  ${sign}${formatPrice(diff)} (${sign}${pct.toFixed(2)}%)`;
       priceWrap.appendChild(priceSpan);
+
+      if (mobTopPrice) {
+        mobTopPrice.classList.add(cls);
+        mobTopPrice.textContent = `${formatPrice(price)} (${sign}${pct.toFixed(2)}%)`;
+      }
     }
 
     const ohlcRow = document.getElementById('legend-ohlc');
@@ -1616,32 +1638,18 @@ export function createUIController(callbacks) {
         );
       };
 
-      if (instance.id === 'supertrend') {
+      if (instance.id === 'renko_reversal_line') {
         const tf = instance.params.timeframe || 'chart';
         const renkoModeTag = resolveModeTag(instance.params);
+        const revB = Math.max(1, Math.floor(Number(instance.params.reversalBricks ?? 2)));
         const tfTag =
           tf === 'chart'
             ? `Renko ${renkoModeTag}`
             : `${formatTimeframeCode(tf)} Renko ${renkoModeTag}`;
-        nameEl.textContent = `${def.shortName} (${instance.params.period}, ${instance.params.multiplier} · ${tfTag})`;
-      } else if (instance.id === 'adaptive_supertrend_channel') {
-        const tf = instance.params.timeframe || 'chart';
-        const calcSrc = instance.params.calcSource === 'chart' ? 'Chart' : 'Renko';
-        const srcTag = calcSrc === 'Renko' ? `Renko ${resolveModeTag(instance.params)}` : 'Chart';
-        const tfPrefix = tf === 'chart' ? '' : `${formatTimeframeCode(tf)} · `;
-        nameEl.textContent = `${def.shortName} (${tfPrefix}${srcTag})`;
-      } else if (instance.id === 'rsi_step_line') {
-        const tf = instance.params.timeframe || 'chart';
-        const tfPrefix = tf === 'chart' ? '' : `${formatTimeframeCode(tf)} · `;
-        nameEl.textContent = `${def.shortName} (${tfPrefix}${instance.params.rsiLength ?? 14}, ${instance.params.rsiLevel ?? 50})`;
+        nameEl.textContent = `${def.shortName} (${revB}B · ${tfTag})`;
       } else if (
         instance.id === 'renko_zones' ||
-        instance.id === 'renko_reversal_line' ||
         instance.id === 'renko_shadow_brick' ||
-        instance.id === 'renko_synthetic_wicks' ||
-        instance.id === 'renko_brick_velocity' ||
-        instance.id === 'renko_sweep_exhaustion' ||
-        instance.id === 'renko_structure' ||
         instance.id === 'renko_mtf_planner'
       ) {
         const tf = instance.params.timeframe || 'chart';
@@ -1664,13 +1672,7 @@ export function createUIController(callbacks) {
 
       if (
         valInfo &&
-        (instance.id === 'renko_zones' ||
-          instance.id === 'renko_shadow_brick' ||
-          instance.id === 'renko_synthetic_wicks' ||
-          instance.id === 'renko_brick_velocity' ||
-          instance.id === 'renko_sweep_exhaustion' ||
-          instance.id === 'renko_structure' ||
-          instance.id === 'rsi_step_line')
+        (instance.id === 'renko_zones' || instance.id === 'renko_shadow_brick')
       ) {
         if (valInfo.displayText) {
           const valEl = document.createElement('span');
@@ -1678,16 +1680,6 @@ export function createUIController(callbacks) {
           valEl.textContent = valInfo.displayText;
           row.appendChild(valEl);
         }
-      } else if (valInfo && instance.id === 'adaptive_supertrend_channel' && Number.isFinite(valInfo.value)) {
-        const valEl = document.createElement('span');
-        valEl.className = `indicator-legend-val ${valInfo.direction === 1 ? 'val-up' : 'val-down'}`;
-        valEl.textContent = formatPrice(valInfo.value);
-        row.appendChild(valEl);
-
-        const sigEl = document.createElement('span');
-        sigEl.className = `indicator-legend-signal ${valInfo.direction === 1 ? 'val-up' : 'val-down'}`;
-        sigEl.textContent = `${valInfo.direction === 1 ? 'BULL' : 'BEAR'} (${valInfo.effMult}x)`;
-        row.appendChild(sigEl);
       } else if (valInfo && instance.id === 'renko_mtf_planner' && Number.isFinite(valInfo.value)) {
         if (valInfo.alignmentText) {
           const alignEl = document.createElement('span');
@@ -1737,8 +1729,8 @@ export function createUIController(callbacks) {
               ? 'BULL'
               : 'BEAR'
             : valInfo.direction === 1
-            ? 'BUY'
-            : 'SELL';
+              ? 'BUY'
+              : 'SELL';
         row.appendChild(sigEl);
       }
 
@@ -1778,6 +1770,11 @@ export function createUIController(callbacks) {
     }
 
     const activeCount = activeIndicators.filter((i) => i.visible).length;
+    const topIndBadge = document.getElementById('top-ind-count');
+    if (topIndBadge) {
+      topIndBadge.textContent = String(activeCount);
+      topIndBadge.classList.toggle('hidden', activeCount === 0);
+    }
     const mobIndBtn = document.getElementById('mob-btn-indicators');
     const mobIndLbl = document.getElementById('mob-ind-label');
     if (mobIndBtn) mobIndBtn.classList.toggle('active', activeCount > 0);
@@ -1888,7 +1885,7 @@ export function createUIController(callbacks) {
 
     const title = document.createElement('span');
     title.className = 'renko-matrix-title';
-    title.textContent = `Renko MTF (${matrixData.execTf})`;
+    title.textContent = `Renko Bias · ${matrixData.execTf}`;
 
     const score = document.createElement('span');
     score.className = `renko-matrix-score ${matrixData.alignmentDir === 1 ? 'val-up' : matrixData.alignmentDir === -1 ? 'val-down' : ''}`;

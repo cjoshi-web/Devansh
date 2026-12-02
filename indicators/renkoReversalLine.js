@@ -52,10 +52,11 @@ function findBarIndexAtOrBefore(displayBars, targetRealTime) {
   return ans;
 }
 
-function computeBrickStates(sourceBricks, boxMode, boxSize, pctValue) {
+function computeBrickStates(sourceBricks, boxMode, boxSize, pctValue, reversalBricks = 2) {
   const safeBox = Math.max(0.0001, Number(boxSize) || 1);
   const pctFrac = Math.max(0.0002, Math.min(0.5, (Number(pctValue) || 0.25) / 100));
   const isCompounding = boxMode === 'pct_compounding';
+  const revCount = Math.max(1, Math.min(10, Math.floor(Number(reversalBricks) || 2)));
 
   return sourceBricks.map((b) => {
     const dir = b.close >= b.open ? 1 : -1;
@@ -69,19 +70,19 @@ function computeBrickStates(sourceBricks, boxMode, boxSize, pctValue) {
     if (dir === 1) {
       brickBase = brickLow;
       if (isCompounding) {
-        reversalLevel = brickLow * (1 - pctFrac);
+        reversalLevel = brickHigh * Math.pow(1 - pctFrac, revCount);
         contLevel = brickHigh * (1 + pctFrac);
       } else {
-        reversalLevel = brickLow - safeBox;
+        reversalLevel = brickHigh - revCount * safeBox;
         contLevel = brickHigh + safeBox;
       }
     } else {
       brickBase = brickHigh;
       if (isCompounding) {
-        reversalLevel = brickHigh * (1 + pctFrac);
+        reversalLevel = brickLow * Math.pow(1 + pctFrac, revCount);
         contLevel = brickLow * (1 - pctFrac);
       } else {
-        reversalLevel = brickHigh + safeBox;
+        reversalLevel = brickLow + revCount * safeBox;
         contLevel = brickLow - safeBox;
       }
     }
@@ -112,21 +113,22 @@ function projectStatesToDisplayBars(brickStates, displayBars) {
 
 export const renkoReversalLineIndicator = {
   id: 'renko_reversal_line',
-  name: 'Live Renko Reversal Line',
-  shortName: 'Renko Reversal',
+  name: 'Renko Line',
+  shortName: 'Renko Line',
   category: 'Renko & Volatility',
-  description: 'Live Renko continuation & 2-brick reversal trigger lines on Candlesticks',
+  description: 'Trailing Renko line with default 2-brick reversal trigger, live continuation & flip Buy/Sell markers',
   defaultParams: {
     timeframe: 'chart',
     ...RENKO_BOX_DEFAULT_PARAMS,
+    reversalBricks: 2,
     showTrailingLine: true,
     showFlipSignals: true,
     showReversalTrigger: true,
     showBrickBase: true,
     showContinuationLine: true,
     showActiveBrickBand: true,
-    bullColor: '#089981',
-    bearColor: '#f23645',
+    bullColor: '#059669',
+    bearColor: '#e11d48',
     contColor: '#2962ff',
     warnColor: '#f59e0b',
   },
@@ -140,8 +142,17 @@ export const renkoReversalLineIndicator = {
     },
     ...createRenkoSizingSchema(),
     {
+      key: 'reversalBricks',
+      label: 'Reversal Bricks (Default 2)',
+      type: 'number',
+      min: 1,
+      max: 10,
+      step: 1,
+      tab: 'Inputs',
+    },
+    {
       key: 'showReversalTrigger',
-      label: 'Live 2-Brick Reversal Trigger Line',
+      label: 'Live Reversal Trigger Line',
       type: 'boolean',
       tab: 'Inputs',
     },
@@ -227,6 +238,7 @@ export const renkoReversalLineIndicator = {
       };
     }
 
+    const reversalBricks = Math.max(1, Math.min(10, Math.floor(Number(params.reversalBricks ?? 2))));
     const showTrailingLine = params.showTrailingLine !== false;
     const showFlipSignals = params.showFlipSignals !== false;
     const showReversalTrigger = params.showReversalTrigger !== false;
@@ -234,8 +246,8 @@ export const renkoReversalLineIndicator = {
     const showContinuationLine = params.showContinuationLine !== false;
     const showActiveBrickBand = params.showActiveBrickBand !== false;
 
-    const bullColor = params.bullColor || '#089981';
-    const bearColor = params.bearColor || '#f23645';
+    const bullColor = params.bullColor || '#059669';
+    const bearColor = params.bearColor || '#e11d48';
     const warnColor = params.warnColor || '#f59e0b';
     const contColor = params.contColor || '#2962ff';
 
@@ -246,7 +258,8 @@ export const renkoReversalLineIndicator = {
       sourceBricks,
       effBoxMode,
       renkoResult.boxSize,
-      effPctValue
+      effPctValue,
+      reversalBricks
     );
 
     const isDirectMatch =
@@ -342,7 +355,7 @@ export const renkoReversalLineIndicator = {
           lineWidth: 2,
           lineStyle: 2, // Dashed
           axisLabelVisible: true,
-          title: isUp ? 'Rev ↓ (2x)' : 'Rev ↑ (2x)',
+          title: isUp ? `Rev ↓ (${reversalBricks}B)` : `Rev ↑ (${reversalBricks}B)`,
         });
       }
       if (showBrickBase) {
@@ -395,6 +408,7 @@ export const renkoReversalLineIndicator = {
       ? {
           value: latestPt.value,
           direction: latestPt.dir,
+          revBricks: reversalBricks,
           brickBase: latestPt.brickBase,
           contLevel: latestPt.contLevel,
         }

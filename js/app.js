@@ -5,7 +5,7 @@
  *   - Symbol: NIFTY 50 (^NSEI)
  *   - Timeframe: Daily (1d)
  *   - Chart Type: Renko (ATR 5)
- *   - Indicator: Supertrend (Length 10, Multiplier 3) always calculated on Renko base (default ATR 5, with MTF support)
+ *   - Indicator: Renko Line (2-Brick Reversal)
  *   - Theme: Light (with Dark toggle)
  */
 
@@ -32,9 +32,9 @@ const state = {
   },
   activeIndicators: [
     {
-      id: 'supertrend',
+      id: 'renko_reversal_line',
       visible: true,
-      params: { ...getIndicatorDefinition('supertrend').defaultParams },
+      params: { ...getIndicatorDefinition('renko_reversal_line').defaultParams },
     },
   ],
   rawCandles: [],
@@ -547,14 +547,14 @@ async function renderChartSeries() {
 
   const isRenko = state.chartType === 'renko';
   mainSeries = chart.addCandlestickSeries({
-    upColor: '#089981',
-    downColor: '#f23645',
+    upColor: '#059669',
+    downColor: '#e11d48',
     borderVisible: !isRenko,
-    borderUpColor: '#089981',
-    borderDownColor: '#f23645',
+    borderUpColor: '#059669',
+    borderDownColor: '#e11d48',
     wickVisible: !isRenko,
-    wickUpColor: '#089981',
-    wickDownColor: '#f23645',
+    wickUpColor: '#059669',
+    wickDownColor: '#e11d48',
     priceLineVisible: !isRenko,
     lastValueVisible: !isRenko,
   });
@@ -576,7 +576,7 @@ async function renderChartSeries() {
     const prevClose = state.meta.previousClose || liveClose;
     mainSeries.createPriceLine({
       price: liveClose,
-      color: liveClose >= prevClose ? '#089981' : '#f23645',
+      color: liveClose >= prevClose ? '#059669' : '#e11d48',
       lineWidth: 1,
       lineStyle: window.LightweightCharts.LineStyle.Dashed,
       axisLabelVisible: true,
@@ -599,7 +599,7 @@ async function renderChartSeries() {
         state.renderedBars.map((b) => ({
           time: b.time,
           value: b.volume || 0,
-          color: b.close >= b.open ? 'rgba(8, 153, 129, 0.25)' : 'rgba(242, 54, 69, 0.25)',
+          color: b.close >= b.open ? 'rgba(5, 150, 105, 0.25)' : 'rgba(225, 29, 72, 0.25)',
         }))
       );
     }

@@ -77,10 +77,10 @@ function findFirstBarIndexAfter(displayBars, targetRealTime) {
 
 export const renkoZonesIndicator = {
   id: 'renko_zones',
-  name: 'Renko Brick Zones',
-  shortName: 'Renko Zones',
+  name: 'Renko Support Resistance',
+  shortName: 'Renko S/R',
   category: 'Support & Resistance',
-  description: 'Support & Resistance flip boxes from Renko turning bricks projected onto Candlesticks',
+  description: 'Support & Resistance flip zones from Renko turning bricks projected onto Candlesticks',
   defaultParams: {
     timeframe: 'chart',
     ...RENKO_BOX_DEFAULT_PARAMS,
