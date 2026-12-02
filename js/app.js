@@ -329,17 +329,22 @@ async function ensureMtfCandlesLoaded() {
     }
   }
 
-  for (const tf of neededTfs) {
-    const cacheKey = `${state.symbol}::${tf}`;
-    if (state.mtfCandlesCache.has(cacheKey)) continue;
-    try {
-      const res = await fetchChartData({ symbol: state.symbol, interval: tf });
-      const mtfCandles = Array.isArray(res.candles) ? res.candles : [];
-      state.mtfCandlesCache.set(cacheKey, mtfCandles);
-    } catch {
-      // Leave uncached so a retry can re-fetch
-    }
-  }
+  const uncached = [...neededTfs].filter(
+    (tf) => !state.mtfCandlesCache.has(`${state.symbol}::${tf}`)
+  );
+
+  await Promise.all(
+    uncached.map(async (tf) => {
+      const cacheKey = `${state.symbol}::${tf}`;
+      try {
+        const res = await fetchChartData({ symbol: state.symbol, interval: tf });
+        const mtfCandles = Array.isArray(res.candles) ? res.candles : [];
+        state.mtfCandlesCache.set(cacheKey, mtfCandles);
+      } catch {
+        // Leave uncached so a retry can re-fetch
+      }
+    })
+  );
 }
 
 function applyBarColorsToMainSeries(barColors) {
@@ -373,7 +378,7 @@ function applyBarColorsToMainSeries(barColors) {
 async function applyActiveIndicators() {
   await ensureMtfCandlesLoaded();
 
-  const { barColors, dashboardData } = indicatorManager.applyIndicators({
+  const { barColors, dashboardData, matrixData } = indicatorManager.applyIndicators({
     chart,
     mainSeries,
     chartType: state.chartType,
@@ -424,6 +429,7 @@ async function applyActiveIndicators() {
 
   applyBarColorsToMainSeries(barColors);
   ui.updateDashboard(dashboardData);
+  ui.updateRenkoMatrix(matrixData);
 }
 
 async function renderChartSeries() {

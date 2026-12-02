@@ -1325,7 +1325,16 @@ export function createUIController(callbacks) {
             ? `Renko ${renkoModeTag}`
             : `${formatTimeframeCode(tf)} Renko ${renkoModeTag}`;
         nameEl.textContent = `${def.shortName} (${instance.params.period}, ${instance.params.multiplier} · ${tfTag})`;
-      } else if (instance.id === 'renko_zones' || instance.id === 'renko_reversal_line') {
+      } else if (
+        instance.id === 'renko_zones' ||
+        instance.id === 'renko_reversal_line' ||
+        instance.id === 'renko_shadow_brick' ||
+        instance.id === 'renko_synthetic_wicks' ||
+        instance.id === 'renko_brick_velocity' ||
+        instance.id === 'renko_sweep_exhaustion' ||
+        instance.id === 'renko_structure' ||
+        instance.id === 'renko_mtf_planner'
+      ) {
         const tf = instance.params.timeframe || 'chart';
         const renkoModeTag = formatRenkoModeTag(
           instance.params.renkoBoxMode,
@@ -1348,12 +1357,38 @@ export function createUIController(callbacks) {
         ? indicatorManager.getLegendValue(instance.id, bar?.time)
         : null;
 
-      if (valInfo && instance.id === 'renko_zones') {
+      if (
+        valInfo &&
+        (instance.id === 'renko_zones' ||
+          instance.id === 'renko_shadow_brick' ||
+          instance.id === 'renko_synthetic_wicks' ||
+          instance.id === 'renko_brick_velocity' ||
+          instance.id === 'renko_sweep_exhaustion' ||
+          instance.id === 'renko_structure')
+      ) {
         if (valInfo.displayText) {
           const valEl = document.createElement('span');
-          valEl.className = 'indicator-legend-val';
+          valEl.className = `indicator-legend-val ${valInfo.direction === 1 ? 'val-up' : valInfo.direction === -1 ? 'val-down' : ''}`;
           valEl.textContent = valInfo.displayText;
           row.appendChild(valEl);
+        }
+      } else if (valInfo && instance.id === 'renko_mtf_planner' && Number.isFinite(valInfo.value)) {
+        if (valInfo.alignmentText) {
+          const alignEl = document.createElement('span');
+          alignEl.className = `indicator-legend-signal ${valInfo.direction === 1 ? 'val-up' : 'val-down'}`;
+          alignEl.textContent = valInfo.alignmentText;
+          row.appendChild(alignEl);
+        }
+        const slEl = document.createElement('span');
+        slEl.className = 'legend-meta';
+        slEl.textContent = `SL ${formatPrice(valInfo.value)}`;
+        row.appendChild(slEl);
+
+        if (Number.isFinite(valInfo.t1)) {
+          const t1El = document.createElement('span');
+          t1El.className = 'legend-meta';
+          t1El.textContent = `T1 ${formatPrice(valInfo.t1)}`;
+          row.appendChild(t1El);
         }
       } else if (valInfo && instance.id === 'renko_reversal_line' && Number.isFinite(valInfo.value)) {
         const valEl = document.createElement('span');
@@ -1512,6 +1547,127 @@ export function createUIController(callbacks) {
     dashEl.appendChild(table);
   }
 
+  let matrixCollapsed = false;
+
+  function updateRenkoMatrix(matrixData) {
+    const matrixEl = document.getElementById('renko-mtf-matrix');
+    if (!matrixEl) return;
+    if (!matrixData) {
+      matrixEl.classList.add('hidden');
+      matrixEl.innerHTML = '';
+      return;
+    }
+
+    matrixEl.classList.remove('hidden');
+    matrixEl.innerHTML = '';
+
+    const head = document.createElement('div');
+    head.className = 'renko-matrix-head';
+
+    const title = document.createElement('span');
+    title.className = 'renko-matrix-title';
+    title.textContent = `Renko MTF (${matrixData.execTf})`;
+
+    const score = document.createElement('span');
+    score.className = `renko-matrix-score ${matrixData.alignmentDir === 1 ? 'val-up' : matrixData.alignmentDir === -1 ? 'val-down' : ''}`;
+    score.textContent = matrixData.alignmentText;
+
+    const toggleBtn = document.createElement('button');
+    toggleBtn.type = 'button';
+    toggleBtn.className = 'renko-matrix-toggle';
+    toggleBtn.title = matrixCollapsed ? 'Expand Matrix' : 'Minimize Matrix';
+    toggleBtn.setAttribute('aria-label', toggleBtn.title);
+    toggleBtn.textContent = matrixCollapsed ? '+' : '−';
+    toggleBtn.addEventListener('click', () => {
+      matrixCollapsed = !matrixCollapsed;
+      updateRenkoMatrix(matrixData);
+    });
+
+    head.appendChild(title);
+    head.appendChild(score);
+    head.appendChild(toggleBtn);
+    matrixEl.appendChild(head);
+
+    if (matrixCollapsed) return;
+
+    const table = document.createElement('table');
+    table.className = 'renko-matrix-table';
+    const thead = document.createElement('thead');
+    const hRow = document.createElement('tr');
+    for (const col of ['TF', 'Trend', 'Run', 'Brick']) {
+      const th = document.createElement('th');
+      th.textContent = col;
+      hRow.appendChild(th);
+    }
+    thead.appendChild(hRow);
+    table.appendChild(thead);
+
+    const tbody = document.createElement('tbody');
+    for (const r of matrixData.rows || []) {
+      const tr = document.createElement('tr');
+      const tdTf = document.createElement('td');
+      tdTf.textContent = r.tf;
+
+      const tdDir = document.createElement('td');
+      tdDir.className = r.dir === 1 ? 'val-up' : r.dir === -1 ? 'val-down' : '';
+      tdDir.textContent = r.dir === 1 ? '↑ BULL' : r.dir === -1 ? '↓ BEAR' : '—';
+
+      const tdRun = document.createElement('td');
+      tdRun.textContent = r.runCount > 0 ? `${r.runCount}B` : '—';
+
+      const tdBox = document.createElement('td');
+      tdBox.textContent = r.boxSize > 0 ? formatPrice(r.boxSize) : '—';
+
+      tr.appendChild(tdTf);
+      tr.appendChild(tdDir);
+      tr.appendChild(tdRun);
+      tr.appendChild(tdBox);
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    matrixEl.appendChild(table);
+
+    const progWrap = document.createElement('div');
+    progWrap.className = 'renko-matrix-prog';
+
+    const progRow = document.createElement('div');
+    progRow.className = 'renko-matrix-prog-row';
+    const progLbl = document.createElement('span');
+    progLbl.textContent = `Next Brick (${matrixData.progressPct.toFixed(0)}%)`;
+    const progVal = document.createElement('strong');
+    progVal.textContent = `${formatPrice(matrixData.toNextPts)} pts left`;
+    progRow.appendChild(progLbl);
+    progRow.appendChild(progVal);
+
+    const track = document.createElement('div');
+    track.className = 'renko-matrix-bar-track';
+    const fill = document.createElement('div');
+    fill.className = `renko-matrix-bar-fill ${matrixData.execDir === 1 ? 'bull' : 'bear'}`;
+    fill.style.width = `${Math.max(2, Math.min(100, matrixData.progressPct))}%`;
+    track.appendChild(fill);
+
+    const levelsRow = document.createElement('div');
+    levelsRow.className = 'renko-matrix-levels';
+    const slSpan = document.createElement('span');
+    slSpan.className = 'val-down';
+    slSpan.textContent = `SL ${formatPrice(matrixData.slLevel)}`;
+    const t1Span = document.createElement('span');
+    t1Span.className = 'val-up';
+    t1Span.textContent = `T1 ${formatPrice(matrixData.t1Level)}`;
+    const t2Span = document.createElement('span');
+    t2Span.className = 'val-up';
+    t2Span.textContent = `T2 ${formatPrice(matrixData.t2Level)}`;
+
+    levelsRow.appendChild(slSpan);
+    levelsRow.appendChild(t1Span);
+    levelsRow.appendChild(t2Span);
+
+    progWrap.appendChild(progRow);
+    progWrap.appendChild(track);
+    progWrap.appendChild(levelsRow);
+    matrixEl.appendChild(progWrap);
+  }
+
   return {
     openSearchModal,
     openIndicatorsModal,
@@ -1521,6 +1677,7 @@ export function createUIController(callbacks) {
     updateChartTypeUI,
     updateLegend,
     updateDashboard,
+    updateRenkoMatrix,
     updateThemeIcon,
     setLoading,
     setError,

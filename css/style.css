@@ -1453,3 +1453,154 @@ body {
     padding: 0 12px;
   }
 }
+
+/* ==========================================================================
+   MTF Renko Matrix & Brick Progress HUD
+   ========================================================================== */
+
+.renko-matrix {
+  position: absolute;
+  top: 10px;
+  right: 78px;
+  z-index: 12;
+  width: 248px;
+  border: 1px solid var(--tv-border);
+  border-radius: 8px;
+  background-color: var(--tv-legend-bg);
+  backdrop-filter: blur(6px);
+  box-shadow: var(--tv-shadow);
+  overflow: hidden;
+  pointer-events: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.renko-matrix-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--tv-border);
+  background-color: var(--tv-surface-hover);
+}
+
+.renko-matrix-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--tv-text);
+  white-space: nowrap;
+}
+
+.renko-matrix-score {
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.renko-matrix-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--tv-text-muted);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.renko-matrix-toggle:hover {
+  background-color: var(--tv-border);
+  color: var(--tv-text);
+}
+
+.renko-matrix-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+}
+
+.renko-matrix-table th {
+  padding: 5px 10px 3px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--tv-text-muted);
+  text-align: left;
+  border-bottom: 1px solid var(--tv-border);
+}
+
+.renko-matrix-table th:last-child,
+.renko-matrix-table td:last-child {
+  text-align: right;
+}
+
+.renko-matrix-table td {
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--tv-border);
+  color: var(--tv-text);
+}
+
+.renko-matrix-prog {
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.renko-matrix-prog-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--tv-text-muted);
+}
+
+.renko-matrix-prog-row strong {
+  color: var(--tv-text);
+  font-weight: 600;
+}
+
+.renko-matrix-bar-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 3px;
+  background-color: var(--tv-border);
+  overflow: hidden;
+}
+
+.renko-matrix-bar-fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.2s ease;
+}
+
+.renko-matrix-bar-fill.bull {
+  background-color: var(--tv-up);
+}
+
+.renko-matrix-bar-fill.bear {
+  background-color: var(--tv-down);
+}
+
+.renko-matrix-levels {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  padding-top: 2px;
+  border-top: 1px solid var(--tv-border);
+}
+
+@media (max-width: 768px) {
+  .renko-matrix {
+    top: auto;
+    bottom: 34px;
+    right: auto;
+    left: 8px;
+    width: 224px;
+  }
+}
+

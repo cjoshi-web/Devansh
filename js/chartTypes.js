@@ -103,6 +103,10 @@ export function buildRenko(candles, options = {}) {
   const rawBricks = [];
   const firstPrice = candles[0].close;
   const MAX_BRICKS = 4500;
+  let pendingMaxHigh = candles[0].high;
+  let pendingMinLow = candles[0].low;
+  let prevBrickTime = candles[0].time;
+  let prevBrickCandleIdx = 0;
 
   if (boxMode === 'pct_compounding') {
     let brickLow = firstPrice;
@@ -110,14 +114,39 @@ export function buildRenko(candles, options = {}) {
     let direction = 0;
 
     for (let i = 0; i < candles.length; i++) {
-      const price = candles[i].close;
-      const realTime = candles[i].time;
+      const c = candles[i];
+      const price = c.close;
+      const realTime = c.time;
+      pendingMaxHigh = Math.max(pendingMaxHigh, c.high);
+      pendingMinLow = Math.min(pendingMinLow, c.low);
+      let formedThisCandle = 0;
+
+      const pushCompBrick = (open, close) => {
+        const isFirstOnCandle = formedThisCandle === 0;
+        const candlesElapsed = isFirstOnCandle ? Math.max(1, i - prevBrickCandleIdx) : 0;
+        const wHigh = isFirstOnCandle ? Math.max(open, close, pendingMaxHigh) : Math.max(open, close);
+        const wLow = isFirstOnCandle ? Math.min(open, close, pendingMinLow) : Math.min(open, close);
+        rawBricks.push({
+          realTime,
+          startRealTime: prevBrickTime,
+          candleCount: candlesElapsed,
+          open,
+          high: Math.max(open, close),
+          low: Math.min(open, close),
+          close,
+          wickHigh: wHigh,
+          wickLow: wLow,
+        });
+        prevBrickTime = realTime;
+        prevBrickCandleIdx = i;
+        formedThisCandle++;
+      };
 
       if (direction === 0) {
         while (price >= brickHigh * (1 + pctFraction) && rawBricks.length < MAX_BRICKS) {
           const open = brickHigh;
           const close = brickHigh * (1 + pctFraction);
-          rawBricks.push({ realTime, open, high: close, low: open, close });
+          pushCompBrick(open, close);
           brickLow = open;
           brickHigh = close;
           direction = 1;
@@ -126,7 +155,7 @@ export function buildRenko(candles, options = {}) {
           while (price <= brickLow * (1 - pctFraction) && rawBricks.length < MAX_BRICKS) {
             const open = brickLow;
             const close = brickLow * (1 - pctFraction);
-            rawBricks.push({ realTime, open, high: open, low: close, close });
+            pushCompBrick(open, close);
             brickHigh = open;
             brickLow = close;
             direction = -1;
@@ -136,7 +165,7 @@ export function buildRenko(candles, options = {}) {
         while (price >= brickHigh * (1 + pctFraction) && rawBricks.length < MAX_BRICKS) {
           const open = brickHigh;
           const close = brickHigh * (1 + pctFraction);
-          rawBricks.push({ realTime, open, high: close, low: open, close });
+          pushCompBrick(open, close);
           brickLow = open;
           brickHigh = close;
         }
@@ -144,7 +173,7 @@ export function buildRenko(candles, options = {}) {
         while (price <= brickLow * (1 - pctFraction) && rawBricks.length < MAX_BRICKS) {
           const open = brickLow;
           const close = brickLow * (1 - pctFraction);
-          rawBricks.push({ realTime, open, high: open, low: close, close });
+          pushCompBrick(open, close);
           brickHigh = open;
           brickLow = close;
           direction = -1;
@@ -153,7 +182,7 @@ export function buildRenko(candles, options = {}) {
         while (price <= brickLow * (1 - pctFraction) && rawBricks.length < MAX_BRICKS) {
           const open = brickLow;
           const close = brickLow * (1 - pctFraction);
-          rawBricks.push({ realTime, open, high: open, low: close, close });
+          pushCompBrick(open, close);
           brickHigh = open;
           brickLow = close;
         }
@@ -161,11 +190,16 @@ export function buildRenko(candles, options = {}) {
         while (price >= brickHigh * (1 + pctFraction) && rawBricks.length < MAX_BRICKS) {
           const open = brickHigh;
           const close = brickHigh * (1 + pctFraction);
-          rawBricks.push({ realTime, open, high: close, low: open, close });
+          pushCompBrick(open, close);
           brickLow = open;
           brickHigh = close;
           direction = 1;
         }
+      }
+
+      if (formedThisCandle > 0) {
+        pendingMaxHigh = price;
+        pendingMinLow = price;
       }
 
       if (rawBricks.length >= MAX_BRICKS) break;
@@ -177,14 +211,39 @@ export function buildRenko(candles, options = {}) {
     let direction = 0; // 0 = unset, 1 = up, -1 = down
 
     for (let i = 0; i < candles.length; i++) {
-      const price = candles[i].close;
-      const realTime = candles[i].time;
+      const c = candles[i];
+      const price = c.close;
+      const realTime = c.time;
+      pendingMaxHigh = Math.max(pendingMaxHigh, c.high);
+      pendingMinLow = Math.min(pendingMinLow, c.low);
+      let formedThisCandle = 0;
+
+      const pushStdBrick = (open, close) => {
+        const isFirstOnCandle = formedThisCandle === 0;
+        const candlesElapsed = isFirstOnCandle ? Math.max(1, i - prevBrickCandleIdx) : 0;
+        const wHigh = isFirstOnCandle ? Math.max(open, close, pendingMaxHigh) : Math.max(open, close);
+        const wLow = isFirstOnCandle ? Math.min(open, close, pendingMinLow) : Math.min(open, close);
+        rawBricks.push({
+          realTime,
+          startRealTime: prevBrickTime,
+          candleCount: candlesElapsed,
+          open,
+          high: Math.max(open, close),
+          low: Math.min(open, close),
+          close,
+          wickHigh: wHigh,
+          wickLow: wLow,
+        });
+        prevBrickTime = realTime;
+        prevBrickCandleIdx = i;
+        formedThisCandle++;
+      };
 
       if (direction === 0) {
         while (price >= brickHigh + boxSize && rawBricks.length < MAX_BRICKS) {
           const open = brickHigh;
           const close = brickHigh + boxSize;
-          rawBricks.push({ realTime, open, high: close, low: open, close });
+          pushStdBrick(open, close);
           brickLow = open;
           brickHigh = close;
           direction = 1;
@@ -193,7 +252,7 @@ export function buildRenko(candles, options = {}) {
           while (price <= brickLow - boxSize && rawBricks.length < MAX_BRICKS) {
             const open = brickLow;
             const close = brickLow - boxSize;
-            rawBricks.push({ realTime, open, high: open, low: close, close });
+            pushStdBrick(open, close);
             brickHigh = open;
             brickLow = close;
             direction = -1;
@@ -203,7 +262,7 @@ export function buildRenko(candles, options = {}) {
         while (price >= brickHigh + boxSize && rawBricks.length < MAX_BRICKS) {
           const open = brickHigh;
           const close = brickHigh + boxSize;
-          rawBricks.push({ realTime, open, high: close, low: open, close });
+          pushStdBrick(open, close);
           brickLow = open;
           brickHigh = close;
         }
@@ -211,7 +270,7 @@ export function buildRenko(candles, options = {}) {
         while (price <= brickLow - boxSize && rawBricks.length < MAX_BRICKS) {
           const open = brickLow;
           const close = brickLow - boxSize;
-          rawBricks.push({ realTime, open, high: open, low: close, close });
+          pushStdBrick(open, close);
           brickHigh = open;
           brickLow = close;
           direction = -1;
@@ -220,7 +279,7 @@ export function buildRenko(candles, options = {}) {
         while (price <= brickLow - boxSize && rawBricks.length < MAX_BRICKS) {
           const open = brickLow;
           const close = brickLow - boxSize;
-          rawBricks.push({ realTime, open, high: open, low: close, close });
+          pushStdBrick(open, close);
           brickHigh = open;
           brickLow = close;
         }
@@ -228,11 +287,16 @@ export function buildRenko(candles, options = {}) {
         while (price >= brickHigh + boxSize && rawBricks.length < MAX_BRICKS) {
           const open = brickHigh;
           const close = brickHigh + boxSize;
-          rawBricks.push({ realTime, open, high: close, low: open, close });
+          pushStdBrick(open, close);
           brickLow = open;
           brickHigh = close;
           direction = 1;
         }
+      }
+
+      if (formedThisCandle > 0) {
+        pendingMaxHigh = price;
+        pendingMinLow = price;
       }
 
       if (rawBricks.length >= MAX_BRICKS) break;
@@ -245,10 +309,14 @@ export function buildRenko(candles, options = {}) {
     const last = candles[candles.length - 1];
     rawBricks.push({
       realTime: last.time,
+      startRealTime: first.time,
+      candleCount: candles.length,
       open: first.open,
       high: Math.max(first.open, last.close),
       low: Math.min(first.open, last.close),
       close: last.close,
+      wickHigh: pendingMaxHigh,
+      wickLow: pendingMinLow,
     });
   }
 
@@ -260,10 +328,15 @@ export function buildRenko(candles, options = {}) {
     return {
       time: syntheticTime,
       realTime: brick.realTime,
+      startRealTime: brick.startRealTime,
+      durationSec: Math.max(0, brick.realTime - brick.startRealTime),
+      candleCount: brick.candleCount,
       open: smartRound(brick.open),
       high: smartRound(brick.high),
       low: smartRound(brick.low),
       close: smartRound(brick.close),
+      wickHigh: smartRound(brick.wickHigh),
+      wickLow: smartRound(brick.wickLow),
     };
   });
 
