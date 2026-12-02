@@ -61,17 +61,47 @@ export function createUIController(callbacks) {
   document.getElementById('icon-search').innerHTML = ICONS.search;
   document.getElementById('icon-symbol-chevron').innerHTML = ICONS.chevronDown;
   document.getElementById('icon-tf-chevron').innerHTML = ICONS.chevronDown;
-  document.getElementById('icon-candles').innerHTML = ICONS.candles;
+  document.getElementById('icon-candles').innerHTML = ICONS.renko;
   document.getElementById('icon-type-chevron').innerHTML = ICONS.chevronDown;
   document.getElementById('icon-indicators').innerHTML = ICONS.indicators;
   document.getElementById('icon-settings').innerHTML = ICONS.settings;
   document.getElementById('icon-fit').innerHTML = ICONS.fit;
   document.getElementById('icon-refresh').innerHTML = ICONS.refresh;
+  document.getElementById('icon-legend-chevron').innerHTML = ICONS.chevronDown;
   document.getElementById('modal-search-icon').innerHTML = ICONS.search;
   document.getElementById('indicators-search-icon').innerHTML = ICONS.search;
 
+  const railIcons = {
+    'rail-icon-search': ICONS.search,
+    'rail-icon-renko': ICONS.renko,
+    'rail-icon-candles': ICONS.candles,
+    'rail-icon-ha': ICONS.heikinAshi,
+    'rail-icon-indicators': ICONS.indicators,
+    'rail-icon-settings': ICONS.sliders,
+    'rail-icon-fit': ICONS.fit,
+    'mob-icon-search': ICONS.search,
+    'mob-icon-tf': ICONS.clock,
+    'mob-icon-type': ICONS.renko,
+    'mob-icon-indicators': ICONS.indicators,
+    'mob-icon-settings': ICONS.sliders,
+  };
+  for (const [id, svg] of Object.entries(railIcons)) {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = svg;
+  }
+
   document.querySelectorAll('.close-icon-slot').forEach((slot) => {
     slot.innerHTML = ICONS.close;
+  });
+
+  // Legend collapse toggle
+  const chartLegendEl = document.querySelector('.chart-legend');
+  const btnLegendCollapse = document.getElementById('btn-legend-collapse');
+  btnLegendCollapse?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!chartLegendEl) return;
+    const isCollapsed = chartLegendEl.classList.toggle('is-collapsed');
+    btnLegendCollapse.setAttribute('aria-expanded', String(!isCollapsed));
   });
 
   function closeAllModals() {
@@ -108,20 +138,33 @@ export function createUIController(callbacks) {
   // Timeframe Dropdown Popover + Custom Interval Creator
   // =========================================================================
   const btnTfMenu = document.getElementById('btn-tf-menu');
+  const mobBtnTf = document.getElementById('mob-btn-tf');
   const tfDropdownMenu = document.getElementById('tf-dropdown-menu');
   const tfCustomBtn = document.getElementById('tf-custom-btn');
 
   function closeTfMenu() {
     tfDropdownMenu.classList.add('hidden');
     btnTfMenu.setAttribute('aria-expanded', 'false');
+    mobBtnTf?.setAttribute('aria-expanded', 'false');
   }
 
   function positionPopover(triggerEl, menuEl, menuWidth) {
     const rect = triggerEl.getBoundingClientRect();
-    const top = Math.min(rect.bottom + 6, window.innerHeight - 320);
-    const left = Math.max(8, Math.min(rect.left, window.innerWidth - menuWidth - 10));
-    menuEl.style.top = `${Math.max(52, top)}px`;
+    const openUpward = rect.bottom + 260 > window.innerHeight && rect.top > 240;
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - menuWidth - 8));
     menuEl.style.left = `${left}px`;
+
+    if (openUpward) {
+      const bottomOffset = Math.max(8, window.innerHeight - rect.top + 8);
+      menuEl.style.top = 'auto';
+      menuEl.style.bottom = `${bottomOffset}px`;
+      menuEl.classList.add('popover-up');
+    } else {
+      const topOffset = Math.max(50, Math.min(rect.bottom + 6, window.innerHeight - 320));
+      menuEl.style.bottom = 'auto';
+      menuEl.style.top = `${topOffset}px`;
+      menuEl.classList.remove('popover-up');
+    }
   }
 
   function buildCustomIntervalWidget(onCreated) {
@@ -308,22 +351,32 @@ export function createUIController(callbacks) {
     tfDropdownMenu.appendChild(customWidget);
   }
 
-  btnTfMenu.addEventListener('click', (e) => {
-    e.stopPropagation();
+  function toggleTfMenuFrom(triggerEl) {
     closeChartTypeMenu();
     const isHidden = tfDropdownMenu.classList.contains('hidden');
     if (isHidden) {
       renderTimeframeDropdown(activeTimeframe);
-      positionPopover(btnTfMenu, tfDropdownMenu, 254);
+      positionPopover(triggerEl, tfDropdownMenu, 254);
       tfDropdownMenu.classList.remove('hidden');
-      btnTfMenu.setAttribute('aria-expanded', 'true');
+      triggerEl.setAttribute('aria-expanded', 'true');
     } else {
       closeTfMenu();
     }
+  }
+
+  btnTfMenu.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleTfMenuFrom(btnTfMenu);
+  });
+
+  mobBtnTf?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleTfMenuFrom(mobBtnTf);
   });
 
   function updateTimeframeUI(interval) {
     activeTimeframe = interval;
+    const code = formatTimeframeCode(interval);
     const isQuick = QUICK_TF_SET.has(interval);
     if (isQuick) {
       tfCustomBtn.classList.add('hidden');
@@ -332,8 +385,11 @@ export function createUIController(callbacks) {
     } else {
       tfCustomBtn.classList.remove('hidden');
       tfCustomBtn.setAttribute('data-tf', interval);
-      tfCustomBtn.textContent = formatTimeframeCode(interval);
+      tfCustomBtn.textContent = code;
     }
+
+    const mobTfLabel = document.getElementById('mob-tf-label');
+    if (mobTfLabel) mobTfLabel.textContent = code;
 
     document.querySelectorAll('.tf-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.getAttribute('data-tf') === interval);
@@ -348,31 +404,50 @@ export function createUIController(callbacks) {
   // Chart Type Dropdown Popover
   // =========================================================================
   const btnChartType = document.getElementById('btn-chart-type');
+  const mobBtnType = document.getElementById('mob-btn-type');
   const chartTypeMenu = document.getElementById('chart-type-menu');
 
   function closeChartTypeMenu() {
     chartTypeMenu.classList.add('hidden');
     btnChartType.setAttribute('aria-expanded', 'false');
+    mobBtnType?.setAttribute('aria-expanded', 'false');
+  }
+
+  function toggleChartTypeMenuFrom(triggerEl) {
+    closeTfMenu();
+    const isHidden = chartTypeMenu.classList.contains('hidden');
+    if (isHidden) {
+      positionPopover(triggerEl, chartTypeMenu, 194);
+      chartTypeMenu.classList.remove('hidden');
+      triggerEl.setAttribute('aria-expanded', 'true');
+    } else {
+      closeChartTypeMenu();
+    }
   }
 
   btnChartType.addEventListener('click', (e) => {
     e.stopPropagation();
-    closeTfMenu();
-    const isHidden = chartTypeMenu.classList.contains('hidden');
-    if (isHidden) {
-      positionPopover(btnChartType, chartTypeMenu, 188);
-      chartTypeMenu.classList.remove('hidden');
-      btnChartType.setAttribute('aria-expanded', 'true');
-    } else {
-      closeChartTypeMenu();
-    }
+    toggleChartTypeMenuFrom(btnChartType);
+  });
+
+  mobBtnType?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleChartTypeMenuFrom(mobBtnType);
   });
 
   document.addEventListener('click', (e) => {
-    if (!chartTypeMenu.contains(e.target) && !btnChartType.contains(e.target)) {
+    if (
+      !chartTypeMenu.contains(e.target) &&
+      !btnChartType.contains(e.target) &&
+      (!mobBtnType || !mobBtnType.contains(e.target))
+    ) {
       closeChartTypeMenu();
     }
-    if (!tfDropdownMenu.contains(e.target) && !btnTfMenu.contains(e.target)) {
+    if (
+      !tfDropdownMenu.contains(e.target) &&
+      !btnTfMenu.contains(e.target) &&
+      (!mobBtnTf || !mobBtnTf.contains(e.target))
+    ) {
       closeTfMenu();
     }
   });
@@ -382,6 +457,20 @@ export function createUIController(callbacks) {
       closeAllModals();
       closeChartTypeMenu();
       closeTfMenu();
+      return;
+    }
+    if (
+      e.key === '/' &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      !e.altKey &&
+      modalBackdrop.classList.contains('hidden')
+    ) {
+      const tag = document.activeElement?.tagName;
+      if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+        e.preventDefault();
+        openSearchModal();
+      }
     }
   });
 
@@ -399,7 +488,30 @@ export function createUIController(callbacks) {
       candlesticks: 'Candles',
       heikin_ashi: 'Heikin Ashi',
     };
+    const mobLabelMap = {
+      renko: 'Renko',
+      candlesticks: 'Candles',
+      heikin_ashi: 'Heikin',
+    };
+    const iconMap = {
+      renko: ICONS.renko,
+      candlesticks: ICONS.candles,
+      heikin_ashi: ICONS.heikinAshi,
+    };
+
     document.getElementById('chart-type-label').textContent = labelMap[chartType] || 'Renko';
+    const topIcon = document.getElementById('icon-candles');
+    if (topIcon) topIcon.innerHTML = iconMap[chartType] || ICONS.renko;
+
+    const mobTypeLbl = document.getElementById('mob-type-label');
+    if (mobTypeLbl) mobTypeLbl.textContent = mobLabelMap[chartType] || 'Renko';
+    const mobTypeIcon = document.getElementById('mob-icon-type');
+    if (mobTypeIcon) mobTypeIcon.innerHTML = iconMap[chartType] || ICONS.renko;
+
+    document.querySelectorAll('.rail-btn[data-quick-type]').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-quick-type') === chartType);
+    });
+
     chartTypeMenu.querySelectorAll('.menu-item').forEach((item) => {
       const type = item.getAttribute('data-type');
       const isActive = type === chartType;
@@ -727,6 +839,7 @@ export function createUIController(callbacks) {
     if (resultInfo && Number.isFinite(resultInfo.boxSize) && resultInfo.boxSize > 0) {
       const banner = document.createElement('div');
       banner.className = 'info-banner';
+      const syncPrefix = resultInfo.isSyncedToChart ? 'Synced w/ Chart · ' : '';
       if (resultInfo.boxMode === 'auto_vol') {
         const bpd = resultInfo.autoBricksPerDay ?? 14;
         const pName =
@@ -738,15 +851,15 @@ export function createUIController(callbacks) {
                 ? 'Custom'
                 : 'Intraday';
         const dVolTxt = resultInfo.dailyVol > 0 ? ` · Daily Vol: ${formatPrice(resultInfo.dailyVol)}` : '';
-        banner.textContent = `Renko Brick Size: ${formatPrice(resultInfo.boxSize)} (Auto ${pName} · ${bpd} B/day${dVolTxt})`;
+        banner.textContent = `${syncPrefix}Renko Brick Size: ${formatPrice(resultInfo.boxSize)} (Auto ${pName} · ${bpd} B/day${dVolTxt})`;
       } else if (resultInfo.boxMode === 'fixed') {
-        banner.textContent = `Renko Brick Size: ${formatPrice(resultInfo.boxSize)} (Fixed)`;
+        banner.textContent = `${syncPrefix}Renko Brick Size: ${formatPrice(resultInfo.boxSize)} (Fixed)`;
       } else if (resultInfo.boxMode === 'pct_ltp') {
-        banner.textContent = `Renko Brick Size: ${formatPrice(resultInfo.boxSize)} (${resultInfo.pctValue}% LTP)`;
+        banner.textContent = `${syncPrefix}Renko Brick Size: ${formatPrice(resultInfo.boxSize)} (${resultInfo.pctValue}% LTP)`;
       } else if (resultInfo.boxMode === 'pct_compounding') {
-        banner.textContent = `Renko Brick Size: ${formatPrice(resultInfo.boxSize)} (${resultInfo.pctValue}% Compounding)`;
+        banner.textContent = `${syncPrefix}Renko Brick Size: ${formatPrice(resultInfo.boxSize)} (${resultInfo.pctValue}% Compounding)`;
       } else {
-        banner.textContent = `Renko Brick Size: ${formatPrice(resultInfo.boxSize)} (ATR ${resultInfo.atrLength})`;
+        banner.textContent = `${syncPrefix}Renko Brick Size: ${formatPrice(resultInfo.boxSize)} (ATR ${resultInfo.atrLength})`;
       }
       indicatorSettingsBodyEl.appendChild(banner);
     }
@@ -1348,6 +1461,7 @@ export function createUIController(callbacks) {
     interval,
     chartType,
     renkoInfo,
+    chartRenko,
     bar,
     activeIndicators,
     indicatorManager,
@@ -1442,15 +1556,21 @@ export function createUIController(callbacks) {
       nameEl.title = `Configure ${def.name}`;
       nameEl.addEventListener('click', () => openIndicatorSettingsModal(instance.id));
 
+      const resolveModeTag = (p) => {
+        const isChartSynced = !p.renkoBoxMode || p.renkoBoxMode === 'chart';
+        const eff = isChartSynced && chartRenko ? chartRenko : null;
+        return formatRenkoModeTag(
+          eff ? eff.boxMode : p.renkoBoxMode,
+          eff ? eff.atrLength : p.renkoAtrLength,
+          eff ? eff.pctValue : p.renkoPctValue,
+          eff ? eff.autoPreset : p.renkoAutoPreset,
+          eff ? eff.autoBricksPerDay : p.renkoBricksPerDay
+        );
+      };
+
       if (instance.id === 'supertrend') {
         const tf = instance.params.timeframe || 'chart';
-        const renkoModeTag = formatRenkoModeTag(
-          instance.params.renkoBoxMode,
-          instance.params.renkoAtrLength,
-          instance.params.renkoPctValue,
-          instance.params.renkoAutoPreset,
-          instance.params.renkoBricksPerDay
-        );
+        const renkoModeTag = resolveModeTag(instance.params);
         const tfTag =
           tf === 'chart'
             ? `Renko ${renkoModeTag}`
@@ -1459,16 +1579,7 @@ export function createUIController(callbacks) {
       } else if (instance.id === 'adaptive_supertrend_channel') {
         const tf = instance.params.timeframe || 'chart';
         const calcSrc = instance.params.calcSource === 'chart' ? 'Chart' : 'Renko';
-        const srcTag =
-          calcSrc === 'Renko'
-            ? `Renko ${formatRenkoModeTag(
-                instance.params.renkoBoxMode,
-                instance.params.renkoAtrLength,
-                instance.params.renkoPctValue,
-                instance.params.renkoAutoPreset,
-                instance.params.renkoBricksPerDay
-              )}`
-            : 'Chart';
+        const srcTag = calcSrc === 'Renko' ? `Renko ${resolveModeTag(instance.params)}` : 'Chart';
         const tfPrefix = tf === 'chart' ? '' : `${formatTimeframeCode(tf)} · `;
         nameEl.textContent = `${def.shortName} (${tfPrefix}${srcTag})`;
       } else if (instance.id === 'rsi_step_line') {
@@ -1486,13 +1597,7 @@ export function createUIController(callbacks) {
         instance.id === 'renko_mtf_planner'
       ) {
         const tf = instance.params.timeframe || 'chart';
-        const renkoModeTag = formatRenkoModeTag(
-          instance.params.renkoBoxMode,
-          instance.params.renkoAtrLength,
-          instance.params.renkoPctValue,
-          instance.params.renkoAutoPreset,
-          instance.params.renkoBricksPerDay
-        );
+        const renkoModeTag = resolveModeTag(instance.params);
         const tfTag =
           tf === 'chart'
             ? `Renko ${renkoModeTag}`
@@ -1623,6 +1728,12 @@ export function createUIController(callbacks) {
 
       indList.appendChild(row);
     }
+
+    const activeCount = activeIndicators.filter((i) => i.visible).length;
+    const mobIndBtn = document.getElementById('mob-btn-indicators');
+    const mobIndLbl = document.getElementById('mob-ind-label');
+    if (mobIndBtn) mobIndBtn.classList.toggle('active', activeCount > 0);
+    if (mobIndLbl) mobIndLbl.textContent = activeCount > 0 ? `Ind (${activeCount})` : 'Indicators';
   }
 
   function updateThemeIcon(theme) {

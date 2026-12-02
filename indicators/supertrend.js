@@ -10,8 +10,10 @@
 import { getIndicatorTimeframeOptions } from '../js/timeframes.js';
 import {
   RENKO_BOX_DEFAULT_PARAMS,
+  buildResolvedRenkoInfo,
   createRenkoSizingSchema,
   extractRenkoOpts,
+  projectRenkoPointsToBars,
 } from './renkoConfig.js';
 
 function computeRawSupertrend(sourceBars, period, multiplier) {
@@ -168,28 +170,12 @@ function buildSegmentsAndMarkers(points, showSignals) {
 }
 
 function projectPointsToDisplayBars(sourcePoints, displayBars) {
-  if (!sourcePoints.length || !displayBars.length) return [];
-
-  const projected = [];
-  let p = -1;
-
-  for (const bar of displayBars) {
-    const barRealTime = bar.realTime ?? bar.time;
-    while (p + 1 < sourcePoints.length && sourcePoints[p + 1].realTime <= barRealTime) {
-      p++;
-    }
-    if (p < 0) continue;
-
-    const pt = sourcePoints[p];
-    projected.push({
-      time: bar.time,
-      realTime: barRealTime,
-      value: pt.value,
-      direction: pt.direction,
-    });
-  }
-
-  return projected;
+  return projectRenkoPointsToBars(sourcePoints, displayBars, (pt, bar) => ({
+    time: bar.time,
+    realTime: bar.realTime ?? bar.time,
+    value: pt.value,
+    direction: pt.direction,
+  }));
 }
 
 export const supertrendIndicator = {
@@ -260,12 +246,7 @@ export const supertrendIndicator = {
         markers: [],
         legendMap: new Map(),
         latestSummary: null,
-        renkoInfo: {
-          ...renkoOpts,
-          boxSize: renkoResult?.boxSize || 0,
-          atrValue: renkoResult?.atrValue || 0,
-          dailyVol: renkoResult?.dailyVol || 0,
-        },
+        renkoInfo: buildResolvedRenkoInfo(renkoOpts, renkoResult),
       };
     }
 
@@ -285,12 +266,7 @@ export const supertrendIndicator = {
 
     return {
       ...buildSegmentsAndMarkers(finalPoints, showSignals),
-      renkoInfo: {
-        ...renkoOpts,
-        boxSize: renkoResult?.boxSize || 0,
-        atrValue: renkoResult?.atrValue || 0,
-        dailyVol: renkoResult?.dailyVol || 0,
-      },
+      renkoInfo: buildResolvedRenkoInfo(renkoOpts, renkoResult),
     };
   },
 };

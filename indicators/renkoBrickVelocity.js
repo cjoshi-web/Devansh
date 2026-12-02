@@ -11,6 +11,7 @@
 import { getIndicatorTimeframeOptions, getStepSeconds } from '../js/timeframes.js';
 import {
   RENKO_BOX_DEFAULT_PARAMS,
+  buildResolvedRenkoInfo,
   createRenkoSizingSchema,
   extractRenkoOpts,
 } from './renkoConfig.js';
@@ -211,12 +212,7 @@ export const renkoBrickVelocityIndicator = {
         velocityBars: [],
         legendMap: new Map(),
         latestSummary: null,
-        renkoInfo: {
-          ...renkoOpts,
-          boxSize: renkoResult?.boxSize || 0,
-          atrValue: renkoResult?.atrValue || 0,
-          dailyVol: renkoResult?.dailyVol || 0,
-        },
+        renkoInfo: buildResolvedRenkoInfo(renkoOpts, renkoResult),
       };
     }
 
@@ -479,12 +475,7 @@ export const renkoBrickVelocityIndicator = {
       barColors,
       legendMap,
       latestSummary,
-      renkoInfo: {
-        ...renkoOpts,
-        boxSize: renkoResult?.boxSize || 0,
-        atrValue: renkoResult?.atrValue || 0,
-        dailyVol: renkoResult?.dailyVol || 0,
-      },
+      renkoInfo: buildResolvedRenkoInfo(renkoOpts, renkoResult),
     };
   },
 };

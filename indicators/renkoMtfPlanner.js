@@ -12,8 +12,10 @@
 import { formatTimeframeCode, getIndicatorTimeframeOptions } from '../js/timeframes.js';
 import {
   RENKO_BOX_DEFAULT_PARAMS,
+  buildResolvedRenkoInfo,
   createRenkoSizingSchema,
   extractRenkoOpts,
+  projectRenkoPointsToBars,
 } from './renkoConfig.js';
 
 function hexToRgba(hex, alpha) {
@@ -95,15 +97,11 @@ function projectTrailingSL(sourceBricks, displayBars, boxMode, boxSize, pctValue
     return { realTime: b.realTime ?? b.time, dir, sl };
   });
 
-  const out = [];
-  let p = -1;
-  for (const bar of displayBars) {
-    const rt = bar.realTime ?? bar.time;
-    while (p + 1 < states.length && states[p + 1].realTime <= rt) p++;
-    if (p < 0) continue;
-    out.push({ time: bar.time, dir: states[p].dir, value: states[p].sl });
-  }
-  return out;
+  return projectRenkoPointsToBars(states, displayBars, (st, bar) => ({
+    time: bar.time,
+    dir: st.dir,
+    value: st.sl,
+  }));
 }
 
 export const renkoMtfPlannerIndicator = {
@@ -255,11 +253,13 @@ export const renkoMtfPlannerIndicator = {
         : { bars: context.renkoBars || [], boxSize: 0, atrValue: 0 };
 
     const execBricks = execRenko?.bars || [];
+    const effBoxMode = execRenko?.boxMode || renkoOpts.boxMode;
+    const effPctValue = execRenko?.pctValue ?? renkoOpts.pctValue;
     const execMetrics = getLatestBrickMetrics(
       execBricks,
-      renkoOpts.boxMode,
+      effBoxMode,
       execRenko?.boxSize,
-      renkoOpts.pctValue
+      effPctValue
     );
 
     if (!execMetrics) {
@@ -270,7 +270,7 @@ export const renkoMtfPlannerIndicator = {
         priceLines: [],
         legendMap: new Map(),
         latestSummary: null,
-        renkoInfo: { ...renkoOpts, boxSize: 0, atrValue: 0, dailyVol: execRenko?.dailyVol || 0 },
+        renkoInfo: buildResolvedRenkoInfo(renkoOpts, execRenko),
       };
     }
 
@@ -285,8 +285,8 @@ export const renkoMtfPlannerIndicator = {
     const bearColor = params.bearColor || '#f23645';
     const targetColor = params.targetColor || '#2962ff';
 
-    const pctFrac = Math.max(0.0002, Math.min(0.5, renkoOpts.pctValue / 100));
-    const isComp = renkoOpts.boxMode === 'pct_compounding';
+    const pctFrac = Math.max(0.0002, Math.min(0.5, effPctValue / 100));
+    const isComp = effBoxMode === 'pct_compounding';
     const isBull = execMetrics.dir === 1;
 
     const target1Price = isBull
@@ -311,9 +311,9 @@ export const renkoMtfPlannerIndicator = {
       const pts = projectTrailingSL(
         execBricks,
         displayBars,
-        renkoOpts.boxMode,
+        effBoxMode,
         execMetrics.boxSize,
-        renkoOpts.pctValue
+        effPctValue
       );
       let seg = null;
       let activeDir = null;
@@ -409,7 +409,7 @@ export const renkoMtfPlannerIndicator = {
           ? context.buildRenkoForIndicator(slotTf, renkoOpts)
           : null;
       const m = r?.bars?.length
-        ? getLatestBrickMetrics(r.bars, renkoOpts.boxMode, r.boxSize, renkoOpts.pctValue)
+        ? getLatestBrickMetrics(r.bars, r.boxMode || effBoxMode, r.boxSize, r.pctValue ?? effPctValue)
         : null;
 
       if (m) {
@@ -486,12 +486,7 @@ export const renkoMtfPlannerIndicator = {
         alignmentText,
       },
       matrixData,
-      renkoInfo: {
-        ...renkoOpts,
-        boxSize: execRenko?.boxSize || 0,
-        atrValue: execRenko?.atrValue || 0,
-        dailyVol: execRenko?.dailyVol || 0,
-      },
+      renkoInfo: buildResolvedRenkoInfo(renkoOpts, execRenko),
     };
   },
 };

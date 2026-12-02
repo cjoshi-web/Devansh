@@ -3,6 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="theme-color" content="#f6f8fc" id="meta-theme-color" />
     <title>ChartView — TradingView Style Charts</title>
     <meta
       name="description"
@@ -14,13 +18,26 @@
       content="Mobile-friendly TradingView-style charting workspace with Renko, Candlesticks, Heikin Ashi, Supertrend Buy/Sell signals, and Yahoo Finance stock search."
     />
     <meta property="og:type" content="website" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
     <link rel="stylesheet" href="/css/style.css" />
   </head>
   <body>
     <div id="app" class="app-shell">
-      <!-- Top TradingView-style Toolbar -->
+      <!-- Modern Frosted Command Header -->
       <header class="topbar" role="banner">
         <div class="topbar-group">
+          <div class="brand-mark" aria-label="ChartView">
+            <span class="brand-glyph" aria-hidden="true"></span>
+            <span class="brand-wordmark">ChartView</span>
+          </div>
+
+          <div class="topbar-divider desktop-only-flex" aria-hidden="true"></div>
+
           <button
             id="btn-symbol-search"
             class="tv-btn tv-symbol-btn"
@@ -29,12 +46,13 @@
           >
             <span class="tv-icon" id="icon-search"></span>
             <span id="topbar-symbol" class="tv-symbol-text">^NSEI</span>
+            <span class="kbd-hint" aria-hidden="true">/</span>
             <span class="tv-icon tv-chevron" id="icon-symbol-chevron"></span>
           </button>
 
-          <div class="topbar-divider" aria-hidden="true"></div>
+          <div class="topbar-divider desktop-only-flex" aria-hidden="true"></div>
 
-          <nav class="timeframe-strip" aria-label="Chart timeframe">
+          <nav class="timeframe-strip desktop-only-flex" aria-label="Chart timeframe">
             <button type="button" class="tv-btn tf-btn" data-tf="1m">1m</button>
             <button type="button" class="tv-btn tf-btn" data-tf="5m">5m</button>
             <button type="button" class="tv-btn tf-btn" data-tf="15m">15m</button>
@@ -58,9 +76,9 @@
             </div>
           </nav>
 
-          <div class="topbar-divider" aria-hidden="true"></div>
+          <div class="topbar-divider desktop-only-flex" aria-hidden="true"></div>
 
-          <div class="dropdown-wrap">
+          <div class="dropdown-wrap desktop-only-flex">
             <button
               id="btn-chart-type"
               class="tv-btn tv-tool-btn"
@@ -90,7 +108,7 @@
 
           <button
             id="btn-indicators"
-            class="tv-btn tv-indicators-btn"
+            class="tv-btn tv-indicators-btn desktop-only-flex"
             type="button"
             aria-label="Indicators, Metrics and Strategies"
           >
@@ -102,7 +120,7 @@
         <div class="topbar-actions">
           <button
             id="btn-chart-settings"
-            class="tv-btn tv-icon-only"
+            class="tv-btn tv-icon-only desktop-only-flex"
             type="button"
             title="Chart & Renko Settings"
             aria-label="Chart and Renko Settings"
@@ -139,50 +157,167 @@
         </div>
       </header>
 
-      <!-- Main Chart Workspace -->
-      <main class="chart-stage">
-        <div id="chart-container" class="chart-container"></div>
+      <!-- Workspace Frame: Slim App Rail (Desktop) + Chart Canvas -->
+      <div class="workspace-frame">
+        <aside class="app-rail" aria-label="Quick chart tools">
+          <button
+            type="button"
+            class="rail-btn"
+            data-rail-action="search"
+            title="Search Symbol (/)"
+            aria-label="Search Symbol"
+          >
+            <span class="rail-icon" id="rail-icon-search"></span>
+          </button>
 
-        <!-- TradingView Top-Left Floating Legend -->
-        <section class="chart-legend" aria-label="Chart details and indicator values">
-          <div class="legend-header-row">
-            <span id="legend-title" class="legend-symbol-name">NIFTY 50</span>
-            <span class="legend-sep" aria-hidden="true">·</span>
-            <span id="legend-tf" class="legend-meta">1D</span>
-            <span class="legend-sep" aria-hidden="true">·</span>
-            <span id="legend-exchange" class="legend-meta">NSE</span>
-            <span id="legend-price-wrap" class="legend-price-wrap"></span>
-          </div>
+          <div class="rail-divider" aria-hidden="true"></div>
 
           <button
-            id="legend-chart-info"
             type="button"
-            class="legend-chart-info-btn hidden"
-            title="Click to configure Renko Brick Size"
-          ></button>
+            class="rail-btn active"
+            data-quick-type="renko"
+            title="Renko Chart"
+            aria-label="Switch to Renko Chart"
+          >
+            <span class="rail-icon" id="rail-icon-renko"></span>
+          </button>
+          <button
+            type="button"
+            class="rail-btn"
+            data-quick-type="candlesticks"
+            title="Candlesticks Chart"
+            aria-label="Switch to Candlesticks Chart"
+          >
+            <span class="rail-icon" id="rail-icon-candles"></span>
+          </button>
+          <button
+            type="button"
+            class="rail-btn"
+            data-quick-type="heikin_ashi"
+            title="Heikin Ashi Chart"
+            aria-label="Switch to Heikin Ashi Chart"
+          >
+            <span class="rail-icon" id="rail-icon-ha"></span>
+          </button>
 
-          <div id="legend-ohlc" class="legend-ohlc-row"></div>
-          <div id="legend-indicators" class="legend-indicators-list"></div>
-        </section>
+          <div class="rail-divider" aria-hidden="true"></div>
 
-        <!-- Optional Keep It Simple v2.0 Dashboard Overlay -->
-        <aside id="kis-dashboard" class="kis-dashboard hidden" aria-label="Keep It Simple Dashboard"></aside>
+          <button
+            type="button"
+            class="rail-btn"
+            data-rail-action="indicators"
+            title="Indicators & Strategies"
+            aria-label="Open Indicators Library"
+          >
+            <span class="rail-icon" id="rail-icon-indicators"></span>
+          </button>
+          <button
+            type="button"
+            class="rail-btn"
+            data-rail-action="settings"
+            title="Renko & Chart Settings"
+            aria-label="Open Renko and Chart Settings"
+          >
+            <span class="rail-icon" id="rail-icon-settings"></span>
+          </button>
 
-        <!-- Optional MTF Renko Matrix & Brick Progress HUD -->
-        <aside id="renko-mtf-matrix" class="renko-matrix hidden" aria-label="MTF Renko Matrix and Brick Progress"></aside>
+          <div class="rail-spacer"></div>
 
-        <!-- Loading Overlay -->
-        <div id="chart-loading" class="chart-overlay hidden" aria-live="polite">
-          <div class="spinner"></div>
-          <span class="overlay-text">Loading market data...</span>
-        </div>
+          <button
+            type="button"
+            class="rail-btn"
+            data-rail-action="fit"
+            title="Fit All Data"
+            aria-label="Fit All Data"
+          >
+            <span class="rail-icon" id="rail-icon-fit"></span>
+          </button>
+        </aside>
 
-        <!-- Error Overlay -->
-        <div id="chart-error" class="chart-overlay hidden" role="alert">
-          <p id="chart-error-msg" class="error-message">Unable to load chart data.</p>
-          <button id="btn-retry" type="button" class="primary-btn">Retry</button>
-        </div>
-      </main>
+        <!-- Main Chart Workspace -->
+        <main class="chart-stage">
+          <div id="chart-container" class="chart-container"></div>
+
+          <!-- Frosted Floating Legend -->
+          <section class="chart-legend" aria-label="Chart details and indicator values">
+            <div class="legend-header-row">
+              <span id="legend-title" class="legend-symbol-name">NIFTY 50</span>
+              <span class="legend-sep" aria-hidden="true">·</span>
+              <span id="legend-tf" class="legend-meta">1D</span>
+              <span class="legend-sep" aria-hidden="true">·</span>
+              <span id="legend-exchange" class="legend-meta">NSE</span>
+              <span id="legend-price-wrap" class="legend-price-wrap"></span>
+              <button
+                id="btn-legend-collapse"
+                type="button"
+                class="legend-collapse-btn"
+                title="Toggle Legend Details"
+                aria-label="Toggle Legend Details"
+                aria-expanded="true"
+              >
+                <span class="tv-icon" id="icon-legend-chevron"></span>
+              </button>
+            </div>
+
+            <div id="legend-collapsible" class="legend-collapsible">
+              <button
+                id="legend-chart-info"
+                type="button"
+                class="legend-chart-info-btn hidden"
+                title="Click to configure Renko Brick Size"
+              ></button>
+
+              <div id="legend-ohlc" class="legend-ohlc-row"></div>
+              <div id="legend-indicators" class="legend-indicators-list"></div>
+            </div>
+          </section>
+
+          <!-- Optional Keep It Simple v2.0 Dashboard Overlay -->
+          <aside id="kis-dashboard" class="kis-dashboard hidden" aria-label="Keep It Simple Dashboard"></aside>
+
+          <!-- Optional MTF Renko Matrix & Brick Progress HUD -->
+          <aside id="renko-mtf-matrix" class="renko-matrix hidden" aria-label="MTF Renko Matrix and Brick Progress"></aside>
+
+          <!-- Loading Overlay -->
+          <div id="chart-loading" class="chart-overlay hidden" aria-live="polite">
+            <div class="orbital-loader" aria-hidden="true">
+              <span class="orbital-ring outer"></span>
+              <span class="orbital-ring inner"></span>
+            </div>
+            <span class="overlay-text">Syncing live market feed...</span>
+          </div>
+
+          <!-- Error Overlay -->
+          <div id="chart-error" class="chart-overlay hidden" role="alert">
+            <p id="chart-error-msg" class="error-message">Unable to load chart data.</p>
+            <button id="btn-retry" type="button" class="primary-btn">Retry</button>
+          </div>
+        </main>
+      </div>
+
+      <!-- Mobile Thumb-Zone App Bottom Dock -->
+      <nav class="mobile-dock" aria-label="Mobile quick actions">
+        <button type="button" id="mob-btn-search" class="mobile-dock-btn">
+          <span class="mobile-dock-icon" id="mob-icon-search"></span>
+          <span class="mobile-dock-label">Markets</span>
+        </button>
+        <button type="button" id="mob-btn-tf" class="mobile-dock-btn">
+          <span class="mobile-dock-icon" id="mob-icon-tf"></span>
+          <span class="mobile-dock-label" id="mob-tf-label">1D</span>
+        </button>
+        <button type="button" id="mob-btn-type" class="mobile-dock-btn active">
+          <span class="mobile-dock-icon" id="mob-icon-type"></span>
+          <span class="mobile-dock-label" id="mob-type-label">Renko</span>
+        </button>
+        <button type="button" id="mob-btn-indicators" class="mobile-dock-btn">
+          <span class="mobile-dock-icon" id="mob-icon-indicators"></span>
+          <span class="mobile-dock-label" id="mob-ind-label">Indicators</span>
+        </button>
+        <button type="button" id="mob-btn-settings" class="mobile-dock-btn">
+          <span class="mobile-dock-icon" id="mob-icon-settings"></span>
+          <span class="mobile-dock-label">Brick Size</span>
+        </button>
+      </nav>
     </div>
 
     <!-- Modal / Mobile Bottom Sheet Backdrop -->
@@ -284,7 +419,7 @@
       >
         <div class="sheet-handle" aria-hidden="true"></div>
         <div class="sheet-header">
-          <h2 id="settings-modal-title" class="sheet-title">Chart Settings</h2>
+          <h2 id="settings-modal-title" class="sheet-title">Chart &amp; Renko Settings</h2>
           <button type="button" class="tv-btn tv-icon-only modal-close" aria-label="Close settings">
             <span class="tv-icon close-icon-slot"></span>
           </button>

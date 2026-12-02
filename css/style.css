@@ -1,43 +1,51 @@
 /* ==========================================================================
-   ChartView — TradingView-Style Light (Default) & Dark Theme CSS
-   Zero external CSS frameworks or CDN dependencies
+   ChartView — Futuristic Precision Terminal (Daylight & Midnight Obsidian)
+   GPU-composited animations · Zero external CSS frameworks
    ========================================================================== */
 
 :root {
-  --tv-bg: #ffffff;
+  --tv-bg: #f6f8fc;
   --tv-surface: #ffffff;
-  --tv-surface-hover: #f0f3fa;
-  --tv-surface-active: #e3effd;
-  --tv-border: #e0e3eb;
-  --tv-grid: #f0f3fa;
-  --tv-text: #131722;
-  --tv-text-muted: #787b86;
+  --tv-surface-elevated: rgba(255, 255, 255, 0.86);
+  --tv-surface-hover: rgba(15, 23, 42, 0.05);
+  --tv-surface-active: rgba(41, 98, 255, 0.11);
+  --tv-border: rgba(15, 23, 42, 0.09);
+  --tv-border-strong: rgba(15, 23, 42, 0.16);
+  --tv-grid: #e8edf5;
+  --tv-text: #0f172a;
+  --tv-text-muted: #64748b;
   --tv-accent: #2962ff;
-  --tv-accent-hover: #1e53e5;
-  --tv-up: #089981;
-  --tv-down: #f23645;
-  --tv-shadow: 0 8px 24px rgba(19, 23, 34, 0.12);
-  --tv-backdrop: rgba(19, 23, 34, 0.45);
-  --tv-legend-bg: rgba(255, 255, 255, 0.86);
-  --tv-font: -apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif;
+  --tv-accent-hover: #1d4ed8;
+  --tv-accent-glow: rgba(41, 98, 255, 0.16);
+  --tv-up: #059669;
+  --tv-down: #e11d48;
+  --tv-shadow: 0 12px 32px rgba(15, 23, 42, 0.1);
+  --tv-backdrop: rgba(15, 23, 42, 0.42);
+  --tv-legend-bg: rgba(255, 255, 255, 0.82);
+  --tv-font: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --tv-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --tv-ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 [data-theme="dark"] {
-  --tv-bg: #131722;
-  --tv-surface: #131722;
-  --tv-surface-hover: #2a2e39;
-  --tv-surface-active: rgba(41, 98, 255, 0.18);
-  --tv-border: #2a2e39;
-  --tv-grid: #1e222d;
-  --tv-text: #d1d4dc;
-  --tv-text-muted: #787b86;
-  --tv-accent: #2962ff;
-  --tv-accent-hover: #3d73ff;
-  --tv-up: #089981;
-  --tv-down: #f23645;
-  --tv-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
-  --tv-backdrop: rgba(0, 0, 0, 0.62);
-  --tv-legend-bg: rgba(19, 23, 34, 0.82);
+  --tv-bg: #080c14;
+  --tv-surface: #0d1320;
+  --tv-surface-elevated: rgba(13, 19, 32, 0.84);
+  --tv-surface-hover: rgba(148, 163, 184, 0.1);
+  --tv-surface-active: rgba(59, 130, 246, 0.18);
+  --tv-border: rgba(148, 163, 184, 0.14);
+  --tv-border-strong: rgba(148, 163, 184, 0.24);
+  --tv-grid: #111827;
+  --tv-text: #e2e8f0;
+  --tv-text-muted: #94a3b8;
+  --tv-accent: #3b82f6;
+  --tv-accent-hover: #60a5fa;
+  --tv-accent-glow: rgba(59, 130, 246, 0.22);
+  --tv-up: #10b981;
+  --tv-down: #f43f5e;
+  --tv-shadow: 0 18px 44px rgba(0, 0, 0, 0.58);
+  --tv-backdrop: rgba(3, 7, 18, 0.68);
+  --tv-legend-bg: rgba(13, 19, 32, 0.78);
 }
 
 *,
@@ -59,6 +67,7 @@ body {
   font-size: 13px;
   line-height: 1.4;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 .hidden {
@@ -74,7 +83,70 @@ body {
 }
 
 /* ==========================================================================
-   Top Toolbar
+   Keyframes (Compositor-Only: transform & opacity)
+   ========================================================================== */
+
+@keyframes stageFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes popoverEnter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes popoverEnterUp {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes modalEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes sheetSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes orbitalSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ==========================================================================
+   Modern Frosted Command Header
    ========================================================================== */
 
 .topbar {
@@ -82,19 +154,21 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  height: 46px;
-  min-height: 46px;
-  padding: 0 10px;
-  background-color: var(--tv-surface);
+  height: 48px;
+  min-height: 48px;
+  padding: 0 12px;
+  background-color: var(--tv-surface-elevated);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--tv-border);
   user-select: none;
-  z-index: 20;
+  z-index: 24;
 }
 
 .topbar-group {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
@@ -108,16 +182,63 @@ body {
 .topbar-actions {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   flex-shrink: 0;
 }
 
 .topbar-divider {
   width: 1px;
-  height: 20px;
+  height: 18px;
   background-color: var(--tv-border);
-  margin: 0 4px;
+  margin: 0 2px;
   flex-shrink: 0;
+}
+
+.brand-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px 0 2px;
+  flex-shrink: 0;
+}
+
+.brand-glyph {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, var(--tv-accent) 0%, var(--tv-up) 100%);
+  box-shadow: 0 3px 10px var(--tv-accent-glow);
+  flex-shrink: 0;
+}
+
+.brand-glyph::before,
+.brand-glyph::after {
+  content: '';
+  position: absolute;
+  border-radius: 1.5px;
+  background-color: rgba(255, 255, 255, 0.94);
+}
+
+.brand-glyph::before {
+  width: 6px;
+  height: 6px;
+  left: 5px;
+  bottom: 5px;
+}
+
+.brand-glyph::after {
+  width: 6px;
+  height: 6px;
+  right: 5px;
+  top: 5px;
+}
+
+.brand-wordmark {
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--tv-text);
 }
 
 .tv-btn {
@@ -125,23 +246,31 @@ body {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 34px;
+  height: 32px;
   padding: 0 10px;
-  border: none;
-  border-radius: 6px;
+  border: 1px solid transparent;
+  border-radius: 8px;
   background: transparent;
   color: var(--tv-text);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
   white-space: nowrap;
   flex-shrink: 0;
   cursor: pointer;
-  transition: background-color 0.14s ease, color 0.14s ease;
+  transition:
+    background-color 150ms var(--tv-ease),
+    border-color 150ms var(--tv-ease),
+    color 150ms var(--tv-ease),
+    transform 120ms var(--tv-ease);
 }
 
 .tv-btn:hover {
   background-color: var(--tv-surface-hover);
+}
+
+.tv-btn:active {
+  transform: scale(0.97);
 }
 
 .tv-btn:focus-visible {
@@ -151,18 +280,49 @@ body {
 
 .tv-btn.active {
   background-color: var(--tv-surface-active);
+  border-color: rgba(41, 98, 255, 0.24);
   color: var(--tv-accent);
   font-weight: 600;
 }
 
 .tv-symbol-btn {
+  height: 32px;
+  padding: 0 9px;
+  background-color: var(--tv-surface-hover);
+  border-color: var(--tv-border);
   font-weight: 700;
-  font-size: 13.5px;
+  font-size: 13px;
   letter-spacing: 0.01em;
 }
 
+.tv-symbol-btn:hover {
+  border-color: var(--tv-border-strong);
+}
+
+.tv-symbol-text {
+  font-family: var(--tv-mono);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.kbd-hint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 4px;
+  border: 1px solid var(--tv-border-strong);
+  font-family: var(--tv-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--tv-text-muted);
+  line-height: 1;
+}
+
 .tv-icon-only {
-  width: 34px;
+  width: 32px;
   padding: 0;
 }
 
@@ -181,15 +341,50 @@ body {
   display: flex;
   align-items: center;
   gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background-color: var(--tv-surface-hover);
+  border: 1px solid var(--tv-border);
 }
 
 .tf-btn {
+  height: 28px;
   padding: 0 8px;
-  font-size: 12.5px;
+  border-radius: 7px;
+  font-family: var(--tv-mono);
+  font-size: 11.5px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
-/* Chart Type Dropdown */
+.tf-btn.active {
+  background-color: var(--tv-surface);
+  border-color: var(--tv-border);
+  color: var(--tv-accent);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+[data-theme="dark"] .tf-btn.active {
+  background-color: var(--tv-surface-active);
+  border-color: rgba(59, 130, 246, 0.35);
+  box-shadow: none;
+}
+
+.tv-tool-btn,
+.tv-indicators-btn {
+  height: 32px;
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.tv-indicators-btn {
+  gap: 6px;
+}
+
+/* ==========================================================================
+   Popovers & Dropdown Menus
+   ========================================================================== */
+
 .dropdown-wrap {
   position: relative;
   flex-shrink: 0;
@@ -197,13 +392,22 @@ body {
 
 .tv-popover {
   position: fixed;
-  min-width: 184px;
+  min-width: 192px;
   padding: 6px;
-  background-color: var(--tv-surface);
-  border: 1px solid var(--tv-border);
-  border-radius: 8px;
+  background-color: var(--tv-surface-elevated);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--tv-border-strong);
+  border-radius: 12px;
   box-shadow: var(--tv-shadow);
   z-index: 45;
+  transform-origin: top left;
+  animation: popoverEnter 160ms var(--tv-ease);
+}
+
+.tv-popover.popover-up {
+  transform-origin: bottom left;
+  animation: popoverEnterUp 160ms var(--tv-ease);
 }
 
 .menu-item {
@@ -214,7 +418,7 @@ body {
   min-height: 36px;
   padding: 0 10px;
   border: none;
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent;
   color: var(--tv-text);
   font-family: inherit;
@@ -222,6 +426,7 @@ body {
   font-weight: 500;
   text-align: left;
   cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
 }
 
 .menu-item:hover {
@@ -240,20 +445,24 @@ body {
 }
 
 .tf-more-btn {
-  width: 28px;
+  width: 26px;
+  height: 28px;
   padding: 0;
+  border-radius: 7px;
 }
 
 .tf-popover {
-  min-width: 210px;
-  max-height: 75vh;
+  min-width: 252px;
+  max-height: min(74vh, 520px);
   overflow-y: auto;
 }
 
 .menu-section-label {
   padding: 6px 10px 4px;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
   color: var(--tv-text-muted);
 }
 
@@ -270,15 +479,10 @@ body {
 }
 
 .menu-code {
-  font-size: 11.5px;
+  font-family: var(--tv-mono);
+  font-size: 11px;
   color: var(--tv-text-muted);
   font-variant-numeric: tabular-nums;
-}
-
-.tf-popover {
-  min-width: 248px;
-  max-height: 78vh;
-  overflow-y: auto;
 }
 
 .menu-item-wrap {
@@ -298,7 +502,7 @@ body {
   width: 28px;
   height: 28px;
   border: none;
-  border-radius: 6px;
+  border-radius: 7px;
   background: transparent;
   color: var(--tv-text-muted);
   cursor: pointer;
@@ -334,11 +538,11 @@ body {
   height: 34px;
   padding: 0 8px;
   border: 1px solid var(--tv-border);
-  border-radius: 6px;
+  border-radius: 8px;
   background-color: var(--tv-bg);
   color: var(--tv-text);
-  font-family: inherit;
-  font-size: 13px;
+  font-family: var(--tv-mono);
+  font-size: 12.5px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -347,7 +551,7 @@ body {
   height: 34px;
   padding: 0 6px;
   border: 1px solid var(--tv-border);
-  border-radius: 6px;
+  border-radius: 8px;
   background-color: var(--tv-bg);
   color: var(--tv-text);
   font-family: inherit;
@@ -358,7 +562,7 @@ body {
   height: 34px;
   padding: 0 12px;
   border: none;
-  border-radius: 6px;
+  border-radius: 8px;
   background-color: var(--tv-accent);
   color: #ffffff;
   font-family: inherit;
@@ -394,15 +598,101 @@ body {
 }
 
 /* ==========================================================================
-   Chart Stage & TradingView Top-Left Legend
+   Workspace Frame: Slim App Rail (Desktop) + Chart Stage
+   ========================================================================== */
+
+.workspace-frame {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  position: relative;
+  overflow: hidden;
+}
+
+.app-rail {
+  width: 48px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px 6px;
+  gap: 5px;
+  background-color: var(--tv-surface-elevated);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-right: 1px solid var(--tv-border);
+  z-index: 18;
+}
+
+.rail-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--tv-text-muted);
+  cursor: pointer;
+  transition:
+    transform 150ms var(--tv-ease),
+    background-color 150ms ease,
+    color 150ms ease,
+    border-color 150ms ease;
+}
+
+.rail-btn:hover {
+  background-color: var(--tv-surface-hover);
+  color: var(--tv-text);
+  transform: translateY(-1px);
+}
+
+.rail-btn:active {
+  transform: scale(0.94);
+}
+
+.rail-btn.active {
+  background-color: var(--tv-surface-active);
+  border-color: rgba(41, 98, 255, 0.28);
+  color: var(--tv-accent);
+}
+
+.rail-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rail-divider {
+  width: 22px;
+  height: 1px;
+  background-color: var(--tv-border);
+  margin: 3px 0;
+}
+
+.rail-spacer {
+  flex: 1;
+}
+
+/* ==========================================================================
+   Chart Stage & Frosted Top-Left Floating Legend
    ========================================================================== */
 
 .chart-stage {
   position: relative;
   flex: 1;
+  min-width: 0;
   min-height: 0;
-  width: 100%;
   background-color: var(--tv-bg);
+  background-image: radial-gradient(
+    ellipse 62% 45% at 15% 0%,
+    var(--tv-accent-glow) 0%,
+    transparent 65%
+  );
+  animation: stageFadeIn 200ms var(--tv-ease);
 }
 
 .chart-container {
@@ -418,36 +708,85 @@ body {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-width: calc(100% - 88px);
-  padding: 6px 10px;
-  border-radius: 6px;
+  max-width: calc(100% - 92px);
+  padding: 7px 11px;
+  border: 1px solid var(--tv-border);
+  border-radius: 10px;
   background-color: var(--tv-legend-bg);
-  backdrop-filter: blur(4px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06);
   pointer-events: none;
+  transition: opacity 150ms ease;
+}
+
+.chart-legend.is-collapsed .legend-collapsible {
+  display: none;
 }
 
 .legend-header-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 5px;
   font-size: 13px;
 }
 
 .legend-symbol-name {
   font-weight: 700;
+  letter-spacing: -0.01em;
   color: var(--tv-text);
 }
 
 .legend-meta {
   font-weight: 500;
   color: var(--tv-text-muted);
-  font-size: 12px;
+  font-size: 11.5px;
 }
 
 .legend-sep {
   color: var(--tv-text-muted);
   font-size: 12px;
+  opacity: 0.7;
+}
+
+.legend-price-wrap {
+  margin-left: 4px;
+  font-family: var(--tv-mono);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.legend-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-left: 2px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--tv-text-muted);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: background-color 140ms ease, color 140ms ease, transform 180ms var(--tv-ease);
+}
+
+.legend-collapse-btn:hover {
+  background-color: var(--tv-surface-hover);
+  color: var(--tv-text);
+}
+
+.chart-legend.is-collapsed .legend-collapse-btn {
+  transform: rotate(-90deg);
+}
+
+.legend-collapsible {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .legend-chart-info-btn {
@@ -457,10 +796,10 @@ body {
   padding: 2px 6px;
   margin-left: -6px;
   border: none;
-  border-radius: 4px;
+  border-radius: 6px;
   background: transparent;
-  font-family: inherit;
-  font-size: 12px;
+  font-family: var(--tv-mono);
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--tv-accent);
   font-variant-numeric: tabular-nums;
@@ -473,19 +812,13 @@ body {
   background-color: var(--tv-surface-hover);
 }
 
-.legend-price-wrap {
-  margin-left: 6px;
-  font-size: 12.5px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
 .legend-ohlc-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  font-size: 12px;
+  font-family: var(--tv-mono);
+  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
   color: var(--tv-text-muted);
 }
@@ -523,15 +856,27 @@ body {
   font-weight: 500;
 }
 
+.indicator-legend-name.clickable {
+  cursor: pointer;
+}
+
+.indicator-legend-name.clickable:hover {
+  color: var(--tv-accent);
+  text-decoration: underline;
+}
+
 .indicator-legend-val {
+  font-family: var(--tv-mono);
   font-weight: 600;
+  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
 }
 
 .indicator-legend-signal {
-  font-size: 11px;
+  font-family: var(--tv-mono);
+  font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.03em;
 }
 
 .indicator-row-actions {
@@ -547,7 +892,7 @@ body {
   width: 24px;
   height: 24px;
   border: none;
-  border-radius: 4px;
+  border-radius: 6px;
   background: transparent;
   color: var(--tv-text-muted);
   cursor: pointer;
@@ -559,7 +904,7 @@ body {
 }
 
 /* ==========================================================================
-   Loading & Error Overlays
+   Orbital Loading & Error Overlays
    ========================================================================== */
 
 .chart-overlay {
@@ -570,29 +915,42 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 14px;
   background-color: var(--tv-legend-bg);
-  backdrop-filter: blur(2px);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
 }
 
-.spinner {
-  width: 28px;
-  height: 28px;
-  border: 2.5px solid var(--tv-border);
-  border-top-color: var(--tv-accent);
+.orbital-loader {
+  position: relative;
+  width: 36px;
+  height: 36px;
+}
+
+.orbital-ring {
+  position: absolute;
+  inset: 0;
   border-radius: 50%;
-  animation: tv-spin 0.75s linear infinite;
+  border: 2px solid transparent;
 }
 
-@keyframes tv-spin {
-  to {
-    transform: rotate(360deg);
-  }
+.orbital-ring.outer {
+  border-top-color: var(--tv-accent);
+  border-right-color: var(--tv-accent);
+  animation: orbitalSpin 0.85s linear infinite;
+}
+
+.orbital-ring.inner {
+  inset: 6px;
+  border-bottom-color: var(--tv-up);
+  border-left-color: var(--tv-up);
+  animation: orbitalSpin 0.6s linear infinite reverse;
 }
 
 .overlay-text {
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
   color: var(--tv-text-muted);
 }
 
@@ -608,17 +966,30 @@ body {
   min-height: 38px;
   padding: 8px 18px;
   border: none;
-  border-radius: 6px;
+  border-radius: 9px;
   background-color: var(--tv-accent);
   color: #ffffff;
   font-family: inherit;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
+  transition: background-color 150ms ease, transform 120ms var(--tv-ease);
 }
 
 .primary-btn:hover {
   background-color: var(--tv-accent-hover);
+}
+
+.primary-btn:active {
+  transform: scale(0.97);
+}
+
+/* ==========================================================================
+   Mobile Thumb-Zone Bottom Dock (Hidden on Desktop)
+   ========================================================================== */
+
+.mobile-dock {
+  display: none;
 }
 
 /* ==========================================================================
@@ -634,7 +1005,8 @@ body {
   justify-content: center;
   padding: 16px;
   background-color: var(--tv-backdrop);
-  backdrop-filter: blur(2px);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
 }
 
 .modal-sheet {
@@ -644,18 +1016,19 @@ body {
   max-width: 520px;
   max-height: min(82vh, 640px);
   background-color: var(--tv-surface);
-  border: 1px solid var(--tv-border);
-  border-radius: 12px;
+  border: 1px solid var(--tv-border-strong);
+  border-radius: 16px;
   box-shadow: var(--tv-shadow);
   overflow: hidden;
+  animation: modalEnter 200ms var(--tv-ease);
 }
 
 .sheet-handle {
   display: none;
-  width: 36px;
+  width: 38px;
   height: 4px;
   border-radius: 999px;
-  background-color: var(--tv-border);
+  background-color: var(--tv-border-strong);
   margin: 10px auto 2px;
 }
 
@@ -671,6 +1044,7 @@ body {
   margin: 0;
   font-size: 15px;
   font-weight: 700;
+  letter-spacing: -0.01em;
   color: var(--tv-text);
 }
 
@@ -704,16 +1078,18 @@ body {
   height: 40px;
   padding: 0 12px 0 36px;
   border: 1px solid var(--tv-border);
-  border-radius: 8px;
+  border-radius: 10px;
   background-color: var(--tv-bg);
   color: var(--tv-text);
   font-family: inherit;
   font-size: 14px;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
 .search-input:focus {
   outline: none;
   border-color: var(--tv-accent);
+  box-shadow: 0 0 0 3px var(--tv-accent-glow);
 }
 
 .search-results {
@@ -723,8 +1099,10 @@ body {
 
 .search-section-label {
   padding: 10px 16px 6px;
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
   color: var(--tv-text-muted);
 }
 
@@ -743,6 +1121,7 @@ body {
   font-family: inherit;
   text-align: left;
   cursor: pointer;
+  transition: background-color 120ms ease;
 }
 
 .search-row:hover {
@@ -756,8 +1135,9 @@ body {
 }
 
 .search-row-symbol {
-  font-size: 13.5px;
-  font-weight: 700;
+  font-family: var(--tv-mono);
+  font-size: 13px;
+  font-weight: 600;
   color: var(--tv-text);
 }
 
@@ -770,7 +1150,7 @@ body {
 }
 
 .search-row-right {
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--tv-text-muted);
   white-space: nowrap;
   flex-shrink: 0;
@@ -790,7 +1170,8 @@ body {
   gap: 14px;
   padding: 14px;
   border: 1px solid var(--tv-border);
-  border-radius: 8px;
+  border-radius: 12px;
+  background-color: var(--tv-bg);
 }
 
 .setting-row-head {
@@ -825,8 +1206,8 @@ body {
 }
 
 .form-label {
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 11.5px;
+  font-weight: 600;
   color: var(--tv-text-muted);
 }
 
@@ -835,8 +1216,8 @@ body {
   height: 38px;
   padding: 0 10px;
   border: 1px solid var(--tv-border);
-  border-radius: 6px;
-  background-color: var(--tv-bg);
+  border-radius: 8px;
+  background-color: var(--tv-surface);
   color: var(--tv-text);
   font-family: inherit;
   font-size: 13px;
@@ -847,6 +1228,7 @@ body {
 .form-select:focus {
   outline: none;
   border-color: var(--tv-accent);
+  box-shadow: 0 0 0 3px var(--tv-accent-glow);
 }
 
 .checkbox-row {
@@ -897,9 +1279,11 @@ body {
 
 .info-banner {
   padding: 10px 12px;
-  border-radius: 6px;
+  border-radius: 9px;
+  border: 1px solid var(--tv-border);
   background-color: var(--tv-surface-hover);
-  font-size: 12.5px;
+  font-family: var(--tv-mono);
+  font-size: 12px;
   color: var(--tv-text);
   font-variant-numeric: tabular-nums;
 }
@@ -915,88 +1299,18 @@ body {
   min-height: 38px;
   padding: 8px 14px;
   border: 1px solid var(--tv-border);
-  border-radius: 6px;
+  border-radius: 9px;
   background: transparent;
   color: var(--tv-text);
   font-family: inherit;
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
+  transition: background-color 140ms ease;
 }
 
 .secondary-btn:hover {
   background-color: var(--tv-surface-hover);
-}
-
-/* ==========================================================================
-   Mobile Responsive & Touch Targets (44px+ hitboxes, Bottom Sheet Modals)
-   ========================================================================== */
-
-@media (max-width: 768px) {
-  .topbar {
-    height: 50px;
-    min-height: 50px;
-    padding: 0 6px;
-    gap: 4px;
-  }
-
-  .tv-btn {
-    height: 40px;
-    min-width: 40px;
-    padding: 0 8px;
-  }
-
-  .tv-icon-only {
-    width: 40px;
-    min-width: 40px;
-  }
-
-  .btn-label {
-    display: none;
-  }
-
-  .chart-legend {
-    top: 6px;
-    left: 6px;
-    max-width: calc(100% - 62px);
-    padding: 5px 8px;
-  }
-
-  .legend-header-row {
-    font-size: 12px;
-    gap: 4px;
-  }
-
-  .legend-ohlc-row {
-    gap: 8px;
-    font-size: 11px;
-  }
-
-  .modal-backdrop {
-    align-items: flex-end;
-    padding: 0;
-  }
-
-  .modal-sheet {
-    max-width: 100%;
-    max-height: 86dvh;
-    border-radius: 16px 16px 0 0;
-    border-left: none;
-    border-right: none;
-    border-bottom: none;
-  }
-
-  .sheet-handle {
-    display: block;
-  }
-
-  .form-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .search-row {
-    min-height: 56px;
-  }
 }
 
 /* ==========================================================================
@@ -1005,7 +1319,7 @@ body {
 
 .ind-group-details {
   border: 1px solid var(--tv-border);
-  border-radius: 8px;
+  border-radius: 10px;
   background-color: var(--tv-bg);
   overflow: hidden;
 }
@@ -1051,41 +1365,44 @@ body {
   height: 38px;
   padding: 3px 6px;
   border: 1px solid var(--tv-border);
-  border-radius: 6px;
-  background-color: var(--tv-bg);
+  border-radius: 8px;
+  background-color: var(--tv-surface);
   cursor: pointer;
 }
 
 .kis-dashboard {
   position: absolute;
-  bottom: 34px;
+  bottom: 24px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 12;
-  min-width: 240px;
+  min-width: 244px;
   max-width: min(92vw, 340px);
-  border: 1px solid rgba(41, 98, 255, 0.45);
-  border-radius: 8px;
+  border: 1px solid var(--tv-border-strong);
+  border-radius: 12px;
   background-color: var(--tv-legend-bg);
-  backdrop-filter: blur(6px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   box-shadow: var(--tv-shadow);
   overflow: hidden;
   pointer-events: auto;
 }
 
 .kis-dash-head {
-  padding: 5px 10px;
+  padding: 6px 10px;
   text-align: center;
   font-weight: 700;
-  font-size: 12px;
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
   color: var(--tv-text);
-  background-color: rgba(41, 98, 255, 0.14);
+  background-color: var(--tv-surface-active);
   border-bottom: 1px solid var(--tv-border);
 }
 
 .kis-dash-table {
   width: 100%;
   border-collapse: collapse;
+  font-family: var(--tv-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1099,6 +1416,7 @@ body {
 }
 
 .kis-dash-lbl {
+  font-family: var(--tv-font);
   color: var(--tv-text-muted);
   font-weight: 500;
 }
@@ -1111,29 +1429,15 @@ body {
 
 .kis-dash-tiny { font-size: 10.5px; }
 .kis-dash-small { font-size: 11.5px; }
-.kis-dash-normal { font-size: 12.5px; }
-.kis-dash-large { font-size: 14px; }
+.kis-dash-normal { font-size: 12px; }
+.kis-dash-large { font-size: 13.5px; }
 
 /* ==========================================================================
-   TradingView-Style Indicators Button, Library Modal & Settings Tabs
+   Indicators Library Modal & Settings Tabs
    ========================================================================== */
 
-.tv-indicators-btn {
-  gap: 5px;
-  font-weight: 500;
-}
-
-.indicator-legend-name.clickable {
-  cursor: pointer;
-}
-
-.indicator-legend-name.clickable:hover {
-  color: var(--tv-accent);
-  text-decoration: underline;
-}
-
 .modal-sheet-wide {
-  max-width: 740px;
+  max-width: 760px;
   height: min(78vh, 560px);
   max-height: min(82vh, 640px);
 }
@@ -1146,7 +1450,7 @@ body {
 }
 
 .ind-lib-sidebar {
-  width: 198px;
+  width: 204px;
   flex-shrink: 0;
   border-right: 1px solid var(--tv-border);
   padding: 8px;
@@ -1165,17 +1469,17 @@ body {
   min-height: 36px;
   padding: 0 10px;
   border: none;
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent;
   color: var(--tv-text);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
   text-align: left;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: background-color 0.12s ease, color 0.12s ease;
+  transition: background-color 120ms ease, color 120ms ease;
 }
 
 .ind-lib-cat-btn:hover {
@@ -1189,7 +1493,8 @@ body {
 }
 
 .ind-lib-cat-count {
-  font-size: 11.5px;
+  font-family: var(--tv-mono);
+  font-size: 11px;
   color: var(--tv-text-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -1211,9 +1516,9 @@ body {
   align-items: center;
   justify-content: space-between;
   padding: 8px 16px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
   color: var(--tv-text-muted);
   border-bottom: 1px solid var(--tv-border);
   flex-shrink: 0;
@@ -1233,7 +1538,7 @@ body {
   padding: 11px 16px;
   border-bottom: 1px solid var(--tv-border);
   cursor: pointer;
-  transition: background-color 0.12s ease;
+  transition: background-color 120ms ease;
 }
 
 .ind-lib-row:hover {
@@ -1241,7 +1546,7 @@ body {
 }
 
 .ind-lib-row.is-active {
-  background-color: rgba(41, 98, 255, 0.04);
+  background-color: var(--tv-surface-active);
 }
 
 .ind-lib-row-main {
@@ -1255,6 +1560,7 @@ body {
 .ind-lib-row-title {
   display: flex;
   align-items: baseline;
+  flex-wrap: wrap;
   gap: 8px;
   font-size: 13.5px;
   font-weight: 600;
@@ -1294,7 +1600,7 @@ body {
   width: 32px;
   height: 32px;
   border: none;
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent;
   color: var(--tv-text-muted);
   cursor: pointer;
@@ -1309,7 +1615,7 @@ body {
   height: 30px;
   padding: 0 11px;
   border: 1px solid var(--tv-border);
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent;
   color: var(--tv-text);
   font-family: inherit;
@@ -1318,7 +1624,7 @@ body {
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
 .ind-lib-add-btn:hover {
@@ -1339,7 +1645,7 @@ body {
   font-size: 13px;
 }
 
-/* TradingView Indicator Settings Tabs & Footer */
+/* Indicator Settings Tabs & Footer */
 .tv-tabs {
   display: flex;
   align-items: center;
@@ -1406,11 +1712,315 @@ body {
   gap: 8px;
 }
 
+/* ==========================================================================
+   MTF Renko Matrix & Brick Progress HUD
+   ========================================================================== */
+
+.renko-matrix {
+  position: absolute;
+  top: 10px;
+  right: 78px;
+  z-index: 12;
+  width: 252px;
+  border: 1px solid var(--tv-border);
+  border-radius: 12px;
+  background-color: var(--tv-legend-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: var(--tv-shadow);
+  overflow: hidden;
+  pointer-events: auto;
+  font-family: var(--tv-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.renko-matrix-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--tv-border);
+  background-color: var(--tv-surface-hover);
+  font-family: var(--tv-font);
+}
+
+.renko-matrix-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--tv-text);
+  white-space: nowrap;
+}
+
+.renko-matrix-score {
+  font-family: var(--tv-mono);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.renko-matrix-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--tv-text-muted);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.renko-matrix-toggle:hover {
+  background-color: var(--tv-border);
+  color: var(--tv-text);
+}
+
+.renko-matrix-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.renko-matrix-table th {
+  padding: 5px 10px 3px;
+  font-family: var(--tv-font);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--tv-text-muted);
+  text-align: left;
+  border-bottom: 1px solid var(--tv-border);
+}
+
+.renko-matrix-table th:last-child,
+.renko-matrix-table td:last-child {
+  text-align: right;
+}
+
+.renko-matrix-table td {
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--tv-border);
+  color: var(--tv-text);
+}
+
+.renko-matrix-prog {
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.renko-matrix-prog-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--tv-text-muted);
+}
+
+.renko-matrix-prog-row strong {
+  color: var(--tv-text);
+  font-weight: 600;
+}
+
+.renko-matrix-bar-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background-color: var(--tv-border);
+  overflow: hidden;
+}
+
+.renko-matrix-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.2s var(--tv-ease);
+}
+
+.renko-matrix-bar-fill.bull {
+  background-color: var(--tv-up);
+}
+
+.renko-matrix-bar-fill.bear {
+  background-color: var(--tv-down);
+}
+
+.renko-matrix-levels {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10.5px;
+  padding-top: 3px;
+  border-top: 1px solid var(--tv-border);
+}
+
+/* ==========================================================================
+   Mobile App Shell (Thumb-Zone Dock, Compact Topbar <= 15% combined height)
+   ========================================================================== */
+
 @media (max-width: 768px) {
+  .desktop-only-flex,
+  .app-rail,
+  .kbd-hint {
+    display: none !important;
+  }
+
+  .topbar {
+    height: 44px;
+    min-height: 44px;
+    padding: 0 8px;
+    gap: 6px;
+  }
+
+  .tv-btn {
+    height: 36px;
+    min-width: 36px;
+    padding: 0 8px;
+  }
+
+  .tv-symbol-btn {
+    height: 34px;
+    padding: 0 9px;
+  }
+
+  .tv-icon-only {
+    width: 38px;
+    min-width: 38px;
+  }
+
+  .mobile-dock {
+    display: flex;
+    align-items: stretch;
+    justify-content: space-around;
+    gap: 2px;
+    height: calc(52px + env(safe-area-inset-bottom, 0px));
+    min-height: 52px;
+    padding: 3px 6px env(safe-area-inset-bottom, 0px);
+    background-color: var(--tv-surface-elevated);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border-top: 1px solid var(--tv-border);
+    z-index: 25;
+    flex-shrink: 0;
+  }
+
+  .mobile-dock-btn {
+    flex: 1;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 2px 4px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--tv-text-muted);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    font-family: inherit;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      transform 120ms var(--tv-ease),
+      color 140ms ease,
+      background-color 140ms ease;
+  }
+
+  .mobile-dock-btn:active {
+    transform: scale(0.93);
+    background-color: var(--tv-surface-hover);
+  }
+
+  .mobile-dock-btn.active {
+    color: var(--tv-accent);
+  }
+
+  .mobile-dock-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+  }
+
+  .mobile-dock-label {
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: 0.01em;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .chart-legend {
+    top: 8px;
+    left: 8px;
+    max-width: calc(100% - 66px);
+    padding: 6px 9px;
+  }
+
+  .legend-header-row {
+    font-size: 12px;
+    gap: 4px;
+  }
+
+  .legend-ohlc-row {
+    gap: 7px;
+    font-size: 11px;
+  }
+
+  .kis-dashboard {
+    bottom: 12px;
+  }
+
+  .renko-matrix {
+    top: auto;
+    bottom: 12px;
+    right: auto;
+    left: 8px;
+    width: 224px;
+  }
+
+  .modal-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .modal-sheet {
+    max-width: 100%;
+    max-height: 86dvh;
+    border-radius: 20px 20px 0 0;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    animation: sheetSlideUp 220ms var(--tv-ease);
+  }
+
   .modal-sheet-wide {
     max-width: 100%;
     height: 86dvh;
     max-height: 86dvh;
+  }
+
+  .sheet-handle {
+    display: block;
+  }
+
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .search-row {
+    min-height: 56px;
   }
 
   .ind-lib-layout {
@@ -1454,153 +2064,18 @@ body {
   }
 }
 
-/* ==========================================================================
-   MTF Renko Matrix & Brick Progress HUD
-   ========================================================================== */
-
-.renko-matrix {
-  position: absolute;
-  top: 10px;
-  right: 78px;
-  z-index: 12;
-  width: 248px;
-  border: 1px solid var(--tv-border);
-  border-radius: 8px;
-  background-color: var(--tv-legend-bg);
-  backdrop-filter: blur(6px);
-  box-shadow: var(--tv-shadow);
-  overflow: hidden;
-  pointer-events: auto;
-  font-variant-numeric: tabular-nums;
-}
-
-.renko-matrix-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 7px 10px;
-  border-bottom: 1px solid var(--tv-border);
-  background-color: var(--tv-surface-hover);
-}
-
-.renko-matrix-title {
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--tv-text);
-  white-space: nowrap;
-}
-
-.renko-matrix-score {
-  font-size: 11.5px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.renko-matrix-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--tv-text-muted);
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.renko-matrix-toggle:hover {
-  background-color: var(--tv-border);
-  color: var(--tv-text);
-}
-
-.renko-matrix-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 11.5px;
-}
-
-.renko-matrix-table th {
-  padding: 5px 10px 3px;
-  font-size: 10.5px;
-  font-weight: 600;
-  color: var(--tv-text-muted);
-  text-align: left;
-  border-bottom: 1px solid var(--tv-border);
-}
-
-.renko-matrix-table th:last-child,
-.renko-matrix-table td:last-child {
-  text-align: right;
-}
-
-.renko-matrix-table td {
-  padding: 4px 10px;
-  border-bottom: 1px solid var(--tv-border);
-  color: var(--tv-text);
-}
-
-.renko-matrix-prog {
-  padding: 8px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.renko-matrix-prog-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 11px;
-  color: var(--tv-text-muted);
-}
-
-.renko-matrix-prog-row strong {
-  color: var(--tv-text);
-  font-weight: 600;
-}
-
-.renko-matrix-bar-track {
-  width: 100%;
-  height: 5px;
-  border-radius: 3px;
-  background-color: var(--tv-border);
-  overflow: hidden;
-}
-
-.renko-matrix-bar-fill {
-  height: 100%;
-  border-radius: 3px;
-  transition: width 0.2s ease;
-}
-
-.renko-matrix-bar-fill.bull {
-  background-color: var(--tv-up);
-}
-
-.renko-matrix-bar-fill.bear {
-  background-color: var(--tv-down);
-}
-
-.renko-matrix-levels {
-  display: flex;
-  justify-content: space-between;
-  gap: 6px;
-  font-size: 11px;
-  padding-top: 2px;
-  border-top: 1px solid var(--tv-border);
-}
-
-@media (max-width: 768px) {
-  .renko-matrix {
-    top: auto;
-    bottom: 34px;
-    right: auto;
-    left: 8px;
-    width: 224px;
+@media (max-width: 420px) {
+  .brand-wordmark {
+    display: none;
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

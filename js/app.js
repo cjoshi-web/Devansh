@@ -67,42 +67,44 @@ const indicatorManager = new IndicatorManager();
 const CHART_THEMES = {
   light: {
     layout: {
-      background: { type: 'solid', color: '#ffffff' },
-      textColor: '#131722',
+      background: { type: 'solid', color: '#f6f8fc' },
+      textColor: '#0f172a',
+      fontFamily: '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif',
     },
     grid: {
-      vertLines: { color: '#f0f3fa' },
-      horzLines: { color: '#f0f3fa' },
+      vertLines: { color: '#e8edf5' },
+      horzLines: { color: '#e8edf5' },
     },
     rightPriceScale: {
-      borderColor: '#e0e3eb',
+      borderColor: 'rgba(15, 23, 42, 0.1)',
     },
     timeScale: {
-      borderColor: '#e0e3eb',
+      borderColor: 'rgba(15, 23, 42, 0.1)',
     },
     crosshair: {
-      vertLine: { color: '#9598a1', labelBackgroundColor: '#131722' },
-      horzLine: { color: '#9598a1', labelBackgroundColor: '#131722' },
+      vertLine: { color: '#94a3b8', labelBackgroundColor: '#0f172a' },
+      horzLine: { color: '#94a3b8', labelBackgroundColor: '#0f172a' },
     },
   },
   dark: {
     layout: {
-      background: { type: 'solid', color: '#131722' },
-      textColor: '#d1d4dc',
+      background: { type: 'solid', color: '#080c14' },
+      textColor: '#e2e8f0',
+      fontFamily: '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif',
     },
     grid: {
-      vertLines: { color: '#1e222d' },
-      horzLines: { color: '#1e222d' },
+      vertLines: { color: '#111827' },
+      horzLines: { color: '#111827' },
     },
     rightPriceScale: {
-      borderColor: '#2a2e39',
+      borderColor: 'rgba(148, 163, 184, 0.14)',
     },
     timeScale: {
-      borderColor: '#2a2e39',
+      borderColor: 'rgba(148, 163, 184, 0.14)',
     },
     crosshair: {
-      vertLine: { color: '#758696', labelBackgroundColor: '#2a2e39' },
-      horzLine: { color: '#758696', labelBackgroundColor: '#2a2e39' },
+      vertLine: { color: '#64748b', labelBackgroundColor: '#1e293b' },
+      horzLine: { color: '#64748b', labelBackgroundColor: '#1e293b' },
     },
   },
 };
@@ -280,6 +282,11 @@ function applyTheme(theme) {
   localStorage.setItem(STORAGE_THEME_KEY, theme);
   ui.updateThemeIcon(theme);
 
+  const metaTheme = document.getElementById('meta-theme-color');
+  if (metaTheme) {
+    metaTheme.setAttribute('content', theme === 'dark' ? '#080c14' : '#f6f8fc');
+  }
+
   if (chart) {
     const opts = CHART_THEMES[theme];
     chart.applyOptions({
@@ -294,23 +301,22 @@ function applyTheme(theme) {
 
 function refreshLegend() {
   const displayBar = hoveredBar || state.renderedBars.at(-1) || null;
+  const chartRenko = {
+    boxMode: state.renko.boxMode,
+    atrLength: state.renko.atrLength,
+    pctValue: state.renko.pctValue,
+    autoPreset: state.renko.autoPreset,
+    autoBricksPerDay: state.renko.autoBricksPerDay,
+    atrValue: state.currentAtrValue,
+    dailyVol: state.currentDailyVol,
+    boxSize: state.currentBoxSize,
+  };
   ui.updateLegend({
     meta: state.meta,
     interval: state.interval,
     chartType: state.chartType,
-    renkoInfo:
-      state.chartType === 'renko'
-        ? {
-            boxMode: state.renko.boxMode,
-            atrLength: state.renko.atrLength,
-            pctValue: state.renko.pctValue,
-            autoPreset: state.renko.autoPreset,
-            autoBricksPerDay: state.renko.autoBricksPerDay,
-            atrValue: state.currentAtrValue,
-            dailyVol: state.currentDailyVol,
-            boxSize: state.currentBoxSize,
-          }
-        : null,
+    renkoInfo: state.chartType === 'renko' ? chartRenko : null,
+    chartRenko,
     bar: displayBar,
     activeIndicators: state.activeIndicators,
     indicatorManager,
@@ -325,7 +331,10 @@ function getCachedDailyCandles() {
 async function ensureDailyCandlesIfNeeded() {
   const mainNeedsDaily = state.renko.boxMode === 'auto_vol';
   const indNeedsDaily = state.activeIndicators.some(
-    (ind) => ind.visible && ind.params?.renkoBoxMode === 'auto_vol'
+    (ind) =>
+      ind.visible &&
+      (ind.params?.renkoBoxMode === 'auto_vol' ||
+        ((!ind.params?.renkoBoxMode || ind.params?.renkoBoxMode === 'chart') && mainNeedsDaily))
   );
   if ((!mainNeedsDaily && !indNeedsDaily) || state.interval === '1d') return;
   const cacheKey = `${state.symbol}::1d`;
@@ -358,7 +367,11 @@ async function ensureMtfCandlesLoaded() {
     if (tf && tf !== 'chart' && tf !== state.interval) {
       neededTfs.add(tf);
     }
-    if (ind.params?.renkoBoxMode === 'auto_vol' && state.interval !== '1d') {
+    const usesAutoVol =
+      ind.params?.renkoBoxMode === 'auto_vol' ||
+      ((!ind.params?.renkoBoxMode || ind.params?.renkoBoxMode === 'chart') &&
+        state.renko.boxMode === 'auto_vol');
+    if (usesAutoVol && state.interval !== '1d') {
       neededTfs.add('1d');
     }
   }
@@ -433,25 +446,32 @@ async function applyActiveIndicators() {
           ? state.rawCandles
           : state.mtfCandlesCache.get(`${state.symbol}::${resolvedTf}`) || [];
 
+      const effectiveOpts =
+        !renkoOpts || renkoOpts.boxMode === 'chart'
+          ? { ...state.renko }
+          : renkoOpts;
+
       const sameSizing =
-        renkoOpts.boxMode === 'atr'
-          ? renkoOpts.atrLength === state.renko.atrLength
-          : renkoOpts.boxMode === 'fixed'
-            ? renkoOpts.fixedBoxSize === state.renko.fixedBoxSize
-            : renkoOpts.boxMode === 'auto_vol'
-              ? renkoOpts.autoBricksPerDay === state.renko.autoBricksPerDay
-              : renkoOpts.pctValue === state.renko.pctValue;
+        effectiveOpts.boxMode === 'atr'
+          ? effectiveOpts.atrLength === state.renko.atrLength
+          : effectiveOpts.boxMode === 'fixed'
+            ? effectiveOpts.fixedBoxSize === state.renko.fixedBoxSize
+            : effectiveOpts.boxMode === 'auto_vol'
+              ? effectiveOpts.autoBricksPerDay === state.renko.autoBricksPerDay
+              : effectiveOpts.pctValue === state.renko.pctValue;
 
       if (
         resolvedTf === state.interval &&
-        renkoOpts.boxMode === state.renko.boxMode &&
+        effectiveOpts.boxMode === state.renko.boxMode &&
         sameSizing
       ) {
         return {
           bars: state.renkoBars,
+          boxMode: state.renko.boxMode,
           boxSize: state.currentBoxSize,
           atrValue: state.currentAtrValue,
           dailyVol: state.currentDailyVol,
+          atrLength: state.renko.atrLength,
           pctValue: state.renko.pctValue,
           autoPreset: state.renko.autoPreset,
           autoBricksPerDay: state.renko.autoBricksPerDay,
@@ -459,7 +479,7 @@ async function applyActiveIndicators() {
       }
 
       return buildRenko(sourceCandles, {
-        ...renkoOpts,
+        ...effectiveOpts,
         dailyCandles: getCachedDailyCandles(),
         stepSeconds: getStepSeconds(resolvedTf),
       });
@@ -680,6 +700,38 @@ function setupEventListeners() {
 
   document.getElementById('btn-theme-toggle').addEventListener('click', () => {
     applyTheme(state.theme === 'light' ? 'dark' : 'light');
+  });
+
+  // Slim desktop app rail quick actions
+  document.querySelectorAll('.rail-btn[data-quick-type]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextType = btn.getAttribute('data-quick-type');
+      if (!nextType || state.chartType === nextType) return;
+      state.chartType = nextType;
+      ui.updateChartTypeUI(nextType);
+      renderChartSeries();
+    });
+  });
+
+  document.querySelectorAll('.rail-btn[data-rail-action]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const action = btn.getAttribute('data-rail-action');
+      if (action === 'search') ui.openSearchModal();
+      else if (action === 'indicators') ui.openIndicatorsModal(state.activeIndicators);
+      else if (action === 'settings') ui.openSettingsModal(state);
+      else if (action === 'fit' && chart) chart.timeScale().fitContent();
+    });
+  });
+
+  // Mobile thumb-zone bottom dock actions (tf & type popovers wired in ui.js)
+  document.getElementById('mob-btn-search')?.addEventListener('click', () => {
+    ui.openSearchModal();
+  });
+  document.getElementById('mob-btn-indicators')?.addEventListener('click', () => {
+    ui.openIndicatorsModal(state.activeIndicators);
+  });
+  document.getElementById('mob-btn-settings')?.addEventListener('click', () => {
+    ui.openSettingsModal(state);
   });
 }
 

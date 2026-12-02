@@ -12,8 +12,10 @@
 import { getIndicatorTimeframeOptions } from '../js/timeframes.js';
 import {
   RENKO_BOX_DEFAULT_PARAMS,
+  buildResolvedRenkoInfo,
   createRenkoSizingSchema,
   extractRenkoOpts,
+  projectRenkoPointsToBars,
 } from './renkoConfig.js';
 
 function hexToRgba(hex, alpha) {
@@ -98,27 +100,14 @@ function computeBrickStates(sourceBricks, boxMode, boxSize, pctValue) {
 }
 
 function projectStatesToDisplayBars(brickStates, displayBars) {
-  if (!brickStates.length || !displayBars.length) return [];
-  const projected = [];
-  let p = -1;
-
-  for (const bar of displayBars) {
-    const barRealTime = bar.realTime ?? bar.time;
-    while (p + 1 < brickStates.length && brickStates[p + 1].realTime <= barRealTime) {
-      p++;
-    }
-    if (p < 0) continue;
-    const st = brickStates[p];
-    projected.push({
-      time: bar.time,
-      realTime: barRealTime,
-      dir: st.dir,
-      value: st.reversalLevel,
-      brickBase: st.brickBase,
-      contLevel: st.contLevel,
-    });
-  }
-  return projected;
+  return projectRenkoPointsToBars(brickStates, displayBars, (st, bar) => ({
+    time: bar.time,
+    realTime: bar.realTime ?? bar.time,
+    dir: st.dir,
+    value: st.reversalLevel,
+    brickBase: st.brickBase,
+    contLevel: st.contLevel,
+  }));
 }
 
 export const renkoReversalLineIndicator = {
@@ -234,12 +223,7 @@ export const renkoReversalLineIndicator = {
         priceLines: [],
         legendMap: new Map(),
         latestSummary: null,
-        renkoInfo: {
-          ...renkoOpts,
-          boxSize: 0,
-          atrValue: 0,
-          dailyVol: 0,
-        },
+        renkoInfo: buildResolvedRenkoInfo(renkoOpts, renkoResult),
       };
     }
 
@@ -255,11 +239,14 @@ export const renkoReversalLineIndicator = {
     const warnColor = params.warnColor || '#f59e0b';
     const contColor = params.contColor || '#2962ff';
 
+    const effBoxMode = renkoResult?.boxMode || renkoOpts.boxMode;
+    const effPctValue = renkoResult?.pctValue ?? renkoOpts.pctValue;
+
     const brickStates = computeBrickStates(
       sourceBricks,
-      renkoOpts.boxMode,
+      effBoxMode,
       renkoResult.boxSize,
-      renkoOpts.pctValue
+      effPctValue
     );
 
     const isDirectMatch =
@@ -420,12 +407,7 @@ export const renkoReversalLineIndicator = {
       priceLines,
       legendMap,
       latestSummary,
-      renkoInfo: {
-        ...renkoOpts,
-        boxSize: renkoResult?.boxSize || 0,
-        atrValue: renkoResult?.atrValue || 0,
-        dailyVol: renkoResult?.dailyVol || 0,
-      },
+      renkoInfo: buildResolvedRenkoInfo(renkoOpts, renkoResult),
     };
   },
 };

@@ -5,6 +5,7 @@
 import { RENKO_AUTO_PRESETS } from '../js/chartTypes.js';
 
 export const VALID_RENKO_BOX_MODES = new Set([
+  'chart',
   'atr',
   'auto_vol',
   'fixed',
@@ -13,7 +14,7 @@ export const VALID_RENKO_BOX_MODES = new Set([
 ]);
 
 export const RENKO_BOX_DEFAULT_PARAMS = {
-  renkoBoxMode: 'atr',
+  renkoBoxMode: 'chart',
   renkoAutoPreset: 'intraday',
   renkoBricksPerDay: 14,
   renkoAtrLength: 5,
@@ -36,6 +37,7 @@ export function createRenkoSizingSchema({ showWhenSourceKey = null, showWhenSour
       tab: 'Inputs',
       showWhen: showWhenSourceKey ? { key: showWhenSourceKey, equals: showWhenSourceVal } : undefined,
       options: [
+        { value: 'chart', label: 'Same as Chart Renko (Auto Sync)' },
         { value: 'auto_vol', label: 'Auto Volatility (Daily ATR)' },
         { value: 'atr', label: 'ATR' },
         { value: 'fixed', label: 'Fixed Size' },
@@ -100,7 +102,7 @@ export function createRenkoSizingSchema({ showWhenSourceKey = null, showWhenSour
 }
 
 export function extractRenkoOpts(params = {}) {
-  const boxMode = VALID_RENKO_BOX_MODES.has(params.renkoBoxMode) ? params.renkoBoxMode : 'atr';
+  const boxMode = VALID_RENKO_BOX_MODES.has(params.renkoBoxMode) ? params.renkoBoxMode : 'chart';
   const autoPreset = params.renkoAutoPreset || 'intraday';
   const defaultPresetVal = RENKO_AUTO_PRESETS[autoPreset] || 14;
   const rawBricks = Number(params.renkoBricksPerDay);
@@ -119,4 +121,97 @@ export function extractRenkoOpts(params = {}) {
     fixedBoxSize: Math.max(0.01, Number(params.renkoFixedBoxSize ?? 50)),
     pctValue: Math.max(0.02, Math.min(50, Number(params.renkoPctValue ?? 0.25))),
   };
+}
+
+export function buildResolvedRenkoInfo(renkoOpts, renkoResult) {
+  const isSyncedToChart = renkoOpts?.boxMode === 'chart';
+  return {
+    ...(renkoOpts || {}),
+    boxMode: renkoResult?.boxMode || renkoOpts?.boxMode || 'atr',
+    atrLength: renkoResult?.atrLength ?? renkoOpts?.atrLength ?? 5,
+    pctValue: renkoResult?.pctValue ?? renkoOpts?.pctValue ?? 0.25,
+    autoPreset: renkoResult?.autoPreset || renkoOpts?.autoPreset || 'intraday',
+    autoBricksPerDay: renkoResult?.autoBricksPerDay ?? renkoOpts?.autoBricksPerDay ?? 14,
+    boxSize: renkoResult?.boxSize || 0,
+    atrValue: renkoResult?.atrValue || 0,
+    dailyVol: renkoResult?.dailyVol || 0,
+    isSyncedToChart,
+  };
+}
+
+/**
+ * Projects Renko-calculated points onto displayBars (Renko or Candlesticks).
+ * When multiple display Renko bricks share the same candle timestamp (e.g. market
+ * open gap or fast surge), maps proportionally across matching sourcePoints instead
+ * of jumping directly to the final brick of that timestamp.
+ */
+export function projectRenkoPointsToBars(sourcePoints, displayBars, mapFn) {
+  if (
+    !Array.isArray(sourcePoints) ||
+    sourcePoints.length === 0 ||
+    !Array.isArray(displayBars) ||
+    displayBars.length === 0
+  ) {
+    return [];
+  }
+
+  const out = [];
+  let prevEnd = -1;
+  let currEnd = -1;
+  let i = 0;
+
+  while (i < displayBars.length) {
+    const rt = displayBars[i].realTime ?? displayBars[i].time;
+    let j = i;
+    while (
+      j + 1 < displayBars.length &&
+      (displayBars[j + 1].realTime ?? displayBars[j + 1].time) === rt
+    ) {
+      j++;
+    }
+
+    while (
+      prevEnd + 1 < sourcePoints.length &&
+      (sourcePoints[prevEnd + 1].realTime ?? sourcePoints[prevEnd + 1].time) < rt
+    ) {
+      prevEnd++;
+    }
+    if (currEnd < prevEnd) currEnd = prevEnd;
+    while (
+      currEnd + 1 < sourcePoints.length &&
+      (sourcePoints[currEnd + 1].realTime ?? sourcePoints[currEnd + 1].time) <= rt
+    ) {
+      currEnd++;
+    }
+
+    const groupLen = j - i + 1;
+    const newCount = currEnd - prevEnd;
+
+    for (let k = 0; k < groupLen; k++) {
+      const bar = displayBars[i + k];
+      let srcIdx;
+      if (newCount > 0) {
+        if (groupLen === 1) {
+          srcIdx = currEnd;
+        } else {
+          const rel = Math.round((k / (groupLen - 1)) * (newCount - 1));
+          srcIdx = Math.min(currEnd, prevEnd + 1 + rel);
+        }
+      } else {
+        srcIdx = currEnd;
+      }
+      if (srcIdx < 0) continue;
+      const src = sourcePoints[srcIdx];
+      out.push(
+        mapFn
+          ? mapFn(src, bar)
+          : { ...src, time: bar.time, realTime: rt }
+      );
+    }
+
+    prevEnd = currEnd;
+    i = j + 1;
+  }
+
+  return out;
 }

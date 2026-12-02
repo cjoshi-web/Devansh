@@ -11,8 +11,10 @@
 import { getIndicatorTimeframeOptions } from '../js/timeframes.js';
 import {
   RENKO_BOX_DEFAULT_PARAMS,
+  buildResolvedRenkoInfo,
   createRenkoSizingSchema,
   extractRenkoOpts,
+  projectRenkoPointsToBars,
 } from './renkoConfig.js';
 
 function hexToRgba(hex, alpha) {
@@ -72,22 +74,13 @@ function computeShadowStates(sourceBricks, boxMode, boxSize, pctValue) {
 }
 
 function projectStatesToBars(states, displayBars) {
-  if (!states.length || !displayBars.length) return [];
-  const out = [];
-  let p = -1;
-  for (const bar of displayBars) {
-    const rt = bar.realTime ?? bar.time;
-    while (p + 1 < states.length && states[p + 1].realTime <= rt) p++;
-    if (p < 0) continue;
-    out.push({
-      time: bar.time,
-      dir: states[p].dir,
-      value: states[p].flipLevel,
-      contLevel: states[p].contLevel,
-      flipLevel: states[p].flipLevel,
-    });
-  }
-  return out;
+  return projectRenkoPointsToBars(states, displayBars, (st, bar) => ({
+    time: bar.time,
+    dir: st.dir,
+    value: st.flipLevel,
+    contLevel: st.contLevel,
+    flipLevel: st.flipLevel,
+  }));
 }
 
 export const renkoShadowBrickIndicator = {
@@ -192,7 +185,7 @@ export const renkoShadowBrickIndicator = {
         priceLines: [],
         legendMap: new Map(),
         latestSummary: null,
-        renkoInfo: { ...renkoOpts, boxSize: 0, atrValue: 0 },
+        renkoInfo: buildResolvedRenkoInfo(renkoOpts, renkoResult),
       };
     }
 
@@ -206,11 +199,14 @@ export const renkoShadowBrickIndicator = {
     const flipColor = params.flipColor || '#f23645';
     const pullbackColor = params.pullbackColor || '#f59e0b';
 
+    const effBoxMode = renkoResult?.boxMode || renkoOpts.boxMode;
+    const effPctValue = renkoResult?.pctValue ?? renkoOpts.pctValue;
+
     const states = computeShadowStates(
       sourceBricks,
-      renkoOpts.boxMode,
+      effBoxMode,
       renkoResult.boxSize,
-      renkoOpts.pctValue
+      effPctValue
     );
 
     const isDirectMatch =
@@ -377,12 +373,7 @@ export const renkoShadowBrickIndicator = {
       priceLines,
       legendMap,
       latestSummary,
-      renkoInfo: {
-        ...renkoOpts,
-        boxSize: renkoResult?.boxSize || 0,
-        atrValue: renkoResult?.atrValue || 0,
-        dailyVol: renkoResult?.dailyVol || 0,
-      },
+      renkoInfo: buildResolvedRenkoInfo(renkoOpts, renkoResult),
     };
   },
 };

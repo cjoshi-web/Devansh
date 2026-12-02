@@ -13,8 +13,10 @@ import { getIndicatorTimeframeOptions } from '../js/timeframes.js';
 import { computeTrueRange, ema, rma } from './kisMath.js';
 import {
   RENKO_BOX_DEFAULT_PARAMS,
+  buildResolvedRenkoInfo,
   createRenkoSizingSchema,
   extractRenkoOpts,
+  projectRenkoPointsToBars,
 } from './renkoConfig.js';
 
 function hexToRgba(hex, alpha) {
@@ -118,25 +120,15 @@ function computeAdaptiveChannel(sourceBars, params) {
 }
 
 function projectToDisplayBars(sourcePoints, displayBars) {
-  if (!sourcePoints.length || !displayBars.length) return [];
-  const out = [];
-  let p = -1;
-  for (const bar of displayBars) {
-    const rt = bar.realTime ?? bar.time;
-    while (p + 1 < sourcePoints.length && sourcePoints[p + 1].realTime <= rt) p++;
-    if (p < 0) continue;
-    const src = sourcePoints[p];
-    out.push({
-      time: bar.time,
-      realTime: rt,
-      value: src.value,
-      outerValue: src.outerValue,
-      close: bar.close,
-      direction: src.direction,
-      effMult: src.effMult,
-    });
-  }
-  return out;
+  return projectRenkoPointsToBars(sourcePoints, displayBars, (src, bar) => ({
+    time: bar.time,
+    realTime: bar.realTime ?? bar.time,
+    value: src.value,
+    outerValue: src.outerValue,
+    close: bar.close,
+    direction: src.direction,
+    effMult: src.effMult,
+  }));
 }
 
 export const adaptiveSupertrendChannelIndicator = {
@@ -302,7 +294,7 @@ export const adaptiveSupertrendChannelIndicator = {
         priceLines: [],
         legendMap: new Map(),
         latestSummary: null,
-        renkoInfo: { ...renkoOpts, boxSize: renkoResult?.boxSize || 0, atrValue: renkoResult?.atrValue || 0 },
+        renkoInfo: { calcSource, ...buildResolvedRenkoInfo(renkoOpts, renkoResult) },
       };
     }
 
@@ -433,10 +425,7 @@ export const adaptiveSupertrendChannelIndicator = {
         : null,
       renkoInfo: {
         calcSource,
-        ...renkoOpts,
-        boxSize: renkoResult?.boxSize || 0,
-        atrValue: renkoResult?.atrValue || 0,
-        dailyVol: renkoResult?.dailyVol || 0,
+        ...buildResolvedRenkoInfo(renkoOpts, renkoResult),
       },
     };
   },
