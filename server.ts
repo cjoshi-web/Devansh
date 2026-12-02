@@ -1,0 +1,409 @@
+import express from 'express';
+import type { Request, Response } from 'express';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { createServer as createViteServer } from 'vite';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const PORT = Number(process.env.PORT) || 3000;
+const IS_PROD = process.env.NODE_ENV === 'production';
+
+const ALLOWED_RANGES = new Set([
+  '1d',
+  '5d',
+  '1mo',
+  '3mo',
+  '6mo',
+  '1y',
+  '2y',
+  '5y',
+  '10y',
+  'max',
+]);
+
+const DEFAULT_RANGE_BY_INTERVAL: Record<string, string> = {
+  '1m': '5d',
+  '2m': '1mo',
+  '5m': '1mo',
+  '15m': '1mo',
+  '30m': '1mo',
+  '60m': '6mo',
+  '1h': '6mo',
+  '1d': '5y',
+  '1wk': '10y',
+  '1mo': 'max',
+};
+
+const SYMBOL_REGEX = /^[A-Za-z0-9.^=\-_]{1,30}$/;
+const INTERVAL_REGEX = /^(\d{1,3})(m|h|d|wk|mo)$/;
+
+const YAHOO_HEADERS = {
+  'User-Agent':
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+  Accept: 'application/json',
+};
+
+interface Candle {
+  time: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
+function resolveIntervalPlan(rawInterval: string) {
+  const cleaned = rawInterval.trim().toLowerCase();
+  const match = INTERVAL_REGEX.exec(cleaned);
+  if (!match) return null;
+
+  const count = Number(match[1]);
+  const unit = match[2];
+
+  if (unit === 'm' && (count < 1 || count > 240)) return null;
+  if (unit === 'h' && (count < 1 || count > 24)) return null;
+  if (unit === 'd' && (count < 1 || count > 30)) return null;
+  if (unit === 'wk' && (count < 1 || count > 52)) return null;
+  if (unit === 'mo' && (count < 1 || count > 12)) return null;
+
+  const normalized = `${count}${unit}`;
+
+  // Native Yahoo intervals
+  if (unit === 'm' && [1, 2, 5, 15, 30].includes(count)) {
+    return { normalized, sourceInterval: normalized, count, unit, needsResample: false };
+  }
+  if (unit === 'h' && count === 1) {
+    return { normalized, sourceInterval: '1h', count, unit, needsResample: false };
+  }
+  if ((unit === 'd' || unit === 'wk' || unit === 'mo') && count === 1) {
+    return { normalized, sourceInterval: normalized, count, unit, needsResample: false };
+  }
+
+  // Resample plan for custom/TradingView intervals
+  if (unit === 'm') {
+    if (count % 30 === 0) return { normalized, sourceInterval: '30m', count, unit, needsResample: true };
+    if (count % 15 === 0) return { normalized, sourceInterval: '15m', count, unit, needsResample: true };
+    if (count % 5 === 0) return { normalized, sourceInterval: '5m', count, unit, needsResample: true };
+    if (count % 2 === 0) return { normalized, sourceInterval: '2m', count, unit, needsResample: true };
+    return { normalized, sourceInterval: '1m', count, unit, needsResample: true };
+  }
+  if (unit === 'h') {
+    return { normalized, sourceInterval: '1h', count, unit, needsResample: true };
+  }
+  if (unit === 'd') {
+    return { normalized, sourceInterval: '1d', count, unit, needsResample: true };
+  }
+  if (unit === 'wk') {
+    return { normalized, sourceInterval: '1wk', count, unit, needsResample: true };
+  }
+  return { normalized, sourceInterval: '1mo', count, unit, needsResample: true };
+}
+
+function resampleCandles(
+  candles: Candle[],
+  count: number,
+  unit: string,
+  gmtOffsetSeconds: number
+): Candle[] {
+  if (!candles.length || count <= 1) return candles;
+
+  const grouped: Candle[] = [];
+
+  if (unit === 'm' || unit === 'h') {
+    const stepSec = unit === 'm' ? count * 60 : count * 3600;
+    let currentDayKey = -1;
+    let dayAnchorTime = 0;
+    let currentBucketKey = '';
+    let bucket: Candle | null = null;
+
+    for (const c of candles) {
+      const dayKey = Math.floor((c.time + gmtOffsetSeconds) / 86400);
+      if (dayKey !== currentDayKey) {
+        currentDayKey = dayKey;
+        dayAnchorTime = c.time;
+      }
+      const idx = Math.floor((c.time - dayAnchorTime) / stepSec);
+      const bucketKey = `${dayKey}:${idx}`;
+
+      if (!bucket || bucketKey !== currentBucketKey) {
+        if (bucket) grouped.push(bucket);
+        currentBucketKey = bucketKey;
+        bucket = { ...c };
+      } else {
+        bucket.high = Math.max(bucket.high, c.high);
+        bucket.low = Math.min(bucket.low, c.low);
+        bucket.close = c.close;
+        bucket.volume += c.volume;
+      }
+    }
+    if (bucket) grouped.push(bucket);
+    return grouped;
+  }
+
+  if (unit === 'mo') {
+    let currentBucketKey = '';
+    let bucket: Candle | null = null;
+
+    for (const c of candles) {
+      const d = new Date((c.time + gmtOffsetSeconds) * 1000);
+      const year = d.getUTCFullYear();
+      const month = d.getUTCMonth();
+      const periodIndex = Math.floor(month / count);
+      const bucketKey = `${year}:${periodIndex}`;
+
+      if (!bucket || bucketKey !== currentBucketKey) {
+        if (bucket) grouped.push(bucket);
+        currentBucketKey = bucketKey;
+        bucket = { ...c };
+      } else {
+        bucket.high = Math.max(bucket.high, c.high);
+        bucket.low = Math.min(bucket.low, c.low);
+        bucket.close = c.close;
+        bucket.volume += c.volume;
+      }
+    }
+    if (bucket) grouped.push(bucket);
+    return grouped;
+  }
+
+  // For Nd and Nwk: group in chunks of `count` bars
+  for (let i = 0; i < candles.length; i += count) {
+    const chunk = candles.slice(i, i + count);
+    const first = chunk[0];
+    const last = chunk[chunk.length - 1];
+    let high = first.high;
+    let low = first.low;
+    let volume = 0;
+    for (const item of chunk) {
+      if (item.high > high) high = item.high;
+      if (item.low < low) low = item.low;
+      volume += item.volume;
+    }
+    grouped.push({
+      time: first.time,
+      open: first.open,
+      high,
+      low,
+      close: last.close,
+      volume,
+    });
+  }
+
+  return grouped;
+}
+
+async function fetchYahooWithFallback(pathAndQuery: string): Promise<any> {
+  const hosts = ['https://query1.finance.yahoo.com', 'https://query2.finance.yahoo.com'];
+  let lastError: unknown = null;
+
+  for (const host of hosts) {
+    try {
+      const response = await fetch(`${host}${pathAndQuery}`, {
+        headers: YAHOO_HEADERS,
+      });
+      if (response.ok) {
+        return await response.json();
+      }
+      lastError = new Error(`Upstream HTTP ${response.status}`);
+    } catch (err) {
+      lastError = err;
+    }
+  }
+
+  throw lastError instanceof Error ? lastError : new Error('Yahoo Finance request failed');
+}
+
+function normalizeYahooChart(rawJson: any, symbol: string, plan: NonNullable<ReturnType<typeof resolveIntervalPlan>>) {
+  const result = rawJson?.chart?.result?.[0];
+  if (!result) {
+    const apiError = rawJson?.chart?.error?.description || 'Symbol data not found';
+    throw new Error(apiError);
+  }
+
+  const meta = result.meta || {};
+  const timestamps: unknown[] = Array.isArray(result.timestamp) ? result.timestamp : [];
+  const quote = result.indicators?.quote?.[0] || {};
+  const opens = quote.open || [];
+  const highs = quote.high || [];
+  const lows = quote.low || [];
+  const closes = quote.close || [];
+  const volumes = quote.volume || [];
+
+  const seenTimes = new Set<number>();
+  const rawCandles: Candle[] = [];
+
+  for (let i = 0; i < timestamps.length; i++) {
+    if (
+      timestamps[i] == null ||
+      opens[i] == null ||
+      highs[i] == null ||
+      lows[i] == null ||
+      closes[i] == null
+    ) {
+      continue;
+    }
+
+    const time = Number(timestamps[i]);
+    const open = Number(opens[i]);
+    const high = Number(highs[i]);
+    const low = Number(lows[i]);
+    const close = Number(closes[i]);
+    const volume = Number(volumes[i] || 0);
+
+    if (
+      !Number.isFinite(time) ||
+      !Number.isFinite(open) ||
+      !Number.isFinite(high) ||
+      !Number.isFinite(low) ||
+      !Number.isFinite(close) ||
+      open <= 0 ||
+      high <= 0 ||
+      low <= 0 ||
+      close <= 0
+    ) {
+      continue;
+    }
+
+    if (seenTimes.has(time)) continue;
+    seenTimes.add(time);
+
+    rawCandles.push({
+      time,
+      open,
+      high: Math.max(high, open, close),
+      low: Math.min(low, open, close),
+      close,
+      volume: Number.isFinite(volume) ? volume : 0,
+    });
+  }
+
+  rawCandles.sort((a, b) => a.time - b.time);
+
+  const gmtOffset = Number(meta.gmtoffset ?? 0);
+  const candles = plan.needsResample
+    ? resampleCandles(rawCandles, plan.count, plan.unit, Number.isFinite(gmtOffset) ? gmtOffset : 0)
+    : rawCandles;
+
+  const prevClose = Number(
+    meta.previousClose ??
+      meta.regularMarketPreviousClose ??
+      (rawCandles.length >= 2 ? rawCandles[rawCandles.length - 2].close : meta.chartPreviousClose ?? 0)
+  );
+
+  const safeGmtOffset = Number.isFinite(gmtOffset) ? gmtOffset : 0;
+
+  return {
+    provider: 'yahoo',
+    symbol: meta.symbol || symbol,
+    name: meta.shortName || meta.longName || meta.symbol || symbol,
+    exchange: meta.fullExchangeName || meta.exchangeName || '',
+    currency: meta.currency || '',
+    interval: plan.normalized,
+    gmtOffsetSeconds: safeGmtOffset,
+    regularMarketPrice: Number(meta.regularMarketPrice ?? (candles.at(-1)?.close || 0)),
+    previousClose: Number.isFinite(prevClose) ? prevClose : 0,
+    candles,
+  };
+}
+
+async function startServer() {
+  const app = express();
+
+  app.get('/api/chart', async (req: Request, res: Response) => {
+    const symbol = String(req.query.symbol || '^NSEI').trim();
+    const rawInterval = String(req.query.interval || '1d').trim();
+    const requestedRange = String(req.query.range || '').trim();
+    const provider = String(req.query.provider || 'yahoo').trim().toLowerCase();
+
+    if (provider !== 'yahoo') {
+      res.status(400).json({ error: 'Unsupported data provider' });
+      return;
+    }
+    if (!SYMBOL_REGEX.test(symbol)) {
+      res.status(400).json({ error: 'Invalid symbol format' });
+      return;
+    }
+
+    const plan = resolveIntervalPlan(rawInterval);
+    if (!plan) {
+      res.status(400).json({ error: 'Unsupported interval format' });
+      return;
+    }
+
+    const range = ALLOWED_RANGES.has(requestedRange)
+      ? requestedRange
+      : DEFAULT_RANGE_BY_INTERVAL[plan.sourceInterval] || '1y';
+
+    const pathAndQuery = `/v8/finance/chart/${encodeURIComponent(
+      symbol
+    )}?interval=${encodeURIComponent(plan.sourceInterval)}&range=${encodeURIComponent(
+      range
+    )}&includePrePost=false`;
+
+    try {
+      const raw = await fetchYahooWithFallback(pathAndQuery);
+      const data = normalizeYahooChart(raw, symbol, plan);
+      res.json(data);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to fetch chart data';
+      res.status(502).json({ error: message });
+    }
+  });
+
+  app.get('/api/search', async (req: Request, res: Response) => {
+    const query = String(req.query.q || '').trim();
+    const provider = String(req.query.provider || 'yahoo').trim().toLowerCase();
+
+    if (provider !== 'yahoo') {
+      res.status(400).json({ error: 'Unsupported data provider', results: [] });
+      return;
+    }
+    if (!query || query.length > 60) {
+      res.json({ provider: 'yahoo', results: [] });
+      return;
+    }
+
+    const pathAndQuery = `/v1/finance/search?q=${encodeURIComponent(
+      query
+    )}&quotesCount=16&newsCount=0&listsCount=0`;
+
+    try {
+      const raw = await fetchYahooWithFallback(pathAndQuery);
+      const quotes = Array.isArray(raw?.quotes) ? raw.quotes : [];
+      const results = quotes
+        .filter((item: any) => item && item.symbol)
+        .map((item: any) => ({
+          symbol: String(item.symbol),
+          name: String(item.shortname || item.longname || item.symbol),
+          exchange: String(item.exchDisp || item.exchange || ''),
+          type: String(item.typeDisp || item.quoteType || ''),
+        }));
+      res.json({ provider: 'yahoo', results });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Search failed';
+      res.status(502).json({ error: message, results: [] });
+    }
+  });
+
+  if (!IS_PROD) {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(__dirname, 'dist');
+    app.use(express.static(distDir));
+    app.get('*', (_req: Request, res: Response) => {
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Server listening on http://localhost:${PORT}`);
+  });
+}
+
+startServer();

@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>ChartView — TradingView Style Charts</title>
+    <meta
+      name="description"
+      content="Mobile-friendly TradingView-style charting workspace with Renko, Candlesticks, Heikin Ashi, Supertrend Buy/Sell signals, and Yahoo Finance stock search."
+    />
+    <meta property="og:title" content="ChartView — TradingView Style Charts" />
+    <meta
+      property="og:description"
+      content="Mobile-friendly TradingView-style charting workspace with Renko, Candlesticks, Heikin Ashi, Supertrend Buy/Sell signals, and Yahoo Finance stock search."
+    />
+    <meta property="og:type" content="website" />
+    <link rel="stylesheet" href="/css/style.css" />
+  </head>
+  <body>
+    <div id="app" class="app-shell">
+      <!-- Top TradingView-style Toolbar -->
+      <header class="topbar" role="banner">
+        <div class="topbar-group">
+          <button
+            id="btn-symbol-search"
+            class="tv-btn tv-symbol-btn"
+            type="button"
+            aria-label="Search stock or index symbol"
+          >
+            <span class="tv-icon" id="icon-search"></span>
+            <span id="topbar-symbol" class="tv-symbol-text">^NSEI</span>
+            <span class="tv-icon tv-chevron" id="icon-symbol-chevron"></span>
+          </button>
+
+          <div class="topbar-divider" aria-hidden="true"></div>
+
+          <nav class="timeframe-strip" aria-label="Chart timeframe">
+            <button type="button" class="tv-btn tf-btn" data-tf="1m">1m</button>
+            <button type="button" class="tv-btn tf-btn" data-tf="5m">5m</button>
+            <button type="button" class="tv-btn tf-btn" data-tf="15m">15m</button>
+            <button type="button" class="tv-btn tf-btn" data-tf="1h">1h</button>
+            <button type="button" class="tv-btn tf-btn active" data-tf="1d">1D</button>
+            <button type="button" class="tv-btn tf-btn" data-tf="1wk">1W</button>
+            <button type="button" class="tv-btn tf-btn hidden" id="tf-custom-btn" data-tf=""></button>
+            <div class="dropdown-wrap">
+              <button
+                id="btn-tf-menu"
+                class="tv-btn tv-icon-only tf-more-btn"
+                type="button"
+                title="All Timeframes"
+                aria-label="All Timeframes"
+                aria-haspopup="true"
+                aria-expanded="false"
+              >
+                <span class="tv-icon tv-chevron" id="icon-tf-chevron"></span>
+              </button>
+              <div id="tf-dropdown-menu" class="tv-popover tf-popover hidden" role="menu"></div>
+            </div>
+          </nav>
+
+          <div class="topbar-divider" aria-hidden="true"></div>
+
+          <div class="dropdown-wrap">
+            <button
+              id="btn-chart-type"
+              class="tv-btn tv-tool-btn"
+              type="button"
+              aria-haspopup="true"
+              aria-expanded="false"
+            >
+              <span class="tv-icon" id="icon-candles"></span>
+              <span id="chart-type-label" class="btn-label">Renko</span>
+              <span class="tv-icon tv-chevron" id="icon-type-chevron"></span>
+            </button>
+            <div id="chart-type-menu" class="tv-popover hidden" role="menu">
+              <button type="button" class="menu-item active" data-type="renko" role="menuitem">
+                <span>Renko</span>
+                <span class="menu-check" aria-hidden="true"></span>
+              </button>
+              <button type="button" class="menu-item" data-type="candlesticks" role="menuitem">
+                <span>Candlesticks</span>
+                <span class="menu-check" aria-hidden="true"></span>
+              </button>
+              <button type="button" class="menu-item" data-type="heikin_ashi" role="menuitem">
+                <span>Heikin Ashi</span>
+                <span class="menu-check" aria-hidden="true"></span>
+              </button>
+            </div>
+          </div>
+
+          <button
+            id="btn-indicators"
+            class="tv-btn tv-tool-btn"
+            type="button"
+            aria-label="Indicators"
+          >
+            <span class="tv-icon" id="icon-indicators"></span>
+            <span class="btn-label">Indicators</span>
+          </button>
+        </div>
+
+        <div class="topbar-actions">
+          <button
+            id="btn-chart-settings"
+            class="tv-btn tv-icon-only"
+            type="button"
+            title="Chart & Renko Settings"
+            aria-label="Chart and Renko Settings"
+          >
+            <span class="tv-icon" id="icon-settings"></span>
+          </button>
+          <button
+            id="btn-fit-chart"
+            class="tv-btn tv-icon-only"
+            type="button"
+            title="Reset Chart View"
+            aria-label="Reset Chart View"
+          >
+            <span class="tv-icon" id="icon-fit"></span>
+          </button>
+          <button
+            id="btn-refresh"
+            class="tv-btn tv-icon-only"
+            type="button"
+            title="Refresh Market Data"
+            aria-label="Refresh Market Data"
+          >
+            <span class="tv-icon" id="icon-refresh"></span>
+          </button>
+          <button
+            id="btn-theme-toggle"
+            class="tv-btn tv-icon-only"
+            type="button"
+            title="Toggle Light/Dark Theme"
+            aria-label="Toggle Light or Dark Theme"
+          >
+            <span class="tv-icon" id="icon-theme"></span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Chart Workspace -->
+      <main class="chart-stage">
+        <div id="chart-container" class="chart-container"></div>
+
+        <!-- TradingView Top-Left Floating Legend -->
+        <section class="chart-legend" aria-label="Chart details and indicator values">
+          <div class="legend-header-row">
+            <span id="legend-title" class="legend-symbol-name">NIFTY 50</span>
+            <span class="legend-sep" aria-hidden="true">·</span>
+            <span id="legend-tf" class="legend-meta">1D</span>
+            <span class="legend-sep" aria-hidden="true">·</span>
+            <span id="legend-exchange" class="legend-meta">NSE</span>
+            <span id="legend-price-wrap" class="legend-price-wrap"></span>
+          </div>
+
+          <button
+            id="legend-chart-info"
+            type="button"
+            class="legend-chart-info-btn hidden"
+            title="Click to configure Renko Brick Size"
+          ></button>
+
+          <div id="legend-ohlc" class="legend-ohlc-row"></div>
+          <div id="legend-indicators" class="legend-indicators-list"></div>
+        </section>
+
+        <!-- Optional Keep It Simple v2.0 Dashboard Overlay -->
+        <aside id="kis-dashboard" class="kis-dashboard hidden" aria-label="Keep It Simple Dashboard"></aside>
+
+        <!-- Loading Overlay -->
+        <div id="chart-loading" class="chart-overlay hidden" aria-live="polite">
+          <div class="spinner"></div>
+          <span class="overlay-text">Loading market data...</span>
+        </div>
+
+        <!-- Error Overlay -->
+        <div id="chart-error" class="chart-overlay hidden" role="alert">
+          <p id="chart-error-msg" class="error-message">Unable to load chart data.</p>
+          <button id="btn-retry" type="button" class="primary-btn">Retry</button>
+        </div>
+      </main>
+    </div>
+
+    <!-- Modal / Mobile Bottom Sheet Backdrop -->
+    <div id="modal-backdrop" class="modal-backdrop hidden" aria-hidden="true">
+      <!-- Stock Search Dialog -->
+      <section
+        id="modal-search"
+        class="modal-sheet hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="search-modal-title"
+      >
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-header">
+          <h2 id="search-modal-title" class="sheet-title">Symbol Search</h2>
+          <button type="button" class="tv-btn tv-icon-only modal-close" aria-label="Close search">
+            <span class="tv-icon close-icon-slot"></span>
+          </button>
+        </div>
+        <div class="search-input-wrap">
+          <span class="search-input-icon" id="modal-search-icon"></span>
+          <input
+            id="symbol-search-input"
+            class="search-input"
+            type="text"
+            placeholder="Search symbol or company (e.g. RELIANCE, NIFTY, AAPL, BTC)"
+            autocomplete="off"
+            spellcheck="false"
+          />
+        </div>
+        <div id="search-results" class="search-results"></div>
+      </section>
+
+      <!-- Indicators Dialog -->
+      <section
+        id="modal-indicators"
+        class="modal-sheet hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="indicators-modal-title"
+      >
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-header">
+          <h2 id="indicators-modal-title" class="sheet-title">Indicators</h2>
+          <button type="button" class="tv-btn tv-icon-only modal-close" aria-label="Close indicators">
+            <span class="tv-icon close-icon-slot"></span>
+          </button>
+        </div>
+        <div id="indicators-modal-body" class="sheet-body"></div>
+      </section>
+
+      <!-- Chart / Renko Settings Dialog -->
+      <section
+        id="modal-settings"
+        class="modal-sheet hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-modal-title"
+      >
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-header">
+          <h2 id="settings-modal-title" class="sheet-title">Chart Settings</h2>
+          <button type="button" class="tv-btn tv-icon-only modal-close" aria-label="Close settings">
+            <span class="tv-icon close-icon-slot"></span>
+          </button>
+        </div>
+        <div id="settings-modal-body" class="sheet-body"></div>
+      </section>
+    </div>
+
+    <!-- Local Self-Hosted Lightweight Charts Library (Zero CDN) -->
+    <script src="/libs/lightweight-charts.js"></script>
+    <script type="module" src="/js/app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "name": "ChartView",
+  "description": "Mobile-friendly TradingView-style charting workspace with Renko, Candlesticks, Heikin Ashi, Supertrend Buy/Sell signals, and Yahoo Finance stock search.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
