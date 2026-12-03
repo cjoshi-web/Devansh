@@ -11,8 +11,14 @@ import { renkoShadowBrickIndicator } from './renkoShadowBrick.js';
 import { renkoZonesIndicator } from './renkoZones.js';
 import { renkoMtfPlannerIndicator } from './renkoMtfPlanner.js';
 import { keepItSimpleIndicator } from './keepItSimple.js';
+import { supertrendIndicator } from './supertrend.js';
+import { renkoSupertrendIndicator } from './renkoSupertrend.js';
+import { ema200ChannelIndicator } from './ema200Channel.js';
 
 export const AVAILABLE_INDICATORS = [
+  ema200ChannelIndicator,
+  renkoSupertrendIndicator,
+  supertrendIndicator,
   renkoReversalLineIndicator,
   renkoShadowBrickIndicator,
   renkoZonesIndicator,

@@ -109,6 +109,82 @@ export function calculateDailyVolatility(candles, dailyCandles) {
   return 1;
 }
 
+function synthesizeSixHourBars(candles, gmtOffsetSeconds = 0) {
+  if (!Array.isArray(candles) || candles.length < 2) return [];
+  const step = candles[1].time - candles[0].time;
+  // Only synthesize 6h bars from intraday candles (< 6h)
+  if (step >= 21600) return [];
+
+  const grouped = [];
+  let currentDayKey = -1;
+  let dayAnchorTime = 0;
+  let currentBucketKey = '';
+  let bucket = null;
+
+  for (const c of candles) {
+    const dayKey = Math.floor((c.time + gmtOffsetSeconds) / 86400);
+    if (dayKey !== currentDayKey) {
+      currentDayKey = dayKey;
+      dayAnchorTime = c.time;
+    }
+    const idx = Math.floor((c.time - dayAnchorTime) / 21600);
+    const bucketKey = `${dayKey}:${idx}`;
+
+    if (!bucket || bucketKey !== currentBucketKey) {
+      if (bucket) grouped.push(bucket);
+      currentBucketKey = bucketKey;
+      bucket = {
+        time: c.time,
+        open: c.open,
+        high: c.high,
+        low: c.low,
+        close: c.close,
+      };
+    } else {
+      bucket.high = Math.max(bucket.high, c.high);
+      bucket.low = Math.min(bucket.low, c.low);
+      bucket.close = c.close;
+    }
+  }
+  if (bucket) grouped.push(bucket);
+  return grouped;
+}
+
+export function calculateDevendra6h5dATR(
+  candles,
+  sixHourCandles,
+  dailyCandles,
+  gmtOffsetSeconds = 0
+) {
+  const source6h =
+    Array.isArray(sixHourCandles) && sixHourCandles.length >= 6
+      ? sixHourCandles
+      : synthesizeSixHourBars(candles, gmtOffsetSeconds);
+
+  if (source6h.length >= 6) {
+    const distinctDays = new Set(
+      source6h.map((c) => Math.floor((c.time + gmtOffsetSeconds) / 86400))
+    ).size;
+    const avgBarsPerDay = source6h.length / Math.max(1, distinctDays);
+    const period5Days = Math.max(
+      5,
+      Math.min(source6h.length - 1, Math.round(5 * avgBarsPerDay))
+    );
+    return calculateLatestATR(source6h, period5Days);
+  }
+
+  const sourceDaily =
+    Array.isArray(dailyCandles) && dailyCandles.length >= 6
+      ? dailyCandles
+      : synthesizeDailyBars(candles);
+
+  if (sourceDaily.length >= 2) {
+    return calculateLatestATR(sourceDaily, Math.min(5, sourceDaily.length - 1));
+  }
+
+  return 1;
+}
+
 /**
  * Converts OHLC candles into TradingView-style Renko bricks.
  * Uses unique sequential timestamps for Lightweight Charts while preserving
@@ -122,7 +198,10 @@ export function buildRenko(candles, options = {}) {
     pctValue = 0.25,
     autoPreset = 'intraday',
     autoBricksPerDay = 14,
+    devendraDivisor = 12,
     dailyCandles = null,
+    sixHourCandles = null,
+    gmtOffsetSeconds = 0,
     stepSeconds = 86400,
   } = options;
 
@@ -135,6 +214,11 @@ export function buildRenko(candles, options = {}) {
       : Number.isFinite(parsedBricks) && parsedBricks >= 2 && parsedBricks <= 120
         ? parsedBricks
         : presetBricks;
+  const parsedDivisor = Number(devendraDivisor);
+  const safeDivisor =
+    Number.isFinite(parsedDivisor) && parsedDivisor >= 1 && parsedDivisor <= 200
+      ? parsedDivisor
+      : 12;
 
   if (!Array.isArray(candles) || candles.length === 0) {
     return {
@@ -143,6 +227,8 @@ export function buildRenko(candles, options = {}) {
       boxSize: 0,
       atrValue: 0,
       dailyVol: 0,
+      devendraAtr6h: 0,
+      devendraDivisor: safeDivisor,
       boxMode,
       atrLength,
       pctValue: safePctValue,
@@ -157,6 +243,10 @@ export function buildRenko(candles, options = {}) {
     boxMode === 'auto_vol' || (Array.isArray(dailyCandles) && dailyCandles.length >= 6)
       ? calculateDailyVolatility(candles, dailyCandles)
       : 0;
+  const devendraAtr6h =
+    boxMode === 'dr_devendra'
+      ? calculateDevendra6h5dATR(candles, sixHourCandles, dailyCandles, gmtOffsetSeconds)
+      : 0;
   const latestClose = candles[candles.length - 1].close || 1;
   const minSafeBox = latestClose * 0.0002;
   const pctFraction = safePctValue / 100;
@@ -169,6 +259,12 @@ export function buildRenko(candles, options = {}) {
   } else if (boxMode === 'auto_vol') {
     const vol = dailyVol > 0 ? dailyVol : calculateDailyVolatility(candles, dailyCandles);
     boxSize = roundAutoBrickSize(Math.max(vol / safeBricksPerDay, minSafeBox));
+  } else if (boxMode === 'dr_devendra') {
+    const baseAtr =
+      devendraAtr6h > 0
+        ? devendraAtr6h
+        : calculateDevendra6h5dATR(candles, sixHourCandles, dailyCandles, gmtOffsetSeconds);
+    boxSize = smartRound(Math.max(baseAtr / safeDivisor, minSafeBox));
   } else {
     boxSize = atrValue;
   }
@@ -426,6 +522,8 @@ export function buildRenko(candles, options = {}) {
     boxSize,
     atrValue,
     dailyVol,
+    devendraAtr6h,
+    devendraDivisor: safeDivisor,
     boxMode,
     atrLength,
     pctValue: safePctValue,

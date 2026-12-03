@@ -58,39 +58,67 @@ function computeBrickStates(sourceBricks, boxMode, boxSize, pctValue, reversalBr
   const isCompounding = boxMode === 'pct_compounding';
   const revCount = Math.max(1, Math.min(10, Math.floor(Number(reversalBricks) || 2)));
 
+  if (!Array.isArray(sourceBricks) || sourceBricks.length === 0) return [];
+
+  let currentDir = sourceBricks[0].close >= sourceBricks[0].open ? 1 : -1;
+  let extremeVal =
+    currentDir === 1
+      ? Math.max(sourceBricks[0].open, sourceBricks[0].close)
+      : Math.min(sourceBricks[0].open, sourceBricks[0].close);
+
   return sourceBricks.map((b) => {
-    const dir = b.close >= b.open ? 1 : -1;
     const brickLow = Math.min(b.open, b.close);
     const brickHigh = Math.max(b.open, b.close);
 
-    let reversalLevel;
-    let contLevel;
-    let brickBase;
-
-    if (dir === 1) {
-      brickBase = brickLow;
-      if (isCompounding) {
-        reversalLevel = brickHigh * Math.pow(1 - pctFrac, revCount);
-        contLevel = brickHigh * (1 + pctFrac);
-      } else {
-        reversalLevel = brickHigh - revCount * safeBox;
-        contLevel = brickHigh + safeBox;
+    if (currentDir === 1) {
+      if (brickHigh > extremeVal) {
+        extremeVal = brickHigh;
       }
     } else {
-      brickBase = brickHigh;
-      if (isCompounding) {
-        reversalLevel = brickLow * Math.pow(1 + pctFrac, revCount);
-        contLevel = brickLow * (1 - pctFrac);
-      } else {
-        reversalLevel = brickLow + revCount * safeBox;
-        contLevel = brickLow - safeBox;
+      if (brickLow < extremeVal) {
+        extremeVal = brickLow;
       }
     }
+
+    let reversalLevel;
+    let contLevel;
+
+    if (currentDir === 1) {
+      reversalLevel = isCompounding
+        ? extremeVal * Math.pow(1 - pctFrac, revCount)
+        : extremeVal - revCount * safeBox;
+      contLevel = isCompounding ? extremeVal * (1 + pctFrac) : extremeVal + safeBox;
+
+      if (brickLow <= reversalLevel) {
+        currentDir = -1;
+        extremeVal = brickLow;
+        reversalLevel = isCompounding
+          ? extremeVal * Math.pow(1 + pctFrac, revCount)
+          : extremeVal + revCount * safeBox;
+        contLevel = isCompounding ? extremeVal * (1 - pctFrac) : extremeVal - safeBox;
+      }
+    } else {
+      reversalLevel = isCompounding
+        ? extremeVal * Math.pow(1 + pctFrac, revCount)
+        : extremeVal + revCount * safeBox;
+      contLevel = isCompounding ? extremeVal * (1 - pctFrac) : extremeVal - safeBox;
+
+      if (brickHigh >= reversalLevel) {
+        currentDir = 1;
+        extremeVal = brickHigh;
+        reversalLevel = isCompounding
+          ? extremeVal * Math.pow(1 - pctFrac, revCount)
+          : extremeVal - revCount * safeBox;
+        contLevel = isCompounding ? extremeVal * (1 + pctFrac) : extremeVal + safeBox;
+      }
+    }
+
+    const brickBase = currentDir === 1 ? brickLow : brickHigh;
 
     return {
       time: b.time,
       realTime: b.realTime ?? b.time,
-      dir,
+      dir: currentDir,
       brickLow,
       brickHigh,
       brickBase,

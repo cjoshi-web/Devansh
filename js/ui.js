@@ -700,7 +700,14 @@ export function createUIController(callbacks) {
     return favs;
   }
 
-  function formatRenkoModeTag(renkoBoxMode, atrLen, pctVal, autoPreset, bricksPerDay) {
+  function formatRenkoModeTag(
+    renkoBoxMode,
+    atrLen,
+    pctVal,
+    autoPreset,
+    bricksPerDay,
+    devendraDivisor
+  ) {
     if (renkoBoxMode === 'auto_vol') {
       const bpd = bricksPerDay ?? RENKO_AUTO_PRESETS[autoPreset] ?? 14;
       const lbl =
@@ -713,6 +720,7 @@ export function createUIController(callbacks) {
               : 'Intraday';
       return `Auto ${lbl} ${bpd}B`;
     }
+    if (renkoBoxMode === 'dr_devendra') return `Devendra ÷${devendraDivisor ?? 12}`;
     if (renkoBoxMode === 'fixed') return 'Fixed';
     if (renkoBoxMode === 'pct_ltp') return `${pctVal ?? 0.25}% LTP`;
     if (renkoBoxMode === 'pct_compounding') return `${pctVal ?? 0.25}% Comp.`;
@@ -912,6 +920,13 @@ export function createUIController(callbacks) {
                 : 'Intraday';
         const dVolTxt = resultInfo.dailyVol > 0 ? ` · Daily Vol: ${formatPrice(resultInfo.dailyVol)}` : '';
         banner.textContent = `${syncPrefix}Renko Brick Size: ${formatPrice(resultInfo.boxSize)} (Auto ${pName} · ${bpd} B/day${dVolTxt})`;
+      } else if (resultInfo.boxMode === 'dr_devendra') {
+        const divVal = resultInfo.devendraDivisor ?? 12;
+        const atr6hTxt =
+          resultInfo.devendraAtr6h > 0
+            ? ` · 6H 5D ATR: ${formatPrice(resultInfo.devendraAtr6h)}`
+            : '';
+        banner.textContent = `${syncPrefix}Renko Brick Size: ${formatPrice(resultInfo.boxSize)} (Dr. Devendra ÷${divVal}${atr6hTxt})`;
       } else if (resultInfo.boxMode === 'fixed') {
         banner.textContent = `${syncPrefix}Renko Brick Size: ${formatPrice(resultInfo.boxSize)} (Fixed)`;
       } else if (resultInfo.boxMode === 'pct_ltp') {
@@ -1315,6 +1330,13 @@ export function createUIController(callbacks) {
       const volStr = state.currentDailyVol > 0 ? `  ·  Daily Vol: ${formatPrice(state.currentDailyVol)}` : '';
       liveAtrInfo.textContent =
         `Active Brick Value: ${formatPrice(state.currentBoxSize)} (Auto ${pName} · ${bpd} B/day)${volStr}`;
+    } else if (state.renko.boxMode === 'dr_devendra') {
+      const divVal = state.renko.devendraDivisor ?? 12;
+      const atr6hStr =
+        state.currentDevendraAtr > 0
+          ? `  ·  6H 5D ATR: ${formatPrice(state.currentDevendraAtr)}`
+          : '';
+      liveAtrInfo.textContent = `Active Brick Value: ${formatPrice(state.currentBoxSize)} (Dr. Devendra ÷${divVal})${atr6hStr}`;
     } else if (state.renko.boxMode === 'pct_ltp') {
       liveAtrInfo.textContent =
         `Active Brick Value: ${formatPrice(state.currentBoxSize)} (${pctLabel}% of LTP)  ·  ATR(${state.renko.atrLength}): ${formatPrice(state.currentAtrValue)}`;
@@ -1333,7 +1355,7 @@ export function createUIController(callbacks) {
     const explain = document.createElement('div');
     explain.className = 'setting-desc';
     explain.textContent =
-      'Auto Volatility (Daily ATR) automatically scales brick size for any stock or index (Scalp, Intraday, Swing, or Custom Bricks/Day) to keep intraday noise low. Or choose ATR, Fixed Size, or Percentage.';
+      'Auto Volatility & Dr. Devendra Brick Size (6H 5-Day ATR ÷ 12) automatically adapt brick size to any market. Or choose ATR, Fixed Size, or Percentage.';
     card.appendChild(explain);
 
     const grid = document.createElement('div');
@@ -1348,6 +1370,7 @@ export function createUIController(callbacks) {
     modeSelect.className = 'form-select';
     modeSelect.innerHTML = `
       <option value="auto_vol">Auto Volatility (Daily ATR Target)</option>
+      <option value="dr_devendra">Dr. Devendra Brick Size</option>
       <option value="atr">ATR (Chart Timeframe)</option>
       <option value="fixed">Traditional (Fixed Size)</option>
       <option value="pct_ltp">Percentage (LTP)</option>
@@ -1446,10 +1469,26 @@ export function createUIController(callbacks) {
     pctField.appendChild(pctLabelEl);
     pctField.appendChild(pctInput);
 
+    const devendraField = document.createElement('div');
+    devendraField.className = 'form-field';
+    const devendraLabel = document.createElement('label');
+    devendraLabel.className = 'form-label';
+    devendraLabel.textContent = '6H 5-Day ATR Divisor (Default 12)';
+    const devendraInput = document.createElement('input');
+    devendraInput.type = 'number';
+    devendraInput.className = 'form-input';
+    devendraInput.min = '1';
+    devendraInput.max = '200';
+    devendraInput.step = 'any';
+    devendraInput.value = String(state.renko.devendraDivisor ?? 12);
+    devendraField.appendChild(devendraLabel);
+    devendraField.appendChild(devendraInput);
+
     function syncVisibility() {
       const mode = modeSelect.value;
       autoPresetField.classList.toggle('hidden', mode !== 'auto_vol');
       bricksPerDayField.classList.toggle('hidden', mode !== 'auto_vol');
+      devendraField.classList.toggle('hidden', mode !== 'dr_devendra');
       atrField.classList.toggle('hidden', mode !== 'atr');
       fixedField.classList.toggle('hidden', mode !== 'fixed');
       pctField.classList.toggle('hidden', mode !== 'pct_ltp' && mode !== 'pct_compounding');
@@ -1460,6 +1499,7 @@ export function createUIController(callbacks) {
     grid.appendChild(modeField);
     grid.appendChild(autoPresetField);
     grid.appendChild(bricksPerDayField);
+    grid.appendChild(devendraField);
     grid.appendChild(atrField);
     grid.appendChild(fixedField);
     grid.appendChild(pctField);
@@ -1480,6 +1520,7 @@ export function createUIController(callbacks) {
         pctValue: 0.25,
         autoPreset: 'intraday',
         autoBricksPerDay: 14,
+        devendraDivisor: 12,
       });
       closeAllModals();
     });
@@ -1489,16 +1530,26 @@ export function createUIController(callbacks) {
     saveBtn.className = 'primary-btn';
     saveBtn.textContent = 'Apply Settings';
     saveBtn.addEventListener('click', () => {
-      const validModes = new Set(['atr', 'auto_vol', 'fixed', 'pct_ltp', 'pct_compounding']);
+      const validModes = new Set([
+        'atr',
+        'auto_vol',
+        'dr_devendra',
+        'fixed',
+        'pct_ltp',
+        'pct_compounding',
+      ]);
       const selectedMode = validModes.has(modeSelect.value) ? modeSelect.value : 'atr';
       const rawPct = Number(pctInput.value);
       const clampedPct = Number.isFinite(rawPct) ? Math.max(0.02, Math.min(50, rawPct)) : 0.25;
       const rawBpd = Number(bricksPerDayInput.value);
       const clampedBpd = Number.isFinite(rawBpd) ? Math.max(2, Math.min(120, Math.round(rawBpd))) : 14;
+      const rawDiv = Number(devendraInput.value);
+      const clampedDiv = Number.isFinite(rawDiv) && rawDiv >= 1 ? Math.min(200, rawDiv) : 12;
       callbacks.onUpdateRenkoSettings({
         boxMode: selectedMode,
         autoPreset: autoPresetSelect.value || 'intraday',
         autoBricksPerDay: clampedBpd,
+        devendraDivisor: clampedDiv,
         atrLength: Math.max(1, Math.min(100, Number(atrInput.value) || 5)),
         fixedBoxSize: Math.max(0.01, Number(fixedInput.value) || state.currentAtrValue || 50),
         pctValue: clampedPct,
@@ -1545,6 +1596,8 @@ export function createUIController(callbacks) {
                 ? 'Custom'
                 : 'Intraday';
         chartInfoEl.textContent = `Renko · Brick Size: ${formatPrice(renkoInfo.boxSize)} (Auto ${lbl} · ${bpd}B/d)`;
+      } else if (renkoInfo.boxMode === 'dr_devendra') {
+        chartInfoEl.textContent = `Renko · Brick Size: ${formatPrice(renkoInfo.boxSize)} (Dr. Devendra ÷${renkoInfo.devendraDivisor ?? 12})`;
       } else if (renkoInfo.boxMode === 'fixed') {
         chartInfoEl.textContent = `Renko · Brick Size: ${formatPrice(renkoInfo.boxSize)} (Fixed)`;
       } else if (renkoInfo.boxMode === 'pct_ltp') {
@@ -1634,7 +1687,8 @@ export function createUIController(callbacks) {
           eff ? eff.atrLength : p.renkoAtrLength,
           eff ? eff.pctValue : p.renkoPctValue,
           eff ? eff.autoPreset : p.renkoAutoPreset,
-          eff ? eff.autoBricksPerDay : p.renkoBricksPerDay
+          eff ? eff.autoBricksPerDay : p.renkoBricksPerDay,
+          eff ? eff.devendraDivisor : p.renkoDevendraDivisor
         );
       };
 
@@ -1648,6 +1702,7 @@ export function createUIController(callbacks) {
             : `${formatTimeframeCode(tf)} Renko ${renkoModeTag}`;
         nameEl.textContent = `${def.shortName} (${revB}B · ${tfTag})`;
       } else if (
+        instance.id === 'renko_supertrend' ||
         instance.id === 'renko_zones' ||
         instance.id === 'renko_shadow_brick' ||
         instance.id === 'renko_mtf_planner'

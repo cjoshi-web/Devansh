@@ -8,6 +8,7 @@ export const VALID_RENKO_BOX_MODES = new Set([
   'chart',
   'atr',
   'auto_vol',
+  'dr_devendra',
   'fixed',
   'pct_ltp',
   'pct_compounding',
@@ -17,6 +18,7 @@ export const RENKO_BOX_DEFAULT_PARAMS = {
   renkoBoxMode: 'chart',
   renkoAutoPreset: 'intraday',
   renkoBricksPerDay: 14,
+  renkoDevendraDivisor: 12,
   renkoAtrLength: 5,
   renkoFixedBoxSize: 50,
   renkoPctValue: 0.25,
@@ -39,6 +41,7 @@ export function createRenkoSizingSchema({ showWhenSourceKey = null, showWhenSour
       options: [
         { value: 'chart', label: 'Same as Chart Renko (Auto Sync)' },
         { value: 'auto_vol', label: 'Auto Volatility (Daily ATR)' },
+        { value: 'dr_devendra', label: 'Dr. Devendra Brick Size' },
         { value: 'atr', label: 'ATR' },
         { value: 'fixed', label: 'Fixed Size' },
         { value: 'pct_ltp', label: 'Percentage (LTP)' },
@@ -67,6 +70,16 @@ export function createRenkoSizingSchema({ showWhenSourceKey = null, showWhenSour
       step: 1,
       tab: 'Inputs',
       showWhen: wrapCond({ key: 'renkoBoxMode', equals: 'auto_vol' }),
+    },
+    {
+      key: 'renkoDevendraDivisor',
+      label: 'Dr. Devendra Divisor (Default 12)',
+      type: 'number',
+      min: 1,
+      max: 200,
+      step: 'any',
+      tab: 'Inputs',
+      showWhen: wrapCond({ key: 'renkoBoxMode', equals: 'dr_devendra' }),
     },
     {
       key: 'renkoAtrLength',
@@ -113,10 +126,15 @@ export function extractRenkoOpts(params = {}) {
         ? rawBricks
         : defaultPresetVal;
 
+  const rawDiv = Number(params.renkoDevendraDivisor);
+  const devendraDivisor =
+    Number.isFinite(rawDiv) && rawDiv >= 1 && rawDiv <= 200 ? rawDiv : 12;
+
   return {
     boxMode,
     autoPreset,
     autoBricksPerDay,
+    devendraDivisor,
     atrLength: Math.max(1, Number(params.renkoAtrLength ?? 5)),
     fixedBoxSize: Math.max(0.01, Number(params.renkoFixedBoxSize ?? 50)),
     pctValue: Math.max(0.02, Math.min(50, Number(params.renkoPctValue ?? 0.25))),
@@ -132,6 +150,8 @@ export function buildResolvedRenkoInfo(renkoOpts, renkoResult) {
     pctValue: renkoResult?.pctValue ?? renkoOpts?.pctValue ?? 0.25,
     autoPreset: renkoResult?.autoPreset || renkoOpts?.autoPreset || 'intraday',
     autoBricksPerDay: renkoResult?.autoBricksPerDay ?? renkoOpts?.autoBricksPerDay ?? 14,
+    devendraDivisor: renkoResult?.devendraDivisor ?? renkoOpts?.devendraDivisor ?? 12,
+    devendraAtr6h: renkoResult?.devendraAtr6h || 0,
     boxSize: renkoResult?.boxSize || 0,
     atrValue: renkoResult?.atrValue || 0,
     dailyVol: renkoResult?.dailyVol || 0,
