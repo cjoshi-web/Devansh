@@ -6,9 +6,25 @@
  * (Glossy 3D, Gradient, Neon Glow, Classic), Indicator Gloss/Gradient mode, and 7 palettes.
  */
 
-export const STORAGE_APPEARANCE_KEY = 'devansh_appearance_v2';
+export const STORAGE_APPEARANCE_KEY = 'devansh_appearance_v3';
 
 export const THEME_OPTIONS = [
+  {
+    id: 'dark',
+    name: 'Obsidian Gold',
+    subtitle: 'Deep Luxury Gold',
+    isDark: true,
+    bg: '#0b0f18',
+    surface: '#111827',
+    grid: '#151d2e',
+    text: '#e2e8f0',
+    accent: '#eab308',
+    up: '#10b981',
+    down: '#f43f5e',
+    border: 'rgba(148, 163, 184, 0.14)',
+    crosshair: '#64748b',
+    crosshairLabel: '#1e293b',
+  },
   {
     id: 'light',
     name: 'Daylight Pro',
@@ -40,22 +56,6 @@ export const THEME_OPTIONS = [
     border: 'rgba(148, 163, 184, 0.22)',
     crosshair: '#64748b',
     crosshairLabel: '#0284c7',
-  },
-  {
-    id: 'dark',
-    name: 'Obsidian Gold',
-    subtitle: 'Deep Luxury Gold',
-    isDark: true,
-    bg: '#0b0f18',
-    surface: '#111827',
-    grid: '#151d2e',
-    text: '#e2e8f0',
-    accent: '#eab308',
-    up: '#10b981',
-    down: '#f43f5e',
-    border: 'rgba(148, 163, 184, 0.14)',
-    crosshair: '#64748b',
-    crosshairLabel: '#1e293b',
   },
   {
     id: 'midnight_blue',
@@ -105,6 +105,150 @@ export const THEME_OPTIONS = [
     crosshair: '#71717a',
     crosshairLabel: '#18181b',
   },
+  {
+    id: 'emerald_matrix',
+    name: 'Emerald Matrix',
+    subtitle: 'Quant Forest Terminal',
+    isDark: true,
+    bg: '#06110d',
+    surface: '#0b1c15',
+    grid: '#10291f',
+    text: '#ecfdf5',
+    accent: '#10b981',
+    up: '#34d399',
+    down: '#fb7185',
+    border: 'rgba(16, 185, 129, 0.2)',
+    crosshair: '#34d399',
+    crosshairLabel: '#064e3b',
+  },
+  {
+    id: 'royal_crimson',
+    name: 'Royal Crimson',
+    subtitle: 'Velvet Burgundy Desk',
+    isDark: true,
+    bg: '#13080c',
+    surface: '#1f0e15',
+    grid: '#2b131d',
+    text: '#fff1f2',
+    accent: '#f43f5e',
+    up: '#2dd4bf',
+    down: '#fb7185',
+    border: 'rgba(244, 63, 94, 0.22)',
+    crosshair: '#fda4af',
+    crosshairLabel: '#4c0519',
+  },
+  {
+    id: 'arctic_nord',
+    name: 'Arctic Nord',
+    subtitle: 'Cool Frost Slate',
+    isDark: true,
+    bg: '#181d27',
+    surface: '#202735',
+    grid: '#283142',
+    text: '#eceff4',
+    accent: '#88c0d0',
+    up: '#a3be8c',
+    down: '#bf616a',
+    border: 'rgba(136, 192, 208, 0.2)',
+    crosshair: '#81a1c1',
+    crosshairLabel: '#2e3440',
+  },
+  {
+    id: 'solar_amber',
+    name: 'Solar Amber',
+    subtitle: 'Bloomberg Warm Glow',
+    isDark: true,
+    bg: '#120e07',
+    surface: '#1c160b',
+    grid: '#271f10',
+    text: '#fef3c7',
+    accent: '#f59e0b',
+    up: '#22c55e',
+    down: '#ef4444',
+    border: 'rgba(245, 158, 11, 0.22)',
+    crosshair: '#fbbf24',
+    crosshairLabel: '#451a03',
+  },
+  {
+    id: 'amethyst_dusk',
+    name: 'Amethyst Dusk',
+    subtitle: 'Deep Royal Plum',
+    isDark: true,
+    bg: '#100b1a',
+    surface: '#181126',
+    grid: '#221936',
+    text: '#f3e8ff',
+    accent: '#c084fc',
+    up: '#34d399',
+    down: '#f472b6',
+    border: 'rgba(192, 132, 252, 0.22)',
+    crosshair: '#d8b4fe',
+    crosshairLabel: '#3b0764',
+  },
+  {
+    id: 'platinum_slate',
+    name: 'Platinum Slate',
+    subtitle: 'Metallic Swiss Light',
+    isDark: false,
+    bg: '#e8edf3',
+    surface: '#f8fafc',
+    grid: '#d5dde8',
+    text: '#0f172a',
+    accent: '#475569',
+    up: '#059669',
+    down: '#dc2626',
+    border: 'rgba(71, 85, 105, 0.2)',
+    crosshair: '#64748b',
+    crosshairLabel: '#1e293b',
+  },
+  {
+    id: 'ocean_teal',
+    name: 'Ocean Abyss',
+    subtitle: 'Deep Marine Cyan',
+    isDark: true,
+    bg: '#051318',
+    surface: '#091e26',
+    grid: '#0e2c36',
+    text: '#ecfeff',
+    accent: '#06b6d4',
+    up: '#2dd4bf',
+    down: '#fb923c',
+    border: 'rgba(6, 182, 212, 0.22)',
+    crosshair: '#22d3ee',
+    crosshairLabel: '#083344',
+  },
+  {
+    id: 'warm_espresso',
+    name: 'Espresso Luxe',
+    subtitle: 'Dark Roast & Copper',
+    isDark: true,
+    bg: '#140f0c',
+    surface: '#1f1712',
+    grid: '#2c211a',
+    text: '#faf5f0',
+    accent: '#d97706',
+    up: '#4ade80',
+    down: '#f87171',
+    border: 'rgba(217, 119, 6, 0.22)',
+    crosshair: '#f59e0b',
+    crosshairLabel: '#451a03',
+  },
+  {
+    id: 'ivory_cream',
+    name: 'Ivory Editorial',
+    subtitle: 'Warm Paper Journal',
+    isDark: false,
+    bg: '#f7f3eb',
+    surface: '#fffdf8',
+    grid: '#e8dfd0',
+    text: '#1c1917',
+    accent: '#b45309',
+    up: '#15803d',
+    down: '#b91c1c',
+    border: 'rgba(120, 113, 108, 0.2)',
+    crosshair: '#78716c',
+    crosshairLabel: '#44403c',
+  },
 ];
 
 export const UI_STYLES = [
@@ -142,6 +286,7 @@ export const CHART_TYPES = [
   { id: 'smoothed_ha', label: 'Smoothed HA' },
   { id: 'ohlc_bars', label: 'OHLC Bars' },
   { id: 'area_line', label: 'Gradient Area' },
+  { id: 'point_and_figure', label: 'Point & Figure' },
 ];
 
 export const CANDLE_STYLES = [
@@ -163,11 +308,19 @@ export const CANDLE_STYLES = [
 ];
 
 export const INDICATOR_STYLES = [
+  { id: 'aurora_mist', label: 'Aurora Mist' },
   { id: 'glossy_gradient', label: 'Glossy & Gradient' },
   { id: 'neon_laser', label: 'Neon Laser' },
-  { id: 'aurora_mist', label: 'Aurora Mist' },
   { id: 'frosted_hud', label: 'Frosted HUD' },
   { id: 'prism_hologram', label: 'Prism Holo' },
+  { id: 'cyber_pulse', label: 'Cyber Pulse' },
+  { id: 'velvet_ribbon', label: 'Velvet Ribbon' },
+  { id: 'liquid_metal', label: 'Liquid Metal' },
+  { id: 'blueprint_dash', label: 'Blueprint Dash' },
+  { id: 'plasma_core', label: 'Plasma Core' },
+  { id: 'pastel_cloud', label: 'Pastel Cloud' },
+  { id: 'thermal_heat', label: 'Thermal Heat' },
+  { id: 'obsidian_shadow', label: 'Obsidian Shadow' },
   { id: 'minimal_hairline', label: 'Hairline Pro' },
   { id: 'classic', label: 'Classic Flat' },
 ];
@@ -202,42 +355,31 @@ export const CANDLE_PRESETS = [
 ];
 
 export const DEFAULT_APPEARANCE = {
-  theme: 'light',
-  uiStyle: 'liquid_glass',
-  candleStyle: 'glossy',
-  indicatorStyle: 'glossy_gradient',
-  candlePreset: 'emerald_crimson',
-  upColor: '#059669',
-  downColor: '#e11d48',
+  theme: 'dark',
+  uiStyle: 'aurora_mesh',
+  candleStyle: 'neon',
+  indicatorStyle: 'aurora_mist',
+  candlePreset: 'cyan_orange',
+  upColor: '#06b6d4',
+  downColor: '#ea580c',
   hollowUp: false,
   showWicks: true,
   showBorders: true,
   gridMode: 'both',                // 'both' | 'horz' | 'vert' | 'none'
-  gridStyle: 'solid',              // 'solid' | 'dashed' | 'dotted'
+  gridStyle: 'dotted',             // 'solid' | 'dashed' | 'dotted'
   crosshairStyle: 'dashed',        // 'dashed' | 'dotted' | 'solid' | 'none'
   crosshairMagnet: false,
   showWatermark: true,
   showPriceLine: true,
   showVolume: true,
-  legendStyle: 'minimal',          // 'minimal' | 'glass' | 'compact'
+  legendStyle: 'ultra_mini',
   chartBgGlow: true,
 };
 
 export function loadSavedAppearance() {
   try {
-    const raw =
-      localStorage.getItem(STORAGE_APPEARANCE_KEY) ||
-      localStorage.getItem('devansh_appearance_v1');
+    const raw = localStorage.getItem(STORAGE_APPEARANCE_KEY);
     if (!raw) {
-      const legacyTheme = localStorage.getItem('chartview_theme');
-      if (legacyTheme === 'dark') {
-        return {
-          ...DEFAULT_APPEARANCE,
-          theme: 'dark',
-          upColor: '#10b981',
-          downColor: '#f43f5e',
-        };
-      }
       return { ...DEFAULT_APPEARANCE };
     }
     const parsed = JSON.parse(raw);

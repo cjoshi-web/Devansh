@@ -651,9 +651,211 @@ export function buildCandlesticks(candles) {
   return { bars, realTimeMap, isNonLinearTime: false };
 }
 
+/**
+ * Point & Figure (P&F) Chart Converter (3-box reversal)
+ * Produces stacked X (bullish) and O (bearish) columns with pfBoxSize & pfDir metadata.
+ */
+export function buildPointAndFigure(candles, options = {}) {
+  const {
+    boxMode = 'atr',
+    atrLength = 5,
+    fixedBoxSize = 50,
+    pctValue = 0.25,
+    autoPreset = 'intraday',
+    autoBricksPerDay = 14,
+    devendraDivisor = 12,
+    dailyCandles = null,
+    sixHourCandles = null,
+    gmtOffsetSeconds = 0,
+    stepSeconds = 86400,
+    reversalBoxes = 3,
+  } = options;
+
+  if (!Array.isArray(candles) || candles.length === 0) {
+    return {
+      bars: [],
+      realTimeMap: new Map(),
+      boxSize: 0,
+      isNonLinearTime: true,
+    };
+  }
+
+  const atrValue = calculateLatestATR(candles, atrLength);
+  const dailyVol =
+    boxMode === 'auto_vol' || (Array.isArray(dailyCandles) && dailyCandles.length >= 6)
+      ? calculateDailyVolatility(candles, dailyCandles)
+      : 0;
+  const devendraAtr6h =
+    boxMode === 'dr_devendra'
+      ? calculateDevendra6h5dATR(candles, sixHourCandles, dailyCandles, gmtOffsetSeconds)
+      : 0;
+  const latestClose = candles[candles.length - 1].close || 1;
+  const minSafeBox = latestClose * 0.0002;
+  const safePctValue = Math.max(0.02, Math.min(50, Number(pctValue) || 0.25));
+  const pctFraction = safePctValue / 100;
+  const presetBricks = RENKO_AUTO_PRESETS[autoPreset] || 14;
+  const parsedBricks = Number(autoBricksPerDay);
+  const safeBricksPerDay =
+    Number.isFinite(parsedBricks) && parsedBricks >= 2 && parsedBricks <= 120
+      ? parsedBricks
+      : presetBricks;
+  const parsedDivisor = Number(devendraDivisor);
+  const safeDivisor =
+    Number.isFinite(parsedDivisor) && parsedDivisor >= 1 && parsedDivisor <= 200
+      ? parsedDivisor
+      : 12;
+
+  let boxSize;
+  if (boxMode === 'fixed' && Number(fixedBoxSize) > 0) {
+    boxSize = Number(fixedBoxSize);
+  } else if (boxMode === 'pct_ltp' || boxMode === 'pct_compounding') {
+    boxSize = smartRound(Math.max(latestClose * pctFraction, minSafeBox));
+  } else if (boxMode === 'auto_vol') {
+    const vol = dailyVol > 0 ? dailyVol : calculateDailyVolatility(candles, dailyCandles);
+    boxSize = roundAutoBrickSize(Math.max(vol / safeBricksPerDay, minSafeBox));
+  } else if (boxMode === 'dr_devendra') {
+    const baseAtr =
+      devendraAtr6h > 0
+        ? devendraAtr6h
+        : calculateDevendra6h5dATR(candles, sixHourCandles, dailyCandles, gmtOffsetSeconds);
+    boxSize = smartRound(Math.max(baseAtr / safeDivisor, minSafeBox));
+  } else {
+    boxSize = atrValue;
+  }
+
+  if (!Number.isFinite(boxSize) || boxSize <= 0) {
+    boxSize = Math.max(atrValue, minSafeBox, 0.01);
+  } else if (boxSize < minSafeBox) {
+    boxSize = smartRound(minSafeBox);
+  }
+
+  const revStep = Math.max(1, Number(reversalBoxes) || 3) * boxSize;
+  const anchor = Math.floor(candles[0].close / boxSize) * boxSize;
+  const columns = [];
+  let dir = 0; // 1 = X (up), -1 = O (down)
+  let colLow = anchor;
+  let colHigh = anchor + boxSize;
+  let colStartTime = candles[0].time;
+  let colEndTime = candles[0].time;
+
+  for (let i = 0; i < candles.length; i++) {
+    const c = candles[i];
+    const h = Math.max(c.high, c.close);
+    const l = Math.min(c.low, c.close);
+
+    if (dir === 0) {
+      if (h >= colHigh + boxSize) {
+        dir = 1;
+        while (h >= colHigh + boxSize) colHigh += boxSize;
+        colEndTime = c.time;
+      } else if (l <= colLow - boxSize) {
+        dir = -1;
+        while (l <= colLow - boxSize) colLow -= boxSize;
+        colEndTime = c.time;
+      }
+      continue;
+    }
+
+    if (dir === 1) {
+      if (h >= colHigh + boxSize) {
+        while (h >= colHigh + boxSize) colHigh += boxSize;
+        colEndTime = c.time;
+      } else if (l <= colHigh - revStep) {
+        columns.push({
+          pfDir: 1,
+          low: colLow,
+          high: colHigh,
+          open: colLow,
+          close: colHigh,
+          realTime: colEndTime,
+          startRealTime: colStartTime,
+        });
+        dir = -1;
+        colHigh = colHigh - boxSize;
+        let nextLow = colHigh - boxSize;
+        while (l <= nextLow - boxSize) nextLow -= boxSize;
+        colLow = nextLow;
+        colStartTime = c.time;
+        colEndTime = c.time;
+      }
+    } else {
+      if (l <= colLow - boxSize) {
+        while (l <= colLow - boxSize) colLow -= boxSize;
+        colEndTime = c.time;
+      } else if (h >= colLow + revStep) {
+        columns.push({
+          pfDir: -1,
+          low: colLow,
+          high: colHigh,
+          open: colHigh,
+          close: colLow,
+          realTime: colEndTime,
+          startRealTime: colStartTime,
+        });
+        dir = 1;
+        colLow = colLow + boxSize;
+        let nextHigh = colLow + boxSize;
+        while (h >= nextHigh + boxSize) nextHigh += boxSize;
+        colHigh = nextHigh;
+        colStartTime = c.time;
+        colEndTime = c.time;
+      }
+    }
+  }
+
+  // Push active/final column
+  if (dir === 0) dir = candles.at(-1).close >= candles[0].open ? 1 : -1;
+  columns.push({
+    pfDir: dir,
+    low: colLow,
+    high: colHigh,
+    open: dir === 1 ? colLow : colHigh,
+    close: dir === 1 ? colHigh : colLow,
+    realTime: colEndTime,
+    startRealTime: colStartTime,
+  });
+
+  const baseTime = candles[0].time;
+  const realTimeMap = new Map();
+  const bars = columns.map((col, idx) => {
+    const syntheticTime = baseTime + idx * stepSeconds;
+    realTimeMap.set(syntheticTime, col.realTime);
+    return {
+      time: syntheticTime,
+      realTime: col.realTime,
+      startRealTime: col.startRealTime,
+      open: smartRound(col.open),
+      high: smartRound(col.high),
+      low: smartRound(col.low),
+      close: smartRound(col.close),
+      pfDir: col.pfDir,
+      pfBoxSize: boxSize,
+    };
+  });
+
+  return {
+    bars,
+    realTimeMap,
+    boxSize,
+    atrValue,
+    dailyVol,
+    devendraAtr6h,
+    devendraDivisor: safeDivisor,
+    boxMode,
+    atrLength,
+    pctValue: safePctValue,
+    autoPreset,
+    autoBricksPerDay: safeBricksPerDay,
+    isNonLinearTime: true,
+  };
+}
+
 export function transformChartData(candles, chartType, renkoSettings) {
   if (chartType === 'renko') {
     return buildRenko(candles, renkoSettings);
+  }
+  if (chartType === 'point_and_figure') {
+    return buildPointAndFigure(candles, renkoSettings);
   }
   if (chartType === 'heikin_ashi') {
     return buildHeikinAshi(candles);

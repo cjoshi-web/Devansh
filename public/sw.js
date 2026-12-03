@@ -1,5 +1,5 @@
 // Devansh PWA Service Worker
-const CACHE_NAME = 'devansh-cache-v5';
+const CACHE_NAME = 'devansh-cache-v7';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -39,7 +39,7 @@
       <header class="topbar" role="banner">
         <div class="topbar-group">
           <div class="brand-mark" aria-label="Devansh">
-            <img class="brand-icon-img" src="/devansh-logo.jpg" alt="Devansh Logo" width="34" height="34" />
+            <img class="brand-icon-img" src="/devansh-logo.jpg" alt="Devansh Logo" width="40" height="40" />
             <span class="brand-wordmark">Devansh</span>
           </div>
 
@@ -62,19 +62,13 @@
           <div class="topbar-divider desktop-only-flex" aria-hidden="true"></div>
 
           <nav class="timeframe-strip desktop-only-flex" aria-label="Chart timeframe">
-            <button type="button" class="tv-btn tf-btn" data-tf="1m">1m</button>
-            <button type="button" class="tv-btn tf-btn" data-tf="5m">5m</button>
-            <button type="button" class="tv-btn tf-btn" data-tf="15m">15m</button>
-            <button type="button" class="tv-btn tf-btn" data-tf="1h">1h</button>
-            <button type="button" class="tv-btn tf-btn active" data-tf="1d">1D</button>
-            <button type="button" class="tv-btn tf-btn" data-tf="1wk">1W</button>
-            <button type="button" class="tv-btn tf-btn hidden" id="tf-custom-btn" data-tf=""></button>
+            <span id="tf-fav-strip" class="tf-fav-strip"></span>
             <button
               id="btn-tf-menu"
               class="tv-btn tv-icon-only tf-more-btn"
               type="button"
-              title="All Timeframes"
-              aria-label="All Timeframes"
+              title="All Timeframes &amp; Favorites"
+              aria-label="All Timeframes and Favorites"
               aria-haspopup="true"
               aria-expanded="false"
             >
@@ -182,111 +176,33 @@
         </div>
       </header>
 
-      <!-- Workspace Frame: Slim App Rail (Desktop) + Chart Canvas -->
+      <!-- Workspace Frame: Full-Width Chart Canvas with Auto-Hide Drawing Toolbar -->
       <div class="workspace-frame">
-        <aside class="app-rail" aria-label="Quick chart tools">
-          <button
-            type="button"
-            class="rail-btn"
-            data-rail-action="search"
-            title="Search Symbol (/)"
-            aria-label="Search Symbol"
-          >
-            <span class="rail-icon" id="rail-icon-search"></span>
-          </button>
-
-          <div class="rail-divider" aria-hidden="true"></div>
-
-          <button
-            type="button"
-            class="rail-btn active"
-            data-quick-type="renko"
-            title="Renko Chart"
-            aria-label="Switch to Renko Chart"
-          >
-            <span class="rail-icon" id="rail-icon-renko"></span>
-          </button>
-          <button
-            type="button"
-            class="rail-btn"
-            data-quick-type="candlesticks"
-            title="Candlesticks Chart"
-            aria-label="Switch to Candlesticks Chart"
-          >
-            <span class="rail-icon" id="rail-icon-candles"></span>
-          </button>
-          <button
-            type="button"
-            class="rail-btn"
-            data-quick-type="heikin_ashi"
-            title="Heikin Ashi Chart"
-            aria-label="Switch to Heikin Ashi Chart"
-          >
-            <span class="rail-icon" id="rail-icon-ha"></span>
-          </button>
-
-          <div class="rail-divider" aria-hidden="true"></div>
-
-          <button
-            type="button"
-            class="rail-btn"
-            data-rail-action="indicators"
-            title="Indicators & Strategies"
-            aria-label="Open Indicators Library"
-          >
-            <span class="rail-icon" id="rail-icon-indicators"></span>
-          </button>
-          <button
-            type="button"
-            class="rail-btn"
-            data-rail-action="settings"
-            title="Renko & Chart Settings"
-            aria-label="Open Renko and Chart Settings"
-          >
-            <span class="rail-icon" id="rail-icon-settings"></span>
-          </button>
-
-          <div class="rail-spacer"></div>
-
-          <button
-            type="button"
-            class="rail-btn"
-            data-rail-action="appearance"
-            title="Theme & Appearance Studio"
-            aria-label="Theme and Appearance Studio"
-          >
-            <span class="rail-icon" id="rail-icon-appearance"></span>
-          </button>
-          <button
-            type="button"
-            class="rail-btn"
-            data-rail-action="fullscreen"
-            title="Fullscreen Chart (F)"
-            aria-label="Fullscreen Chart"
-          >
-            <span class="rail-icon" id="rail-icon-fullscreen"></span>
-          </button>
-          <button
-            type="button"
-            class="rail-btn"
-            data-rail-action="fit"
-            title="Fit All Data"
-            aria-label="Fit All Data"
-          >
-            <span class="rail-icon" id="rail-icon-fit"></span>
-          </button>
-        </aside>
-
         <!-- Main Chart Workspace -->
         <main class="chart-stage">
           <div id="chart-container" class="chart-container"></div>
+
+          <!-- Auto-Hide TradingView Drawing Toolbar -->
+          <div id="drawing-toolbar-shell" class="drawing-toolbar-shell" aria-label="Drawing and Measurement Tools">
+            <div id="drawing-hover-zone" class="drawing-hover-zone" aria-hidden="true"></div>
+            <button
+              id="drawing-edge-handle"
+              type="button"
+              class="drawing-edge-handle"
+              title="Drawing & Measurement Tools"
+              aria-label="Toggle Drawing Tools"
+            ></button>
+            <aside id="drawing-toolbar" class="drawing-toolbar" aria-label="TradingView Drawing Tools"></aside>
+            <div id="drawing-status-pill" class="drawing-status-pill hidden" role="status" aria-live="polite"></div>
+            <div id="drawing-selection-bar" class="drawing-selection-bar hidden" role="toolbar" aria-label="Selected drawing options"></div>
+          </div>
 
           <!-- Frosted Floating Legend -->
           <section class="chart-legend" aria-label="Chart details and indicator values">
             <div class="legend-header-row">
               <span id="legend-title" class="legend-symbol-name">NIFTY 50</span>
               <span class="legend-sep" aria-hidden="true">·</span>
-              <span id="legend-tf" class="legend-meta">1D</span>
+              <span id="legend-tf" class="legend-meta">30m</span>
               <span class="legend-sep" aria-hidden="true">·</span>
               <span id="legend-exchange" class="legend-meta">NSE</span>
               <span id="legend-price-wrap" class="legend-price-wrap"></span>
@@ -358,7 +274,7 @@
         </button>
         <button type="button" id="mob-btn-tf" class="mobile-dock-btn">
           <span class="mobile-dock-icon" id="mob-icon-tf"></span>
-          <span class="mobile-dock-label" id="mob-tf-label">1D</span>
+          <span class="mobile-dock-label" id="mob-tf-label">30m</span>
         </button>
         <button type="button" id="mob-btn-type" class="mobile-dock-btn active">
           <span class="mobile-dock-icon" id="mob-icon-type"></span>
@@ -429,6 +345,13 @@
           <span class="menu-left">
             <span class="tv-icon" id="menu-icon-area"></span>
             <span>Gradient Area</span>
+          </span>
+          <span class="menu-check" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="menu-item" data-type="point_and_figure" role="menuitem">
+          <span class="menu-left">
+            <span class="tv-icon" id="menu-icon-pnf"></span>
+            <span>Point &amp; Figure (X/O)</span>
           </span>
           <span class="menu-check" aria-hidden="true"></span>
         </button>

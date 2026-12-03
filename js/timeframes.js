@@ -7,8 +7,9 @@
  */
 
 const CUSTOM_TF_STORAGE_KEY = 'chartview_custom_timeframes';
+const FAVORITE_TF_STORAGE_KEY = 'devansh_favorite_timeframes_v1';
 
-export const QUICK_TIMEFRAMES = ['1m', '5m', '15m', '1h', '1d', '1wk'];
+export const QUICK_TIMEFRAMES = ['1m', '5m', '15m', '30m', '1h', '1d', '1wk'];
 
 export const STANDARD_TIMEFRAME_GROUPS = [
   {
@@ -151,6 +152,34 @@ export function removeCustomTimeframe(value) {
   } catch {
     // Ignore storage errors
   }
+}
+
+export function getFavoriteTimeframes() {
+  try {
+    const raw = localStorage.getItem(FAVORITE_TF_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((tf) => typeof tf === 'string' && tf.trim().length > 0);
+  } catch {
+    return [];
+  }
+}
+
+export function toggleFavoriteTimeframe(tf) {
+  const list = getFavoriteTimeframes();
+  const idx = list.indexOf(tf);
+  if (idx >= 0) {
+    list.splice(idx, 1);
+  } else {
+    list.push(tf);
+  }
+  try {
+    localStorage.setItem(FAVORITE_TF_STORAGE_KEY, JSON.stringify(list));
+  } catch {
+    // Ignore storage errors
+  }
+  return list;
 }
 
 export function getIndicatorTimeframeOptions() {

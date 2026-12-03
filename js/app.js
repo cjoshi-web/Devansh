@@ -26,15 +26,16 @@ import {
   loadSavedAppearance,
   saveAppearance,
 } from './appearance.js';
+import { createDrawingManager } from './drawingTools.js';
 
 const STORAGE_THEME_KEY = 'chartview_theme';
 const initialAppearance = loadSavedAppearance();
 
 const state = {
   symbol: '^NSEI',
-  interval: '1d',
-  chartType: 'renko', // 'renko' | 'candlesticks' | 'heikin_ashi' | 'hollow_candles' | 'smoothed_ha' | 'ohlc_bars' | 'area_line'
-  theme: initialAppearance.theme || 'light',
+  interval: '30m',
+  chartType: 'renko', // 'renko' | 'candlesticks' | 'heikin_ashi' | 'hollow_candles' | 'smoothed_ha' | 'ohlc_bars' | 'area_line' | 'point_and_figure'
+  theme: initialAppearance.theme || 'dark',
   appearance: initialAppearance,
   isFullscreen: false,
   renko: {
@@ -75,6 +76,7 @@ let candleStylePrimitive = null;
 let lastBarColors = null;
 let hoveredBar = null;
 let hasCustomBarColors = false;
+let drawingManager = null;
 const indicatorManager = new IndicatorManager();
 
 function getLineStyleEnum(styleStr) {
@@ -180,6 +182,7 @@ function handleTimeframeChange(nextTf) {
   if (!nextTf || nextTf === state.interval) return;
   state.interval = nextTf;
   ui.updateTimeframeUI(nextTf);
+  drawingManager?.syncContext();
   loadMarketData();
 }
 
@@ -189,6 +192,7 @@ const ui = createUIController({
       state.mtfCandlesCache.clear();
     }
     state.symbol = symbol;
+    drawingManager?.syncContext();
     loadMarketData();
   },
   onChangeTimeframe: handleTimeframeChange,
@@ -196,6 +200,7 @@ const ui = createUIController({
     if (!nextType || state.chartType === nextType) return;
     state.chartType = nextType;
     ui.updateChartTypeUI(nextType);
+    drawingManager?.syncContext();
     renderChartSeries();
   },
   async onToggleIndicator(id) {
@@ -329,13 +334,14 @@ function initChart() {
   resizeObserver.observe(container);
 }
 
-function getSeriesStyleOptions(isRenko) {
+function getSeriesStyleOptions(isBoxChart) {
   const appCfg = state.appearance || DEFAULT_APPEARANCE;
-  const upCol = appCfg.upColor || '#059669';
-  const downCol = appCfg.downColor || '#e11d48';
+  const upCol = appCfg.upColor || '#06b6d4';
+  const downCol = appCfg.downColor || '#ea580c';
   const isArea = state.chartType === 'area_line';
   const isBar = state.chartType === 'ohlc_bars';
-  const showPriceLine = !isRenko && Boolean(appCfg.showPriceLine);
+  const isPnF = state.chartType === 'point_and_figure';
+  const showPriceLine = !isBoxChart && Boolean(appCfg.showPriceLine);
 
   if (isArea) {
     return {
@@ -359,9 +365,9 @@ function getSeriesStyleOptions(isRenko) {
     };
   }
 
-  const isCustomCandleStyle = appCfg.candleStyle && appCfg.candleStyle !== 'classic';
-  const showBorders = isRenko ? Boolean(appCfg.hollowUp) : Boolean(appCfg.showBorders);
-  const showWicks = !isRenko && Boolean(appCfg.showWicks);
+  const isCustomCandleStyle = isPnF || (appCfg.candleStyle && appCfg.candleStyle !== 'classic');
+  const showBorders = isBoxChart ? Boolean(appCfg.hollowUp) : Boolean(appCfg.showBorders);
+  const showWicks = !isBoxChart && Boolean(appCfg.showWicks);
 
   if (isCustomCandleStyle) {
     return {
@@ -374,7 +380,7 @@ function getSeriesStyleOptions(isRenko) {
       wickUpColor: 'rgba(0,0,0,0)',
       wickDownColor: 'rgba(0,0,0,0)',
       priceLineVisible: showPriceLine,
-      lastValueVisible: !isRenko,
+      lastValueVisible: !isBoxChart,
     };
   }
 
@@ -388,7 +394,7 @@ function getSeriesStyleOptions(isRenko) {
     wickUpColor: upCol,
     wickDownColor: downCol,
     priceLineVisible: showPriceLine,
-    lastValueVisible: !isRenko,
+    lastValueVisible: !isBoxChart,
   };
 }
 
@@ -396,6 +402,7 @@ function syncCandleStylePrimitive() {
   if (!mainSeries) return;
   const appCfg = state.appearance || DEFAULT_APPEARANCE;
   const isRenko = state.chartType === 'renko';
+  const isPnF = state.chartType === 'point_and_figure';
   const isNonCandleSeries = state.chartType === 'ohlc_bars' || state.chartType === 'area_line';
 
   if (candleStylePrimitive) {
@@ -407,16 +414,20 @@ function syncCandleStylePrimitive() {
     candleStylePrimitive = null;
   }
 
-  if (!isNonCandleSeries && appCfg.candleStyle && appCfg.candleStyle !== 'classic' && state.renderedBars.length > 0) {
+  const shouldAttach =
+    isPnF || (!isNonCandleSeries && appCfg.candleStyle && appCfg.candleStyle !== 'classic');
+
+  if (shouldAttach && state.renderedBars.length > 0) {
     candleStylePrimitive = new CandleStylePrimitive();
     candleStylePrimitive.setData(
       state.renderedBars,
       {
-        candleStyle: appCfg.candleStyle,
+        candleStyle: appCfg.candleStyle || 'neon',
         isRenko,
+        isPointAndFigure: isPnF,
         isHollowCandles: state.chartType === 'hollow_candles',
-        upColor: appCfg.upColor || '#059669',
-        downColor: appCfg.downColor || '#e11d48',
+        upColor: appCfg.upColor || '#06b6d4',
+        downColor: appCfg.downColor || '#ea580c',
         hollowUp: Boolean(appCfg.hollowUp),
         showWicks: Boolean(appCfg.showWicks),
         showBorders: Boolean(appCfg.showBorders),
@@ -479,8 +490,8 @@ function applyAppearance(partial = {}, { rerenderSeries = false } = {}) {
   }
 
   if (mainSeries) {
-    const isRenko = state.chartType === 'renko';
-    mainSeries.applyOptions(getSeriesStyleOptions(isRenko));
+    const isBoxChart = state.chartType === 'renko' || state.chartType === 'point_and_figure';
+    mainSeries.applyOptions(getSeriesStyleOptions(isBoxChart));
     if (state.chartType === 'hollow_candles' && next.candleStyle === 'classic') {
       applyBarColorsToMainSeries(lastBarColors, true);
     } else {
@@ -496,6 +507,7 @@ function applyAppearance(partial = {}, { rerenderSeries = false } = {}) {
   if (volumeSeries) {
     volumeSeries.applyOptions({ visible: Boolean(next.showVolume) });
   }
+  drawingManager?.refresh();
 }
 
 function applyTheme(theme) {
@@ -548,11 +560,12 @@ function refreshLegend() {
     devendraAtr6h: state.currentDevendraAtr,
     boxSize: state.currentBoxSize,
   };
+  const showBoxInfo = state.chartType === 'renko' || state.chartType === 'point_and_figure';
   ui.updateLegend({
     meta: state.meta,
     interval: state.interval,
     chartType: state.chartType,
-    renkoInfo: state.chartType === 'renko' ? chartRenko : null,
+    renkoInfo: showBoxInfo ? chartRenko : null,
     chartRenko,
     bar: displayBar,
     activeIndicators: state.activeIndicators,
@@ -723,7 +736,8 @@ function applyBarColorsToMainSeries(barColors, forceReset = false) {
 
   const isNonCandleSeries = state.chartType === 'ohlc_bars' || state.chartType === 'area_line';
   const isCustomCandleStyle =
-    !isNonCandleSeries && state.appearance?.candleStyle && state.appearance.candleStyle !== 'classic';
+    state.chartType === 'point_and_figure' ||
+    (!isNonCandleSeries && state.appearance?.candleStyle && state.appearance.candleStyle !== 'classic');
 
   if (isCustomCandleStyle) {
     syncCandleStylePrimitive();
@@ -839,14 +853,16 @@ async function renderChartSeries() {
 
   await ensureRenkoAuxCandlesIfNeeded();
 
-  // Always compute Renko base from raw candles so Renko indicators stay Renko-based on all chart types
-  const renkoResult = buildRenko(state.rawCandles, {
+  const renkoBuildOpts = {
     ...state.renko,
     dailyCandles: getCachedDailyCandles(),
     sixHourCandles: getCachedSixHourCandles(),
     gmtOffsetSeconds: state.meta.gmtOffsetSeconds,
     stepSeconds: getStepSeconds(state.interval),
-  });
+  };
+
+  // Always compute Renko base from raw candles so Renko indicators stay Renko-based on all chart types
+  const renkoResult = buildRenko(state.rawCandles, renkoBuildOpts);
   state.renkoBars = renkoResult.bars;
   state.currentBoxSize = renkoResult.boxSize;
   state.currentAtrValue = renkoResult.atrValue;
@@ -856,11 +872,14 @@ async function renderChartSeries() {
   const transformed =
     state.chartType === 'renko'
       ? renkoResult
-      : transformChartData(state.rawCandles, state.chartType, state.renko);
+      : transformChartData(state.rawCandles, state.chartType, renkoBuildOpts);
 
   state.renderedBars = transformed.bars;
   state.realTimeMap = transformed.realTimeMap;
   state.isNonLinearTime = transformed.isNonLinearTime;
+  if (state.chartType === 'point_and_figure' && transformed.boxSize > 0) {
+    state.currentBoxSize = transformed.boxSize;
+  }
 
   const isIntraday = isIntradayTimeframe(state.interval);
   chart.applyOptions({
@@ -880,27 +899,29 @@ async function renderChartSeries() {
   });
 
   const isRenko = state.chartType === 'renko';
+  const isBoxChart = isRenko || state.chartType === 'point_and_figure';
   const isArea = state.chartType === 'area_line';
   const isBar = state.chartType === 'ohlc_bars';
   const appCfg = state.appearance || DEFAULT_APPEARANCE;
-  const upCol = appCfg.upColor || '#059669';
-  const downCol = appCfg.downColor || '#e11d48';
+  const upCol = appCfg.upColor || '#06b6d4';
+  const downCol = appCfg.downColor || '#ea580c';
 
   if (isArea) {
-    mainSeries = chart.addAreaSeries(getSeriesStyleOptions(isRenko));
+    mainSeries = chart.addAreaSeries(getSeriesStyleOptions(isBoxChart));
   } else if (isBar) {
-    mainSeries = chart.addBarSeries(getSeriesStyleOptions(isRenko));
+    mainSeries = chart.addBarSeries(getSeriesStyleOptions(isBoxChart));
   } else {
-    mainSeries = chart.addCandlestickSeries(getSeriesStyleOptions(isRenko));
+    mainSeries = chart.addCandlestickSeries(getSeriesStyleOptions(isBoxChart));
   }
 
   hasCustomBarColors = false;
   lastBarColors = null;
   mainSeries.setData(buildSeriesData(null));
   syncCandleStylePrimitive();
+  drawingManager?.attachPrimitive();
 
-  // On Renko, show a clean live price line at the actual latest market close
-  if (isRenko && appCfg.showPriceLine && state.rawCandles.length > 0) {
+  // On Renko & Point and Figure, show a clean live price line at the actual latest market close
+  if (isBoxChart && appCfg.showPriceLine && state.rawCandles.length > 0) {
     const liveClose = state.meta.regularMarketPrice || state.rawCandles.at(-1).close;
     const prevClose = state.meta.previousClose || liveClose;
     mainSeries.createPriceLine({
@@ -914,7 +935,7 @@ async function renderChartSeries() {
   }
 
   // Add subtle bottom Volume bars on Candlesticks & Heikin Ashi when volume exists
-  if (!isRenko && appCfg.showVolume) {
+  if (!isBoxChart && appCfg.showVolume) {
     const hasVolume = state.renderedBars.some((b) => b.volume > 0);
     if (hasVolume) {
       volumeSeries = chart.addHistogramSeries({
@@ -947,7 +968,7 @@ async function renderChartSeries() {
     const isMobile = window.innerWidth < 768;
     const visibleBarsCount = Math.min(
       state.renderedBars.length,
-      isRenko ? (isMobile ? 42 : 70) : (isMobile ? 60 : 100)
+      isBoxChart ? (isMobile ? 42 : 70) : (isMobile ? 60 : 100)
     );
     chart.timeScale().setVisibleLogicalRange({
       from: Math.max(0, state.renderedBars.length - visibleBarsCount),
@@ -998,13 +1019,6 @@ function setupEventListeners() {
     ui.openSearchModal();
   });
 
-  document.querySelectorAll('.tf-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const nextTf = btn.getAttribute('data-tf');
-      handleTimeframeChange(nextTf);
-    });
-  });
-
   document.getElementById('btn-indicators').addEventListener('click', () => {
     ui.openIndicatorsModal(state.activeIndicators);
   });
@@ -1014,7 +1028,7 @@ function setupEventListeners() {
   });
 
   document.getElementById('legend-chart-info').addEventListener('click', () => {
-    if (state.chartType === 'renko') {
+    if (state.chartType === 'renko' || state.chartType === 'point_and_figure') {
       ui.openSettingsModal(state);
     }
   });
@@ -1067,29 +1081,6 @@ function setupEventListeners() {
     }
   });
 
-  // Slim desktop app rail quick actions
-  document.querySelectorAll('.rail-btn[data-quick-type]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const nextType = btn.getAttribute('data-quick-type');
-      if (!nextType || state.chartType === nextType) return;
-      state.chartType = nextType;
-      ui.updateChartTypeUI(nextType);
-      renderChartSeries();
-    });
-  });
-
-  document.querySelectorAll('.rail-btn[data-rail-action]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const action = btn.getAttribute('data-rail-action');
-      if (action === 'search') ui.openSearchModal();
-      else if (action === 'indicators') ui.openIndicatorsModal(state.activeIndicators);
-      else if (action === 'settings') ui.openSettingsModal(state);
-      else if (action === 'appearance') ui.openAppearanceModal?.();
-      else if (action === 'fullscreen') toggleFullscreen();
-      else if (action === 'fit' && chart) chart.timeScale().fitContent();
-    });
-  });
-
   // Mobile thumb-zone bottom dock actions (tf & type popovers wired in ui.js)
   document.getElementById('mob-btn-search')?.addEventListener('click', () => {
     ui.openSearchModal();
@@ -1105,12 +1096,34 @@ function setupEventListeners() {
   });
 }
 
+function initDrawingTools() {
+  drawingManager = createDrawingManager({
+    container: document.getElementById('chart-container'),
+    toolbarShell: document.getElementById('drawing-toolbar-shell'),
+    getChart: () => chart,
+    getSeries: () => mainSeries,
+    getBars: () => state.renderedBars,
+    getRealTimeMap: () => state.realTimeMap,
+    getBoxSize: () => state.currentBoxSize,
+    getThemeMeta: () => {
+      const m = getThemeMeta(state.theme);
+      return {
+        ...m,
+        upColor: state.appearance?.upColor || '#06b6d4',
+        downColor: state.appearance?.downColor || '#ea580c',
+      };
+    },
+    getContextKey: () => `${state.symbol}::${state.interval}::${state.chartType}`,
+  });
+}
+
 function bootstrap() {
   applyAppearance(state.appearance);
   ui.updateTimeframeUI(state.interval);
   ui.updateChartTypeUI(state.chartType);
   ui.updateFullscreenUI?.(false);
   initChart();
+  initDrawingTools();
   setupEventListeners();
   loadMarketData();
   initPWA();

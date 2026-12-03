@@ -29,10 +29,10 @@ import {
   formatTimeframeCode,
   formatTimeframeLabel,
   getCustomTimeframes,
+  getFavoriteTimeframes,
   removeCustomTimeframe,
+  toggleFavoriteTimeframe,
 } from './timeframes.js';
-
-const QUICK_TF_SET = new Set(QUICK_TIMEFRAMES);
 
 export function formatPrice(value) {
   if (!Number.isFinite(value)) return '—';
@@ -66,7 +66,7 @@ export function createUIController(callbacks) {
 
   let searchDebounce = null;
   let searchSeq = 0;
-  let activeTimeframe = '1d';
+  let activeTimeframe = '30m';
   let activeIndicatorCategory = 'All';
 
   // Populate static inline SVG icons
@@ -87,15 +87,6 @@ export function createUIController(callbacks) {
     'icon-appearance': ICONS.palette,
     'icon-fullscreen': ICONS.fullscreen,
     'icon-exit-fullscreen': ICONS.fullscreenExit,
-    'rail-icon-search': ICONS.search,
-    'rail-icon-renko': ICONS.renko,
-    'rail-icon-candles': ICONS.candles,
-    'rail-icon-ha': ICONS.heikinAshi,
-    'rail-icon-indicators': ICONS.indicators,
-    'rail-icon-settings': ICONS.sliders,
-    'rail-icon-appearance': ICONS.palette,
-    'rail-icon-fullscreen': ICONS.fullscreen,
-    'rail-icon-fit': ICONS.fit,
     'mob-icon-search': ICONS.search,
     'mob-icon-tf': ICONS.clock,
     'mob-icon-type': ICONS.renko,
@@ -109,6 +100,7 @@ export function createUIController(callbacks) {
     'menu-icon-smoothed-ha': ICONS.smoothedHa,
     'menu-icon-ohlc': ICONS.ohlcBars,
     'menu-icon-area': ICONS.areaLine,
+    'menu-icon-pnf': ICONS.pointAndFigure,
   };
   for (const [id, svg] of Object.entries(railIcons)) {
     const el = document.getElementById(id);
@@ -167,7 +159,7 @@ export function createUIController(callbacks) {
   const btnTfMenu = document.getElementById('btn-tf-menu');
   const mobBtnTf = document.getElementById('mob-btn-tf');
   const tfDropdownMenu = document.getElementById('tf-dropdown-menu');
-  const tfCustomBtn = document.getElementById('tf-custom-btn');
+  const tfFavStrip = document.getElementById('tf-fav-strip');
 
   function closeTfMenu() {
     tfDropdownMenu.classList.add('hidden');
@@ -310,7 +302,21 @@ export function createUIController(callbacks) {
       callbacks.onChangeTimeframe(value);
     });
 
+    const isFav = getFavoriteTimeframes().includes(value);
+    const favBtn = document.createElement('button');
+    favBtn.type = 'button';
+    favBtn.className = `tf-fav-star-btn ${isFav ? 'is-fav' : ''}`;
+    favBtn.title = isFav ? `Unpin ${code} from top bar` : `Pin ${code} to top bar (Favorite)`;
+    favBtn.setAttribute('aria-label', favBtn.title);
+    favBtn.innerHTML = isFav ? ICONS.starFilled : ICONS.star;
+    favBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleFavoriteTimeframe(value);
+      updateTimeframeUI(activeTimeframe);
+    });
+
     wrap.appendChild(btn);
+    wrap.appendChild(favBtn);
 
     if (removable) {
       const delBtn = document.createElement('button');
@@ -322,10 +328,13 @@ export function createUIController(callbacks) {
       delBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         removeCustomTimeframe(value);
+        if (getFavoriteTimeframes().includes(value)) {
+          toggleFavoriteTimeframe(value);
+        }
         if (activeTimeframe === value) {
-          callbacks.onChangeTimeframe('1d');
+          callbacks.onChangeTimeframe('30m');
         } else {
-          renderTimeframeDropdown(activeTimeframe);
+          updateTimeframeUI(activeTimeframe);
         }
       });
       wrap.appendChild(delBtn);
@@ -346,6 +355,11 @@ export function createUIController(callbacks) {
     mobTitle.className = 'popover-mobile-title';
     mobTitle.textContent = 'Select Timeframe';
     tfDropdownMenu.appendChild(mobTitle);
+
+    const favHint = document.createElement('div');
+    favHint.className = 'tf-fav-hint';
+    favHint.textContent = '★ Star timeframes to pin on top bar';
+    tfDropdownMenu.appendChild(favHint);
 
     if (window.innerWidth <= 768) {
       const quickGrid = document.createElement('div');
@@ -448,23 +462,25 @@ export function createUIController(callbacks) {
   function updateTimeframeUI(interval) {
     activeTimeframe = interval;
     const code = formatTimeframeCode(interval);
-    const isQuick = QUICK_TF_SET.has(interval);
-    if (isQuick) {
-      tfCustomBtn.classList.add('hidden');
-      tfCustomBtn.setAttribute('data-tf', '');
-      tfCustomBtn.textContent = '';
-    } else {
-      tfCustomBtn.classList.remove('hidden');
-      tfCustomBtn.setAttribute('data-tf', interval);
-      tfCustomBtn.textContent = code;
+    const favs = getFavoriteTimeframes();
+    const visibleTfs =
+      favs.length > 0 ? (favs.includes(interval) ? favs : [...favs, interval]) : [interval];
+
+    if (tfFavStrip) {
+      tfFavStrip.innerHTML = '';
+      for (const tf of visibleTfs) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `tv-btn tf-btn ${tf === interval ? 'active' : ''}`;
+        b.setAttribute('data-tf', tf);
+        b.textContent = formatTimeframeCode(tf);
+        b.addEventListener('click', () => callbacks.onChangeTimeframe(tf));
+        tfFavStrip.appendChild(b);
+      }
     }
 
     const mobTfLabel = document.getElementById('mob-tf-label');
     if (mobTfLabel) mobTfLabel.textContent = code;
-
-    document.querySelectorAll('.tf-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.getAttribute('data-tf') === interval);
-    });
 
     if (!tfDropdownMenu.classList.contains('hidden')) {
       renderTimeframeDropdown(interval);
@@ -576,6 +592,7 @@ export function createUIController(callbacks) {
       smoothed_ha: 'Smoothed HA',
       ohlc_bars: 'OHLC Bars',
       area_line: 'Area Glow',
+      point_and_figure: 'P&F (X/O)',
     };
     const mobLabelMap = {
       renko: 'Renko',
@@ -585,6 +602,7 @@ export function createUIController(callbacks) {
       smoothed_ha: 'Smooth HA',
       ohlc_bars: 'Bars',
       area_line: 'Area',
+      point_and_figure: 'P&F',
     };
     const iconMap = {
       renko: ICONS.renko,
@@ -594,6 +612,7 @@ export function createUIController(callbacks) {
       smoothed_ha: ICONS.smoothedHa,
       ohlc_bars: ICONS.ohlcBars,
       area_line: ICONS.areaLine,
+      point_and_figure: ICONS.pointAndFigure,
     };
 
     document.getElementById('chart-type-label').textContent = labelMap[chartType] || 'Renko';
@@ -604,10 +623,6 @@ export function createUIController(callbacks) {
     if (mobTypeLbl) mobTypeLbl.textContent = mobLabelMap[chartType] || 'Renko';
     const mobTypeIcon = document.getElementById('mob-icon-type');
     if (mobTypeIcon) mobTypeIcon.innerHTML = iconMap[chartType] || ICONS.renko;
-
-    document.querySelectorAll('.rail-btn[data-quick-type]').forEach((btn) => {
-      btn.classList.toggle('active', btn.getAttribute('data-quick-type') === chartType);
-    });
 
     chartTypeMenu.querySelectorAll('.menu-item').forEach((item) => {
       const type = item.getAttribute('data-type');
@@ -1652,6 +1667,13 @@ export function createUIController(callbacks) {
       } else {
         chartInfoEl.textContent = `Renko · Brick Size: ${formatPrice(renkoInfo.boxSize)} (ATR ${renkoInfo.atrLength})`;
       }
+    } else if (chartType === 'point_and_figure') {
+      chartInfoEl.classList.remove('hidden');
+      const boxVal = renkoInfo?.boxSize || chartRenko?.boxSize || 0;
+      chartInfoEl.textContent =
+        boxVal > 0
+          ? `Point & Figure · Box Size: ${formatPrice(boxVal)} (3-Box Rev)`
+          : 'Point & Figure (X/O)';
     } else if (chartType === 'heikin_ashi') {
       chartInfoEl.classList.remove('hidden');
       chartInfoEl.textContent = 'Heikin Ashi';
@@ -2005,7 +2027,7 @@ export function createUIController(callbacks) {
     uiStyleHead.className = 'appearance-section-header';
     const uiStyleTitle = document.createElement('span');
     uiStyleTitle.className = 'appearance-section-title';
-    uiStyleTitle.textContent = 'UI Surface Aesthetic';
+    uiStyleTitle.textContent = 'UI Surface Aesthetic (24)';
     uiStyleHead.appendChild(uiStyleTitle);
     uiStyleSec.appendChild(uiStyleHead);
 
@@ -2013,7 +2035,7 @@ export function createUIController(callbacks) {
     uiStyleGrid.className = 'ui-style-grid';
 
     for (const st of UI_STYLES) {
-      const activeUi = (cfg.uiStyle || 'liquid_glass') === st.id;
+      const activeUi = (cfg.uiStyle || 'aurora_mesh') === st.id;
       const card = document.createElement('button');
       card.type = 'button';
       card.className = `ui-style-card ui-preview-${st.id} ${activeUi ? 'active' : ''}`;
@@ -2058,14 +2080,14 @@ export function createUIController(callbacks) {
     uiStyleSec.appendChild(uiStyleGrid);
     appearanceBodyEl.appendChild(uiStyleSec);
 
-    // 1. Themes Section
+    // 1. Themes Section (15)
     const themeSec = document.createElement('div');
     themeSec.className = 'appearance-section appearance-bento-card';
     const themeHead = document.createElement('div');
     themeHead.className = 'appearance-section-header';
     const themeTitle = document.createElement('span');
     themeTitle.className = 'appearance-section-title';
-    themeTitle.textContent = 'Terminal Theme';
+    themeTitle.textContent = 'Terminal Theme (15)';
     themeHead.appendChild(themeTitle);
     themeSec.appendChild(themeHead);
 
@@ -2150,14 +2172,14 @@ export function createUIController(callbacks) {
     candleHead.className = 'appearance-section-header';
     const candleTitle = document.createElement('span');
     candleTitle.className = 'appearance-section-title';
-    candleTitle.textContent = 'Candle Types, 15 Render Styles, Indicator & Legend Styles';
+    candleTitle.textContent = 'Chart Types (8), Candle Styles (15), Indicator (15) & Legend (8)';
     candleHead.appendChild(candleTitle);
     candleSec.appendChild(candleHead);
 
-    // 2A. Chart / Candle Type Quick Switcher (7 types)
+    // 2A. Chart / Candle Type Quick Switcher (8 types)
     const chartTypeLbl = document.createElement('div');
     chartTypeLbl.className = 'studio-sub-label';
-    chartTypeLbl.textContent = 'Chart & Candle Type';
+    chartTypeLbl.textContent = 'Chart & Candle Type (8)';
     candleSec.appendChild(chartTypeLbl);
 
     const activeChartType =
@@ -2185,7 +2207,7 @@ export function createUIController(callbacks) {
 
     const candleStylesWrap = document.createElement('div');
     candleStylesWrap.className = 'candle-styles-grid';
-    const curCandleStyle = cfg.candleStyle || 'glossy';
+    const curCandleStyle = cfg.candleStyle || 'neon';
     for (const cs of CANDLE_STYLES) {
       const b = document.createElement('button');
       b.type = 'button';
@@ -2201,15 +2223,15 @@ export function createUIController(callbacks) {
     }
     candleSec.appendChild(candleStylesWrap);
 
-    // 2C. Indicator Finish Grid (7 options)
+    // 2C. Indicator Finish Grid (15 options)
     const indStyleLbl = document.createElement('div');
     indStyleLbl.className = 'studio-sub-label';
-    indStyleLbl.textContent = 'Indicator Finish (7)';
+    indStyleLbl.textContent = 'Indicator Finish (15)';
     candleSec.appendChild(indStyleLbl);
 
     const indStylesWrap = document.createElement('div');
     indStylesWrap.className = 'candle-styles-grid';
-    const curIndStyle = cfg.indicatorStyle || 'glossy_gradient';
+    const curIndStyle = cfg.indicatorStyle || 'aurora_mist';
     for (const is of INDICATOR_STYLES) {
       const b = document.createElement('button');
       b.type = 'button';
