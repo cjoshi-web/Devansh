@@ -14,6 +14,7 @@ import { buildRenko, transformChartData } from './chartTypes.js';
 import { IndicatorManager, getIndicatorDefinition } from '../indicators/registry.js';
 import { createUIController } from './ui.js';
 import { getStepSeconds, isIntradayTimeframe } from './timeframes.js';
+import { initPWA } from './pwa.js';
 
 const STORAGE_THEME_KEY = 'chartview_theme';
 
@@ -793,6 +794,7 @@ function bootstrap() {
   initChart();
   setupEventListeners();
   loadMarketData();
+  initPWA();
 }
 
 bootstrap();

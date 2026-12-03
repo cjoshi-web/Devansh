@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFE082"/>
+      <stop offset="50%" stop-color="#FFD54F"/>
+      <stop offset="100%" stop-color="#FFA000"/>
+    </linearGradient>
+    <radialGradient id="sunGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFD54F" stop-opacity="0.9"/>
+      <stop offset="60%" stop-color="#FFA000" stop-opacity="0.4"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="#0B0E14" rx="100"/>
+  <!-- Sunburst Rays -->
+  <g stroke="url(#goldGrad)" stroke-width="4" stroke-linecap="round" opacity="0.85">
+    <line x1="256" y1="50" x2="256" y2="85"/>
+    <line x1="256" y1="175" x2="256" y2="210"/>
+    <line x1="195" y1="130" x2="160" y2="130"/>
+    <line x1="317" y1="130" x2="352" y2="130"/>
+    <line x1="213" y1="87" x2="188" y2="62"/>
+    <line x1="299" y1="173" x2="324" y2="198"/>
+    <line x1="213" y1="173" x2="188" y2="198"/>
+    <line x1="299" y1="87" x2="324" y2="62"/>
+  </g>
+  <!-- Sun circle -->
+  <circle cx="256" cy="130" r="26" fill="url(#goldGrad)"/>
+  <circle cx="256" cy="130" r="16" fill="#0B0E14"/>
+  <circle cx="256" cy="130" r="8" fill="url(#goldGrad)"/>
+  <!-- Mountain Peaks & Candlesticks -->
+  <path d="M70 380 L180 230 L256 130 L332 230 L442 380 Z" fill="none" stroke="url(#goldGrad)" stroke-width="12" stroke-linejoin="round"/>
+  <!-- Bullish Trend Arrow -->
+  <path d="M190 320 L230 270 L265 290 L345 190 M320 190 L345 190 L345 215" fill="none" stroke="#FFD54F" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Candlesticks inside mountain -->
+  <line x1="220" y1="280" x2="220" y2="340" stroke="#FFD54F" stroke-width="6"/>
+  <line x1="256" y1="230" x2="256" y2="340" stroke="#FFD54F" stroke-width="6"/>
+  <line x1="290" y1="260" x2="290" y2="340" stroke="#FFD54F" stroke-width="6"/>
+  <!-- Folded Prayer Hands (Namaste) -->
+  <g fill="#0B0E14" stroke="url(#goldGrad)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Left Hand -->
+    <path d="M256 240 C256 240 240 270 230 330 C222 375 200 420 180 440 C170 450 150 435 160 415 C175 385 195 340 215 305 L256 240 Z" fill="#0B0E14"/>
+    <!-- Right Hand -->
+    <path d="M256 240 C256 240 272 270 282 330 C290 375 312 420 332 440 C342 450 362 435 352 415 C337 385 317 340 297 305 L256 240 Z" fill="#0B0E14"/>
+    <!-- Center seam prayer palm line -->
+    <line x1="256" y1="240" x2="256" y2="440" stroke="url(#goldGrad)" stroke-width="6"/>
+  </g>
+</svg>

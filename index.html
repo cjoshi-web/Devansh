@@ -6,7 +6,11 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="theme-color" content="#f6f8fc" id="meta-theme-color" />
+    <meta name="apple-mobile-web-app-title" content="Devansh" />
+    <meta name="application-name" content="Devansh" />
+    <meta name="theme-color" content="#0b0e14" id="meta-theme-color" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="icon" type="image/jpeg" href="/devansh-logo.jpg" />
     <link rel="apple-touch-icon" href="/devansh-logo.jpg" />
     <title>Devansh — Trading & Market Terminal</title>
@@ -35,7 +39,7 @@
       <header class="topbar" role="banner">
         <div class="topbar-group">
           <div class="brand-mark" aria-label="Devansh">
-            <img class="brand-icon-img" src="/devansh-logo.jpg" alt="Devansh Logo" width="24" height="24" />
+            <img class="brand-icon-img" src="/devansh-logo.jpg" alt="Devansh Logo" width="34" height="34" />
             <span class="brand-wordmark">Devansh</span>
           </div>
 
@@ -131,6 +135,20 @@
             aria-label="Refresh Market Data"
           >
             <span class="tv-icon" id="icon-refresh"></span>
+          </button>
+          <button
+            id="btn-pwa-install"
+            class="tv-btn tv-btn-accent pwa-install-btn hidden"
+            type="button"
+            title="Install Devansh Web App"
+            aria-label="Install Devansh Web App"
+          >
+            <svg class="tv-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span class="pwa-install-text">Install App</span>
           </button>
           <button
             id="btn-theme-toggle"
