@@ -1721,6 +1721,10 @@ export function createUIController(callbacks) {
         const len = val?.effectiveLength ?? (instance.params.normalLength || 20);
         const isSmart = val?.isSmartActive ?? (instance.params.enableSmartMode !== false);
         nameEl.textContent = isSmart ? `${def.shortName} (${len})` : `${def.shortName} (Normal · ${len})`;
+      } else if (instance.id === 'red_bar') {
+        const up = instance.params.upperRatio ?? 0.56;
+        const low = instance.params.lowerRatio ?? 0.44;
+        nameEl.textContent = `${def.shortName} (${low} - ${up})`;
       } else {
         nameEl.textContent = def.shortName;
       }
@@ -1732,7 +1736,7 @@ export function createUIController(callbacks) {
 
       if (
         valInfo &&
-        (instance.id === 'renko_zones' || instance.id === 'renko_shadow_brick')
+        (instance.id === 'renko_zones' || instance.id === 'renko_shadow_brick' || instance.id === 'red_bar')
       ) {
         if (valInfo.displayText) {
           const valEl = document.createElement('span');

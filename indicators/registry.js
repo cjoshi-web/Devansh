@@ -15,8 +15,10 @@ import { supertrendIndicator } from './supertrend.js';
 import { renkoSupertrendIndicator } from './renkoSupertrend.js';
 import { ema200ChannelIndicator } from './ema200Channel.js';
 import { smartEmaIndicator } from './smartEma.js';
+import { redBarIndicator } from './redBar.js';
 
 export const AVAILABLE_INDICATORS = [
+  redBarIndicator,
   smartEmaIndicator,
   ema200ChannelIndicator,
   renkoSupertrendIndicator,
