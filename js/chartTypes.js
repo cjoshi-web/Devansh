@@ -572,6 +572,65 @@ export function buildHeikinAshi(candles) {
 }
 
 /**
+ * Converts OHLC candles into EMA-Smoothed Heikin Ashi candles
+ */
+export function buildSmoothedHeikinAshi(candles, emaLen = 5) {
+  if (!Array.isArray(candles) || candles.length === 0) {
+    return { bars: [], realTimeMap: new Map(), isNonLinearTime: false };
+  }
+
+  const alpha = 2 / (Math.max(2, emaLen) + 1);
+  let emaO = candles[0].open;
+  let emaH = candles[0].high;
+  let emaL = candles[0].low;
+  let emaC = candles[0].close;
+
+  const smoothed = candles.map((c, idx) => {
+    if (idx > 0) {
+      emaO = alpha * c.open + (1 - alpha) * emaO;
+      emaH = alpha * c.high + (1 - alpha) * emaH;
+      emaL = alpha * c.low + (1 - alpha) * emaL;
+      emaC = alpha * c.close + (1 - alpha) * emaC;
+    }
+    return {
+      time: c.time,
+      open: emaO,
+      high: Math.max(emaH, emaO, emaC),
+      low: Math.min(emaL, emaO, emaC),
+      close: emaC,
+      volume: c.volume,
+    };
+  });
+
+  return buildHeikinAshi(smoothed);
+}
+
+/**
+ * Hollow Candlesticks wrapper (direction compared to previous close, fill based on open vs close)
+ */
+export function buildHollowCandlesticks(candles) {
+  const realTimeMap = new Map();
+  const list = candles || [];
+  const bars = list.map((c, idx) => {
+    realTimeMap.set(c.time, c.time);
+    const prevClose = idx > 0 ? list[idx - 1].close : c.open;
+    return {
+      time: c.time,
+      realTime: c.time,
+      open: c.open,
+      high: c.high,
+      low: c.low,
+      close: c.close,
+      volume: c.volume,
+      prevClose,
+      isTrendUp: c.close >= prevClose,
+    };
+  });
+
+  return { bars, realTimeMap, isNonLinearTime: false };
+}
+
+/**
  * Standard Candlesticks wrapper
  */
 export function buildCandlesticks(candles) {
@@ -598,6 +657,12 @@ export function transformChartData(candles, chartType, renkoSettings) {
   }
   if (chartType === 'heikin_ashi') {
     return buildHeikinAshi(candles);
+  }
+  if (chartType === 'smoothed_ha') {
+    return buildSmoothedHeikinAshi(candles, 5);
+  }
+  if (chartType === 'hollow_candles') {
+    return buildHollowCandlesticks(candles);
   }
   return buildCandlesticks(candles);
 }

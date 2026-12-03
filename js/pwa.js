@@ -14,6 +14,7 @@ export function initPWA() {
       navigator.serviceWorker
         .register('/sw.js')
         .then((reg) => {
+          reg.update().catch(() => {});
           // Check for service worker updates periodically
           reg.addEventListener('updatefound', () => {
             const newWorker = reg.installing;

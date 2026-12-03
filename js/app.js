@@ -11,18 +11,32 @@
 
 import { fetchChartData } from './api.js';
 import { buildRenko, transformChartData } from './chartTypes.js';
-import { IndicatorManager, getIndicatorDefinition } from '../indicators/registry.js';
+import {
+  CandleStylePrimitive,
+  IndicatorManager,
+  getIndicatorDefinition,
+} from '../indicators/registry.js';
 import { createUIController } from './ui.js';
 import { getStepSeconds, isIntradayTimeframe } from './timeframes.js';
 import { initPWA } from './pwa.js';
+import {
+  DEFAULT_APPEARANCE,
+  getThemeMeta,
+  hexToRgba,
+  loadSavedAppearance,
+  saveAppearance,
+} from './appearance.js';
 
 const STORAGE_THEME_KEY = 'chartview_theme';
+const initialAppearance = loadSavedAppearance();
 
 const state = {
   symbol: '^NSEI',
   interval: '1d',
-  chartType: 'renko', // 'renko' | 'candlesticks' | 'heikin_ashi'
-  theme: localStorage.getItem(STORAGE_THEME_KEY) === 'dark' ? 'dark' : 'light',
+  chartType: 'renko', // 'renko' | 'candlesticks' | 'heikin_ashi' | 'hollow_candles' | 'smoothed_ha' | 'ohlc_bars' | 'area_line'
+  theme: initialAppearance.theme || 'light',
+  appearance: initialAppearance,
+  isFullscreen: false,
   renko: {
     boxMode: 'dr_devendra', // 'atr' | 'auto_vol' | 'dr_devendra' | 'fixed' | 'pct_ltp' | 'pct_compounding'
     atrLength: 5,
@@ -57,54 +71,84 @@ const state = {
 let chart = null;
 let mainSeries = null;
 let volumeSeries = null;
+let candleStylePrimitive = null;
+let lastBarColors = null;
 let hoveredBar = null;
 let hasCustomBarColors = false;
 const indicatorManager = new IndicatorManager();
 
-const CHART_THEMES = {
-  light: {
+function getLineStyleEnum(styleStr) {
+  const ls = window.LightweightCharts?.LineStyle;
+  if (!ls) return 0;
+  if (styleStr === 'dotted') return ls.Dotted;
+  if (styleStr === 'dashed') return ls.Dashed;
+  return ls.Solid;
+}
+
+function buildChartOptionsFromAppearance() {
+  const appCfg = state.appearance || DEFAULT_APPEARANCE;
+  const themeMeta = getThemeMeta(appCfg.theme);
+  const LWC = window.LightweightCharts;
+
+  const gridStyleVal = getLineStyleEnum(appCfg.gridStyle);
+  const showVert = appCfg.gridMode === 'both' || appCfg.gridMode === 'vert';
+  const showHorz = appCfg.gridMode === 'both' || appCfg.gridMode === 'horz';
+
+  const crossVisible = appCfg.crosshairStyle !== 'none';
+  const crossStyleVal = getLineStyleEnum(appCfg.crosshairStyle);
+  const crossMode = LWC
+    ? appCfg.crosshairMagnet
+      ? LWC.CrosshairMode.Magnet
+      : LWC.CrosshairMode.Normal
+    : 0;
+
+  const wmColor = themeMeta.isDark
+    ? 'rgba(226, 232, 240, 0.055)'
+    : 'rgba(15, 23, 42, 0.055)';
+  const wmSymbol = (state.meta?.symbol || state.symbol || 'DEVANSH').replace(/^\^/, '');
+  const wmText = `${wmSymbol} · ${String(state.interval || '1d').toUpperCase()}`;
+
+  return {
     layout: {
-      background: { type: 'solid', color: '#f6f8fc' },
-      textColor: '#0f172a',
+      background: { type: 'solid', color: themeMeta.bg },
+      textColor: themeMeta.text,
       fontFamily: '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif',
     },
     grid: {
-      vertLines: { color: '#e8edf5' },
-      horzLines: { color: '#e8edf5' },
+      vertLines: { visible: showVert, color: themeMeta.grid, style: gridStyleVal },
+      horzLines: { visible: showHorz, color: themeMeta.grid, style: gridStyleVal },
     },
     rightPriceScale: {
-      borderColor: 'rgba(15, 23, 42, 0.1)',
+      borderColor: themeMeta.border,
     },
     timeScale: {
-      borderColor: 'rgba(15, 23, 42, 0.1)',
+      borderColor: themeMeta.border,
     },
     crosshair: {
-      vertLine: { color: '#94a3b8', labelBackgroundColor: '#0f172a' },
-      horzLine: { color: '#94a3b8', labelBackgroundColor: '#0f172a' },
+      mode: crossMode,
+      vertLine: {
+        visible: crossVisible,
+        style: crossStyleVal,
+        color: themeMeta.crosshair,
+        labelBackgroundColor: themeMeta.crosshairLabel,
+      },
+      horzLine: {
+        visible: crossVisible,
+        style: crossStyleVal,
+        color: themeMeta.crosshair,
+        labelBackgroundColor: themeMeta.crosshairLabel,
+      },
     },
-  },
-  dark: {
-    layout: {
-      background: { type: 'solid', color: '#080c14' },
-      textColor: '#e2e8f0',
-      fontFamily: '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif',
+    watermark: {
+      visible: Boolean(appCfg.showWatermark),
+      fontSize: window.innerWidth < 768 ? 34 : 54,
+      horzAlign: 'center',
+      vertAlign: 'center',
+      color: wmColor,
+      text: wmText,
     },
-    grid: {
-      vertLines: { color: '#111827' },
-      horzLines: { color: '#111827' },
-    },
-    rightPriceScale: {
-      borderColor: 'rgba(148, 163, 184, 0.14)',
-    },
-    timeScale: {
-      borderColor: 'rgba(148, 163, 184, 0.14)',
-    },
-    crosshair: {
-      vertLine: { color: '#64748b', labelBackgroundColor: '#1e293b' },
-      horzLine: { color: '#64748b', labelBackgroundColor: '#1e293b' },
-    },
-  },
-};
+  };
+}
 
 function formatRealTimestamp(unixSeconds, isIntraday, compact = false) {
   if (!Number.isFinite(unixSeconds)) return '';
@@ -204,21 +248,26 @@ const ui = createUIController({
   getIndicatorResult(id) {
     return indicatorManager.getIndicatorResult(id);
   },
+  getAppearance() {
+    return { ...state.appearance };
+  },
+  onUpdateAppearance(partial, opts = {}) {
+    applyAppearance(partial, opts);
+  },
+  onResetAppearance() {
+    applyAppearance({ ...DEFAULT_APPEARANCE }, { rerenderSeries: true });
+  },
 });
 
 function initChart() {
   const container = document.getElementById('chart-container');
-  const themeOpts = CHART_THEMES[state.theme];
+  const themeOpts = buildChartOptionsFromAppearance();
   const isIntraday = isIntradayTimeframe(state.interval);
 
   chart = window.LightweightCharts.createChart(container, {
     width: container.clientWidth,
     height: container.clientHeight,
     ...themeOpts,
-    crosshair: {
-      mode: window.LightweightCharts.CrosshairMode.Normal,
-      ...themeOpts.crosshair,
-    },
     rightPriceScale: {
       ...themeOpts.rightPriceScale,
       scaleMargins: { top: 0.14, bottom: 0.12 },
@@ -259,7 +308,14 @@ function initChart() {
       return;
     }
     const barData = param.seriesData.get(mainSeries);
-    hoveredBar = barData ? { ...barData, time: param.time } : null;
+    if (barData && barData.open != null) {
+      hoveredBar = { ...barData, time: param.time };
+    } else if (barData) {
+      const matched = state.renderedBars.find((b) => b.time === param.time);
+      hoveredBar = matched ? { ...matched } : null;
+    } else {
+      hoveredBar = null;
+    }
     refreshLegend();
   });
 
@@ -273,27 +329,209 @@ function initChart() {
   resizeObserver.observe(container);
 }
 
-function applyTheme(theme) {
-  state.theme = theme;
-  document.documentElement.setAttribute('data-theme', theme);
-  localStorage.setItem(STORAGE_THEME_KEY, theme);
-  ui.updateThemeIcon(theme);
+function getSeriesStyleOptions(isRenko) {
+  const appCfg = state.appearance || DEFAULT_APPEARANCE;
+  const upCol = appCfg.upColor || '#059669';
+  const downCol = appCfg.downColor || '#e11d48';
+  const isArea = state.chartType === 'area_line';
+  const isBar = state.chartType === 'ohlc_bars';
+  const showPriceLine = !isRenko && Boolean(appCfg.showPriceLine);
+
+  if (isArea) {
+    return {
+      lineColor: upCol,
+      topColor: hexToRgba(upCol, 0.36),
+      bottomColor: hexToRgba(upCol, 0.02),
+      lineWidth: 2,
+      priceLineVisible: showPriceLine,
+      lastValueVisible: true,
+    };
+  }
+
+  if (isBar) {
+    return {
+      upColor: upCol,
+      downColor: downCol,
+      thinBars: false,
+      openVisible: true,
+      priceLineVisible: showPriceLine,
+      lastValueVisible: true,
+    };
+  }
+
+  const isCustomCandleStyle = appCfg.candleStyle && appCfg.candleStyle !== 'classic';
+  const showBorders = isRenko ? Boolean(appCfg.hollowUp) : Boolean(appCfg.showBorders);
+  const showWicks = !isRenko && Boolean(appCfg.showWicks);
+
+  if (isCustomCandleStyle) {
+    return {
+      upColor: 'rgba(0,0,0,0)',
+      downColor: 'rgba(0,0,0,0)',
+      borderVisible: false,
+      borderUpColor: 'rgba(0,0,0,0)',
+      borderDownColor: 'rgba(0,0,0,0)',
+      wickVisible: false,
+      wickUpColor: 'rgba(0,0,0,0)',
+      wickDownColor: 'rgba(0,0,0,0)',
+      priceLineVisible: showPriceLine,
+      lastValueVisible: !isRenko,
+    };
+  }
+
+  return {
+    upColor: appCfg.hollowUp ? 'rgba(0,0,0,0)' : upCol,
+    downColor: downCol,
+    borderVisible: showBorders,
+    borderUpColor: upCol,
+    borderDownColor: downCol,
+    wickVisible: showWicks,
+    wickUpColor: upCol,
+    wickDownColor: downCol,
+    priceLineVisible: showPriceLine,
+    lastValueVisible: !isRenko,
+  };
+}
+
+function syncCandleStylePrimitive() {
+  if (!mainSeries) return;
+  const appCfg = state.appearance || DEFAULT_APPEARANCE;
+  const isRenko = state.chartType === 'renko';
+  const isNonCandleSeries = state.chartType === 'ohlc_bars' || state.chartType === 'area_line';
+
+  if (candleStylePrimitive) {
+    try {
+      mainSeries.detachPrimitive(candleStylePrimitive);
+    } catch {
+      // Ignore
+    }
+    candleStylePrimitive = null;
+  }
+
+  if (!isNonCandleSeries && appCfg.candleStyle && appCfg.candleStyle !== 'classic' && state.renderedBars.length > 0) {
+    candleStylePrimitive = new CandleStylePrimitive();
+    candleStylePrimitive.setData(
+      state.renderedBars,
+      {
+        candleStyle: appCfg.candleStyle,
+        isRenko,
+        isHollowCandles: state.chartType === 'hollow_candles',
+        upColor: appCfg.upColor || '#059669',
+        downColor: appCfg.downColor || '#e11d48',
+        hollowUp: Boolean(appCfg.hollowUp),
+        showWicks: Boolean(appCfg.showWicks),
+        showBorders: Boolean(appCfg.showBorders),
+      },
+      lastBarColors
+    );
+    if (typeof mainSeries.attachPrimitive === 'function') {
+      mainSeries.attachPrimitive(candleStylePrimitive);
+    }
+  }
+}
+
+function applyAppearance(partial = {}, { rerenderSeries = false } = {}) {
+  const prevIndicatorStyle = state.appearance?.indicatorStyle;
+  const next = { ...state.appearance, ...partial };
+  state.appearance = next;
+  state.theme = next.theme;
+  saveAppearance(next);
+
+  document.documentElement.setAttribute('data-theme', next.theme);
+  document.documentElement.setAttribute('data-ui-style', next.uiStyle || 'liquid_glass');
+  const themeMeta = getThemeMeta(next.theme);
+  localStorage.setItem(STORAGE_THEME_KEY, themeMeta.isDark ? 'dark' : 'light');
+  ui.updateThemeIcon(next.theme);
 
   const metaTheme = document.getElementById('meta-theme-color');
   if (metaTheme) {
-    metaTheme.setAttribute('content', theme === 'dark' ? '#080c14' : '#f6f8fc');
+    metaTheme.setAttribute('content', themeMeta.bg);
+  }
+
+  // Apply legend style class
+  const legendEl = document.querySelector('.chart-legend');
+  if (legendEl) {
+    legendEl.classList.remove(
+      'legend-minimal',
+      'legend-glass',
+      'legend-compact',
+      'legend-cyber_hud',
+      'legend-pill_bar',
+      'legend-bento_tile',
+      'legend-editorial_strip',
+      'legend-ultra_mini'
+    );
+    legendEl.classList.add(`legend-${next.legendStyle || 'minimal'}`);
+  }
+
+  // Apply stage glow toggle
+  const stageEl = document.querySelector('.chart-stage');
+  if (stageEl) {
+    stageEl.classList.toggle('no-bg-glow', !next.chartBgGlow);
   }
 
   if (chart) {
-    const opts = CHART_THEMES[theme];
-    chart.applyOptions({
-      ...opts,
-      crosshair: {
-        mode: window.LightweightCharts.CrosshairMode.Normal,
-        ...opts.crosshair,
-      },
-    });
+    chart.applyOptions(buildChartOptionsFromAppearance());
   }
+
+  if (rerenderSeries && state.rawCandles.length > 0) {
+    renderChartSeries();
+    return;
+  }
+
+  if (mainSeries) {
+    const isRenko = state.chartType === 'renko';
+    mainSeries.applyOptions(getSeriesStyleOptions(isRenko));
+    if (state.chartType === 'hollow_candles' && next.candleStyle === 'classic') {
+      applyBarColorsToMainSeries(lastBarColors, true);
+    } else {
+      syncCandleStylePrimitive();
+    }
+    if (chart) chart.applyOptions({});
+  }
+
+  if (prevIndicatorStyle !== next.indicatorStyle && state.renderedBars.length > 0) {
+    applyActiveIndicators();
+  }
+
+  if (volumeSeries) {
+    volumeSeries.applyOptions({ visible: Boolean(next.showVolume) });
+  }
+}
+
+function applyTheme(theme) {
+  applyAppearance({ theme });
+}
+
+function setFullscreen(nextFullscreen) {
+  state.isFullscreen = Boolean(nextFullscreen);
+  const appShell = document.getElementById('app');
+  if (appShell) {
+    appShell.classList.toggle('is-fullscreen', state.isFullscreen);
+  }
+  ui.updateFullscreenUI?.(state.isFullscreen);
+
+  if (state.isFullscreen) {
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    }
+  } else if (document.fullscreenElement && document.exitFullscreen) {
+    document.exitFullscreen().catch(() => {});
+  }
+
+  // Ensure chart resizes immediately
+  requestAnimationFrame(() => {
+    const container = document.getElementById('chart-container');
+    if (chart && container) {
+      chart.applyOptions({
+        width: container.clientWidth,
+        height: container.clientHeight,
+      });
+    }
+  });
+}
+
+function toggleFullscreen() {
+  setFullscreen(!state.isFullscreen);
 }
 
 function refreshLegend() {
@@ -437,32 +675,67 @@ async function ensureMtfCandlesLoaded() {
   );
 }
 
-function applyBarColorsToMainSeries(barColors) {
+function buildSeriesData(barColors) {
+  const appCfg = state.appearance || DEFAULT_APPEARANCE;
+  const upCol = appCfg.upColor || '#059669';
+  const downCol = appCfg.downColor || '#e11d48';
+  const isArea = state.chartType === 'area_line';
+  const isBar = state.chartType === 'ohlc_bars';
+  const isHollow = state.chartType === 'hollow_candles';
+  const hasColors = barColors instanceof Map && barColors.size > 0;
+
+  if (isArea) {
+    return state.renderedBars.map((b) => ({
+      time: b.time,
+      value: b.close,
+    }));
+  }
+
+  return state.renderedBars.map((b) => {
+    const base = {
+      time: b.time,
+      open: b.open,
+      high: b.high,
+      low: b.low,
+      close: b.close,
+    };
+    const override = hasColors ? barColors.get(b.time) : null;
+    if (override) {
+      base.color = override;
+      if (!isBar) {
+        base.borderColor = override;
+        base.wickColor = override;
+      }
+    } else if (isHollow) {
+      const col = b.isTrendUp ? upCol : downCol;
+      base.color = b.close >= b.open ? 'rgba(0,0,0,0)' : col;
+      base.borderColor = col;
+      base.wickColor = col;
+    }
+    return base;
+  });
+}
+
+function applyBarColorsToMainSeries(barColors, forceReset = false) {
   if (!mainSeries || state.renderedBars.length === 0) return;
   const hasColors = barColors instanceof Map && barColors.size > 0;
-  if (!hasColors && !hasCustomBarColors) return;
+  lastBarColors = hasColors ? barColors : null;
+
+  const isNonCandleSeries = state.chartType === 'ohlc_bars' || state.chartType === 'area_line';
+  const isCustomCandleStyle =
+    !isNonCandleSeries && state.appearance?.candleStyle && state.appearance.candleStyle !== 'classic';
+
+  if (isCustomCandleStyle) {
+    syncCandleStylePrimitive();
+    if (chart) chart.applyOptions({});
+    return;
+  }
+
+  if (state.chartType === 'area_line') return;
+  if (!hasColors && !hasCustomBarColors && !forceReset) return;
   hasCustomBarColors = hasColors;
 
-  mainSeries.setData(
-    state.renderedBars.map((b) => {
-      const base = {
-        time: b.time,
-        open: b.open,
-        high: b.high,
-        low: b.low,
-        close: b.close,
-      };
-      if (hasColors) {
-        const c = barColors.get(b.time);
-        if (c) {
-          base.color = c;
-          base.borderColor = c;
-          base.wickColor = c;
-        }
-      }
-      return base;
-    })
-  );
+  mainSeries.setData(buildSeriesData(barColors));
 }
 
 async function applyActiveIndicators() {
@@ -477,6 +750,7 @@ async function applyActiveIndicators() {
     rawCandles: state.rawCandles,
     bars: state.renderedBars,
     renkoBars: state.renkoBars,
+    indicatorStyle: state.appearance?.indicatorStyle || 'glossy_gradient',
     getCandlesForTimeframe: (tf) => {
       const resolvedTf = !tf || tf === 'chart' ? state.interval : tf;
       if (resolvedTf === state.interval) return state.rawCandles;
@@ -547,6 +821,14 @@ async function renderChartSeries() {
   indicatorManager.clearSeries(chart);
 
   if (mainSeries) {
+    if (candleStylePrimitive) {
+      try {
+        mainSeries.detachPrimitive(candleStylePrimitive);
+      } catch {
+        // Ignore
+      }
+      candleStylePrimitive = null;
+    }
     chart.removeSeries(mainSeries);
     mainSeries = null;
   }
@@ -598,37 +880,32 @@ async function renderChartSeries() {
   });
 
   const isRenko = state.chartType === 'renko';
-  mainSeries = chart.addCandlestickSeries({
-    upColor: '#059669',
-    downColor: '#e11d48',
-    borderVisible: !isRenko,
-    borderUpColor: '#059669',
-    borderDownColor: '#e11d48',
-    wickVisible: !isRenko,
-    wickUpColor: '#059669',
-    wickDownColor: '#e11d48',
-    priceLineVisible: !isRenko,
-    lastValueVisible: !isRenko,
-  });
+  const isArea = state.chartType === 'area_line';
+  const isBar = state.chartType === 'ohlc_bars';
+  const appCfg = state.appearance || DEFAULT_APPEARANCE;
+  const upCol = appCfg.upColor || '#059669';
+  const downCol = appCfg.downColor || '#e11d48';
+
+  if (isArea) {
+    mainSeries = chart.addAreaSeries(getSeriesStyleOptions(isRenko));
+  } else if (isBar) {
+    mainSeries = chart.addBarSeries(getSeriesStyleOptions(isRenko));
+  } else {
+    mainSeries = chart.addCandlestickSeries(getSeriesStyleOptions(isRenko));
+  }
 
   hasCustomBarColors = false;
-  mainSeries.setData(
-    state.renderedBars.map((b) => ({
-      time: b.time,
-      open: b.open,
-      high: b.high,
-      low: b.low,
-      close: b.close,
-    }))
-  );
+  lastBarColors = null;
+  mainSeries.setData(buildSeriesData(null));
+  syncCandleStylePrimitive();
 
   // On Renko, show a clean live price line at the actual latest market close
-  if (isRenko && state.rawCandles.length > 0) {
+  if (isRenko && appCfg.showPriceLine && state.rawCandles.length > 0) {
     const liveClose = state.meta.regularMarketPrice || state.rawCandles.at(-1).close;
     const prevClose = state.meta.previousClose || liveClose;
     mainSeries.createPriceLine({
       price: liveClose,
-      color: liveClose >= prevClose ? '#059669' : '#e11d48',
+      color: liveClose >= prevClose ? upCol : downCol,
       lineWidth: 1,
       lineStyle: window.LightweightCharts.LineStyle.Dashed,
       axisLabelVisible: true,
@@ -637,7 +914,7 @@ async function renderChartSeries() {
   }
 
   // Add subtle bottom Volume bars on Candlesticks & Heikin Ashi when volume exists
-  if (!isRenko) {
+  if (!isRenko && appCfg.showVolume) {
     const hasVolume = state.renderedBars.some((b) => b.volume > 0);
     if (hasVolume) {
       volumeSeries = chart.addHistogramSeries({
@@ -651,10 +928,15 @@ async function renderChartSeries() {
         state.renderedBars.map((b) => ({
           time: b.time,
           value: b.volume || 0,
-          color: b.close >= b.open ? 'rgba(5, 150, 105, 0.25)' : 'rgba(225, 29, 72, 0.25)',
+          color: b.close >= b.open ? hexToRgba(upCol, 0.25) : hexToRgba(downCol, 0.25),
         }))
       );
     }
+  }
+
+  // Refresh chart watermark text for current symbol/interval
+  if (chart) {
+    chart.applyOptions(buildChartOptionsFromAppearance());
   }
 
   await applyActiveIndicators();
@@ -751,7 +1033,38 @@ function setupEventListeners() {
   });
 
   document.getElementById('btn-theme-toggle').addEventListener('click', () => {
-    applyTheme(state.theme === 'light' ? 'dark' : 'light');
+    const currentMeta = getThemeMeta(state.theme);
+    applyTheme(currentMeta.isDark ? 'light' : 'dark');
+  });
+
+  document.getElementById('btn-appearance')?.addEventListener('click', () => {
+    ui.openAppearanceModal?.();
+  });
+
+  document.getElementById('btn-fullscreen')?.addEventListener('click', () => {
+    toggleFullscreen();
+  });
+
+  document.getElementById('btn-exit-fullscreen')?.addEventListener('click', () => {
+    setFullscreen(false);
+  });
+
+  // Sync browser native fullscreen exit (e.g., Esc key)
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement && state.isFullscreen) {
+      setFullscreen(false);
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    const tag = e.target?.tagName?.toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      toggleFullscreen();
+    } else if (e.key === 'Escape' && state.isFullscreen) {
+      setFullscreen(false);
+    }
   });
 
   // Slim desktop app rail quick actions
@@ -771,6 +1084,8 @@ function setupEventListeners() {
       if (action === 'search') ui.openSearchModal();
       else if (action === 'indicators') ui.openIndicatorsModal(state.activeIndicators);
       else if (action === 'settings') ui.openSettingsModal(state);
+      else if (action === 'appearance') ui.openAppearanceModal?.();
+      else if (action === 'fullscreen') toggleFullscreen();
       else if (action === 'fit' && chart) chart.timeScale().fitContent();
     });
   });
@@ -785,12 +1100,16 @@ function setupEventListeners() {
   document.getElementById('mob-btn-settings')?.addEventListener('click', () => {
     ui.openSettingsModal(state);
   });
+  document.getElementById('mob-btn-appearance')?.addEventListener('click', () => {
+    ui.openAppearanceModal?.();
+  });
 }
 
 function bootstrap() {
-  applyTheme(state.theme);
+  applyAppearance(state.appearance);
   ui.updateTimeframeUI(state.interval);
   ui.updateChartTypeUI(state.chartType);
+  ui.updateFullscreenUI?.(false);
   initChart();
   setupEventListeners();
   loadMarketData();

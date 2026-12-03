@@ -1,5 +1,5 @@
 /**
- * Indicator Registry & Chart Overlay Manager
+ * Indicator Registry, Glossy/Gradient Chart Overlays & Candlestick/Renko Style Renderer
  *
  * To add a new indicator:
  *   1. Create a new file in /indicators/ (e.g. ema.js)
@@ -34,19 +34,77 @@ export function getIndicatorDefinition(id) {
   return AVAILABLE_INDICATORS.find((ind) => ind.id === id) || null;
 }
 
+function parseColorRgb(colorStr) {
+  if (!colorStr || typeof colorStr !== 'string') return { r: 41, g: 98, b: 255, a: 1 };
+  const trimmed = colorStr.trim();
+  if (trimmed.startsWith('#')) {
+    const clean = trimmed.slice(1);
+    const full =
+      clean.length === 3
+        ? clean
+            .split('')
+            .map((c) => c + c)
+            .join('')
+        : clean.padEnd(6, '0').slice(0, 6);
+    const num = parseInt(full, 16);
+    if (Number.isFinite(num)) {
+      return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255, a: 1 };
+    }
+  }
+  const rgbMatch = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)/i.exec(trimmed);
+  if (rgbMatch) {
+    return {
+      r: Number(rgbMatch[1]),
+      g: Number(rgbMatch[2]),
+      b: Number(rgbMatch[3]),
+      a: rgbMatch[4] != null ? Number(rgbMatch[4]) : 1,
+    };
+  }
+  return { r: 41, g: 98, b: 255, a: 1 };
+}
+
+function colorWithAlpha(colorStr, alpha) {
+  const { r, g, b } = parseColorRgb(colorStr);
+  return `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(1, alpha))})`;
+}
+
+function shiftColorRgb(colorStr, delta, alpha = 1) {
+  const { r, g, b } = parseColorRgb(colorStr);
+  const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
+  return `rgba(${clamp(r + delta)}, ${clamp(g + delta)}, ${clamp(b + delta)}, ${alpha})`;
+}
+
+function drawRoundedRectPath(ctx, x, y, w, h, r) {
+  const radius = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  if (radius <= 0.5 || typeof ctx.roundRect !== 'function') {
+    ctx.rect(x, y, w, h);
+    return;
+  }
+  ctx.roundRect(x, y, w, h, radius);
+}
+
 /**
- * Lightweight Charts v4 Series Primitive for rendering translucent Zones
- * (Renko Brick Zones, Active Brick Band, Sweep/Surge/Structure/M-W Zones,
- * Open, Institution, Deflect, Reversal, CPR) and Band Fills.
+ * Lightweight Charts v4 Series Primitive for rendering 9 stylized Candle/Brick
+ * finishes (Glossy 3D, Gradient, Neon, Holographic, 3D Bevel, Liquid Pill,
+ * Metallic, Neobrutal, Laser Rim) + Hollow Candles mode.
  */
-class OverlayZonePrimitive {
+export class CandleStylePrimitive {
   constructor() {
     this._chart = null;
     this._series = null;
-    this._zones = [];
-    this._fills = [];
-    this._wicks = [];
-    this._velocityBars = [];
+    this._bars = [];
+    this._barColors = null;
+    this._options = {
+      candleStyle: 'glossy',
+      isRenko: true,
+      isHollowCandles: false,
+      upColor: '#059669',
+      downColor: '#e11d48',
+      hollowUp: false,
+      showWicks: true,
+      showBorders: true,
+    };
   }
 
   attached({ chart, series }) {
@@ -59,20 +117,417 @@ class OverlayZonePrimitive {
     this._series = null;
   }
 
-  setOverlays(zones = [], fills = [], wicks = [], velocityBars = []) {
+  setData(bars = [], options = {}, barColors = null) {
+    this._bars = Array.isArray(bars) ? bars : [];
+    this._options = { ...this._options, ...(options || {}) };
+    this._barColors = barColors instanceof Map ? barColors : null;
+  }
+
+  paneViews() {
+    if (!this._chart || !this._series || this._bars.length === 0) return [];
+    const { candleStyle } = this._options;
+    if (!candleStyle || candleStyle === 'classic') return [];
+
+    const chart = this._chart;
+    const series = this._series;
+    const bars = this._bars;
+    const opts = this._options;
+    const barColors = this._barColors;
+
+    return [
+      {
+        zOrder: () => 'normal',
+        renderer: () => ({
+          draw: (target) => {
+            target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
+              const timeScale = chart.timeScale();
+              const maxW = mediaSize?.width || 4000;
+              const visible = [];
+
+              for (let i = 0; i < bars.length; i++) {
+                const b = bars[i];
+                const x = timeScale.timeToCoordinate(b.time);
+                if (x == null || x < -36 || x > maxW + 36) continue;
+                visible.push({ bar: b, x, idx: i });
+              }
+
+              if (visible.length === 0) return;
+
+              let estSpacing = 8;
+              if (visible.length >= 2) {
+                let sum = 0;
+                let cnt = 0;
+                for (let i = 1; i < Math.min(visible.length, 40); i++) {
+                  const d = Math.abs(visible[i].x - visible[i - 1].x);
+                  if (d > 0.5 && d < 80) {
+                    sum += d;
+                    cnt++;
+                  }
+                }
+                if (cnt > 0) estSpacing = sum / cnt;
+              } else {
+                const optSpacing = timeScale.options?.()?.barSpacing;
+                if (Number.isFinite(optSpacing) && optSpacing > 1) estSpacing = optSpacing;
+              }
+
+              const style = opts.candleStyle;
+              const widthRatio = opts.isRenko ? 0.84 : 0.72;
+              const barW = Math.max(2, Math.min(34, estSpacing * widthRatio));
+              const halfW = barW / 2;
+
+              const isGlossy = style === 'glossy';
+              const isGradient = style === 'gradient';
+              const isNeon = style === 'neon';
+              const isHolo = style === 'holographic';
+              const isBevel = style === 'bevel_3d';
+              const isPill = style === 'glass_pill';
+              const isMetal = style === 'brushed_metal';
+              const isBrutal = style === 'sketch_brutal';
+              const isOutlineGlow = style === 'outline_glow';
+              const isAuroraPrism = style === 'aurora_prism';
+              const isCrystal = style === 'obsidian_crystal';
+              const isCyberScan = style === 'cyber_scan';
+              const isVelvet = style === 'velvet_matte';
+              const isDualCore = style === 'dual_core';
+
+              let radius = Math.min(4, barW * 0.22);
+              if (isGradient || isMetal || isCyberScan) radius = Math.min(2.5, barW * 0.16);
+              else if (isBevel || isBrutal || isCrystal) radius = 1.4;
+              else if (isPill || isVelvet) radius = Math.min(halfW, 7);
+
+              const showWicks = Boolean(opts.showWicks) && !opts.isRenko;
+              const showBorders =
+                isGlossy ||
+                isNeon ||
+                isHolo ||
+                isPill ||
+                isMetal ||
+                isBrutal ||
+                isOutlineGlow ||
+                isAuroraPrism ||
+                isCrystal ||
+                isCyberScan ||
+                isVelvet ||
+                isDualCore ||
+                (opts.isRenko ? Boolean(opts.hollowUp) : Boolean(opts.showBorders));
+
+              ctx.save();
+
+              for (let i = 0; i < visible.length; i++) {
+                const { bar, x, idx } = visible[i];
+                const yOpen = series.priceToCoordinate(bar.open);
+                const yClose = series.priceToCoordinate(bar.close);
+                const yHigh = series.priceToCoordinate(bar.high);
+                const yLow = series.priceToCoordinate(bar.low);
+                if (yOpen == null || yClose == null) continue;
+
+                const isCandleUp = bar.close >= bar.open;
+                const isTrendUp = opts.isHollowCandles
+                  ? bar.isTrendUp !== undefined
+                    ? bar.isTrendUp
+                    : idx === 0
+                      ? isCandleUp
+                      : bar.close >= bars[idx - 1].close
+                  : isCandleUp;
+
+                const overrideCol = barColors ? barColors.get(bar.time) : null;
+                const baseCol = overrideCol || (isTrendUp ? opts.upColor : opts.downColor);
+
+                const bodyTop = Math.min(yOpen, yClose);
+                const bodyBot = Math.max(yOpen, yClose);
+                const bodyH = Math.max(2, bodyBot - bodyTop);
+                const left = x - halfW;
+
+                // 1. Wicks (Candlesticks / Heikin Ashi / Hollow Candles)
+                if (showWicks && yHigh != null && yLow != null) {
+                  ctx.save();
+                  ctx.strokeStyle = isBrutal
+                    ? '#0f172a'
+                    : isNeon || isOutlineGlow
+                      ? shiftColorRgb(baseCol, 55, 0.96)
+                      : shiftColorRgb(baseCol, 18, 0.9);
+                  ctx.lineWidth = Math.max(1, Math.min(2.2, barW * 0.16));
+                  if ((isNeon || isOutlineGlow) && barW >= 4) {
+                    ctx.shadowColor = colorWithAlpha(baseCol, 0.65);
+                    ctx.shadowBlur = 6;
+                  }
+                  if (yHigh < bodyTop - 0.5) {
+                    ctx.beginPath();
+                    ctx.moveTo(x, yHigh);
+                    ctx.lineTo(x, bodyTop);
+                    ctx.stroke();
+                  }
+                  if (yLow > bodyBot + 0.5) {
+                    ctx.beginPath();
+                    ctx.moveTo(x, bodyBot);
+                    ctx.lineTo(x, yLow);
+                    ctx.stroke();
+                  }
+                  ctx.restore();
+                }
+
+                // Neobrutal hard offset ink shadow
+                if (isBrutal && barW >= 3) {
+                  ctx.save();
+                  ctx.fillStyle = 'rgba(10, 14, 23, 0.85)';
+                  ctx.fillRect(left + 2, bodyTop + 2, barW, bodyH);
+                  ctx.restore();
+                }
+
+                // Determine hollowness
+                const isHollow = opts.isHollowCandles
+                  ? isCandleUp && !overrideCol
+                  : Boolean(opts.hollowUp && isCandleUp && !overrideCol);
+
+                // 2. Body Gradient / Finish
+                const grad =
+                  isAuroraPrism || isCrystal
+                    ? ctx.createLinearGradient(left, bodyTop, left + barW, bodyBot)
+                    : ctx.createLinearGradient(left, bodyTop, left, bodyBot);
+
+                if (isHolo) {
+                  if (isTrendUp) {
+                    grad.addColorStop(0, '#38bdf8');
+                    grad.addColorStop(0.35, shiftColorRgb(baseCol, 45, 0.96));
+                    grad.addColorStop(0.7, '#a855f7');
+                    grad.addColorStop(1, '#2dd4bf');
+                  } else {
+                    grad.addColorStop(0, '#fb7185');
+                    grad.addColorStop(0.35, shiftColorRgb(baseCol, 35, 0.96));
+                    grad.addColorStop(0.7, '#f59e0b');
+                    grad.addColorStop(1, '#ec4899');
+                  }
+                } else if (isAuroraPrism) {
+                  if (isTrendUp) {
+                    grad.addColorStop(0, '#34d399');
+                    grad.addColorStop(0.45, '#06b6d4');
+                    grad.addColorStop(1, '#6366f1');
+                  } else {
+                    grad.addColorStop(0, '#fb7185');
+                    grad.addColorStop(0.45, '#f43f5e');
+                    grad.addColorStop(1, '#9333ea');
+                  }
+                } else if (isCrystal) {
+                  grad.addColorStop(0, shiftColorRgb(baseCol, 78, 0.96));
+                  grad.addColorStop(0.45, shiftColorRgb(baseCol, 8, 0.92));
+                  grad.addColorStop(1, shiftColorRgb(baseCol, -62, 0.98));
+                } else if (isCyberScan) {
+                  grad.addColorStop(0, shiftColorRgb(baseCol, 30, 0.72));
+                  grad.addColorStop(1, shiftColorRgb(baseCol, -35, 0.78));
+                } else if (isVelvet) {
+                  grad.addColorStop(0, shiftColorRgb(baseCol, 18, 0.96));
+                  grad.addColorStop(0.55, shiftColorRgb(baseCol, -8, 0.96));
+                  grad.addColorStop(1, shiftColorRgb(baseCol, -26, 0.98));
+                } else if (isDualCore) {
+                  grad.addColorStop(0, shiftColorRgb(baseCol, -52, 0.92));
+                  grad.addColorStop(1, shiftColorRgb(baseCol, -72, 0.96));
+                } else if (isNeon) {
+                  grad.addColorStop(0, shiftColorRgb(baseCol, 70, 0.98));
+                  grad.addColorStop(0.5, shiftColorRgb(baseCol, 8, 0.92));
+                  grad.addColorStop(1, shiftColorRgb(baseCol, -45, 0.96));
+                } else if (isMetal) {
+                  grad.addColorStop(0, shiftColorRgb(baseCol, 55, 0.98));
+                  grad.addColorStop(0.28, shiftColorRgb(baseCol, -12, 0.98));
+                  grad.addColorStop(0.52, shiftColorRgb(baseCol, 42, 0.98));
+                  grad.addColorStop(0.78, shiftColorRgb(baseCol, -28, 0.98));
+                  grad.addColorStop(1, shiftColorRgb(baseCol, 18, 0.98));
+                } else if (isPill) {
+                  grad.addColorStop(0, colorWithAlpha(baseCol, 0.56));
+                  grad.addColorStop(0.5, colorWithAlpha(baseCol, 0.34));
+                  grad.addColorStop(1, shiftColorRgb(baseCol, 28, 0.72));
+                } else if (isGlossy || isBevel) {
+                  grad.addColorStop(0, shiftColorRgb(baseCol, 46, 0.98));
+                  grad.addColorStop(0.48, shiftColorRgb(baseCol, 0, 0.96));
+                  grad.addColorStop(1, shiftColorRgb(baseCol, -42, 0.98));
+                } else {
+                  grad.addColorStop(0, shiftColorRgb(baseCol, 34, 0.96));
+                  grad.addColorStop(1, shiftColorRgb(baseCol, -36, 0.98));
+                }
+
+                ctx.save();
+                if ((isNeon || isOutlineGlow || isAuroraPrism) && barW >= 3.5) {
+                  ctx.shadowColor = colorWithAlpha(baseCol, isOutlineGlow ? 0.78 : 0.62);
+                  ctx.shadowBlur = Math.min(13, barW * 1.05);
+                }
+
+                drawRoundedRectPath(ctx, left, bodyTop, barW, bodyH, radius);
+                if (isOutlineGlow) {
+                  ctx.fillStyle = colorWithAlpha(baseCol, isHollow ? 0.06 : 0.18);
+                  ctx.fill();
+                } else if (isHollow) {
+                  ctx.fillStyle = colorWithAlpha(baseCol, 0.12);
+                  ctx.fill();
+                } else if (isBrutal) {
+                  ctx.fillStyle = shiftColorRgb(baseCol, 14, 1);
+                  ctx.fill();
+                } else {
+                  ctx.fillStyle = grad;
+                  ctx.fill();
+                }
+                ctx.restore();
+
+                // 3. Glossy / Liquid Pill / Holographic / Aurora Top Specular Sheen
+                if ((isGlossy || isPill || isHolo || isAuroraPrism) && !isHollow && !isOutlineGlow && barW >= 4 && bodyH >= 5) {
+                  ctx.save();
+                  drawRoundedRectPath(ctx, left + 0.6, bodyTop + 0.6, barW - 1.2, bodyH - 1.2, Math.max(0, radius - 0.5));
+                  ctx.clip();
+
+                  const sheenH = Math.max(2, bodyH * 0.48);
+                  const sheenGrad = ctx.createLinearGradient(0, bodyTop, 0, bodyTop + sheenH);
+                  sheenGrad.addColorStop(0, isPill ? 'rgba(255, 255, 255, 0.62)' : 'rgba(255, 255, 255, 0.44)');
+                  sheenGrad.addColorStop(0.55, 'rgba(255, 255, 255, 0.14)');
+                  sheenGrad.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
+                  ctx.fillStyle = sheenGrad;
+                  ctx.fillRect(left, bodyTop, barW, sheenH);
+
+                  if (barW >= 8) {
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+                    ctx.beginPath();
+                    ctx.moveTo(left + 1, bodyTop + 1);
+                    ctx.lineTo(left + barW * 0.55, bodyTop + 1);
+                    ctx.lineTo(left + 1, bodyTop + Math.min(bodyH * 0.65, 14));
+                    ctx.closePath();
+                    ctx.fill();
+                  }
+                  ctx.restore();
+                }
+
+                // 3B. 3D Bevel Isometric Right Side & Top Facet
+                if (isBevel && !isHollow && barW >= 5 && bodyH >= 4) {
+                  ctx.save();
+                  const extrudeW = Math.max(1.5, Math.min(4, barW * 0.24));
+                  const topFacetH = Math.max(1.5, Math.min(3.5, bodyH * 0.22));
+                  ctx.fillStyle = shiftColorRgb(baseCol, 72, 0.85);
+                  ctx.fillRect(left, bodyTop, barW, topFacetH);
+                  ctx.fillStyle = shiftColorRgb(baseCol, -68, 0.92);
+                  ctx.fillRect(left + barW - extrudeW, bodyTop, extrudeW, bodyH);
+                  ctx.restore();
+                }
+
+                // 3C. Crystal Facet Cut-Gem Diagonal Reflection
+                if (isCrystal && !isHollow && barW >= 5 && bodyH >= 6) {
+                  ctx.save();
+                  ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+                  ctx.beginPath();
+                  ctx.moveTo(left + 1, bodyTop + 1);
+                  ctx.lineTo(left + barW - 1, bodyTop + 1);
+                  ctx.lineTo(left + barW * 0.55, bodyTop + bodyH * 0.48);
+                  ctx.lineTo(left + 1, bodyTop + bodyH * 0.28);
+                  ctx.closePath();
+                  ctx.fill();
+                  ctx.restore();
+                }
+
+                // 3D. Cyber Grid Scanlines + Top/Bottom Laser Caps
+                if (isCyberScan && !isHollow && barW >= 4) {
+                  ctx.save();
+                  ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+                  for (let sy = bodyTop + 2; sy < bodyBot - 2; sy += 3.5) {
+                    ctx.fillRect(left + 1, sy, barW - 2, 1);
+                  }
+                  ctx.fillStyle = shiftColorRgb(baseCol, 85, 0.98);
+                  ctx.fillRect(left, bodyTop, barW, 2);
+                  ctx.fillRect(left, bodyBot - 2, barW, 2);
+                  ctx.restore();
+                }
+
+                // 3E. Dual Plasma Glowing Inner Core
+                if (isDualCore && !isHollow && barW >= 5 && bodyH >= 6) {
+                  ctx.save();
+                  const padX = Math.max(1.5, barW * 0.24);
+                  const padY = Math.max(1.5, Math.min(4, bodyH * 0.16));
+                  const coreW = Math.max(1.5, barW - padX * 2);
+                  const coreH = Math.max(2, bodyH - padY * 2);
+                  ctx.shadowColor = shiftColorRgb(baseCol, 70, 0.9);
+                  ctx.shadowBlur = 6;
+                  ctx.fillStyle = shiftColorRgb(baseCol, 85, 0.95);
+                  drawRoundedRectPath(ctx, left + padX, bodyTop + padY, coreW, coreH, Math.max(1, radius * 0.5));
+                  ctx.fill();
+                  ctx.restore();
+                }
+
+                // 4. Crisp Rim / Specular Border
+                if (showBorders || isHollow) {
+                  ctx.save();
+                  drawRoundedRectPath(ctx, left, bodyTop, barW, bodyH, radius);
+                  ctx.lineWidth = isBrutal || isOutlineGlow || isHollow ? 1.5 : 1;
+                  ctx.strokeStyle = isBrutal
+                    ? '#0b0f18'
+                    : isOutlineGlow || isNeon || isCyberScan || isDualCore
+                      ? shiftColorRgb(baseCol, 85, 0.98)
+                      : isPill || isCrystal
+                        ? 'rgba(255, 255, 255, 0.58)'
+                        : isVelvet
+                          ? 'rgba(255, 255, 255, 0.24)'
+                          : isGlossy || isHolo || isAuroraPrism
+                            ? shiftColorRgb(baseCol, 55, 0.72)
+                            : shiftColorRgb(baseCol, -18, 0.82);
+                  ctx.stroke();
+                  ctx.restore();
+                }
+              }
+
+              ctx.restore();
+            });
+          },
+        }),
+      },
+    ];
+  }
+}
+
+/**
+ * Lightweight Charts v4 Series Primitive for rendering Glossy/Gradient Zones,
+ * Band Fills, Line Glow Ribbons, Synthetic Wicks, and Velocity Histograms.
+ */
+class OverlayZonePrimitive {
+  constructor() {
+    this._chart = null;
+    this._series = null;
+    this._zones = [];
+    this._fills = [];
+    this._wicks = [];
+    this._velocityBars = [];
+    this._lines = [];
+    this._styleMode = 'glossy_gradient';
+  }
+
+  attached({ chart, series }) {
+    this._chart = chart;
+    this._series = series;
+  }
+
+  detached() {
+    this._chart = null;
+    this._series = null;
+  }
+
+  setOverlays(zones = [], fills = [], wicks = [], velocityBars = [], lines = [], styleMode = 'glossy_gradient') {
     this._zones = Array.isArray(zones) ? zones : [];
     this._fills = Array.isArray(fills) ? fills : [];
     this._wicks = Array.isArray(wicks) ? wicks : [];
     this._velocityBars = Array.isArray(velocityBars) ? velocityBars : [];
+    this._lines = Array.isArray(lines) ? lines : [];
+    this._styleMode = styleMode || 'glossy_gradient';
   }
 
   paneViews() {
     if (!this._chart || !this._series) return [];
+    const mode = this._styleMode || 'glossy_gradient';
+    const isClassic = mode === 'classic';
+    const isHairline = mode === 'minimal_hairline';
+    const isNeonLaser = mode === 'neon_laser';
+    const isAuroraMist = mode === 'aurora_mist';
+    const isFrosted = mode === 'frosted_hud';
+    const isPrismHolo = mode === 'prism_hologram';
+    const isGlossy = !isClassic && !isHairline;
+
     if (
       this._zones.length === 0 &&
       this._fills.length === 0 &&
       this._wicks.length === 0 &&
-      this._velocityBars.length === 0
+      this._velocityBars.length === 0 &&
+      (!isGlossy || this._lines.length === 0)
     ) {
       return [];
     }
@@ -83,6 +538,7 @@ class OverlayZonePrimitive {
     const fills = this._fills;
     const wicks = this._wicks;
     const velocityBars = this._velocityBars;
+    const lines = this._lines;
 
     return [
       {
@@ -94,7 +550,7 @@ class OverlayZonePrimitive {
               const maxW = mediaSize?.width || 4000;
               const maxH = mediaSize?.height || 600;
 
-              // 1. Draw Band Fills (Step ST / ST1 / ST2 / EMA Cloud)
+              // 1. Draw Band Fills (Step ST / ST1 / ST2 / EMA Cloud) with Multi-Stop Gradient
               for (const fill of fills) {
                 const pts = fill.points;
                 if (!Array.isArray(pts) || pts.length < 2) continue;
@@ -108,16 +564,49 @@ class OverlayZonePrimitive {
                     return;
                   }
                   ctx.save();
-                  ctx.fillStyle = runColor;
                   ctx.beginPath();
+                  let minY = Infinity;
+                  let maxY = -Infinity;
                   ctx.moveTo(run[0].x, run[0].y1);
-                  for (let k = 1; k < run.length; k++) {
-                    ctx.lineTo(run[k].x, run[k].y1);
+                  for (let k = 0; k < run.length; k++) {
+                    const pt = run[k];
+                    if (pt.y1 < minY) minY = pt.y1;
+                    if (pt.y2 < minY) minY = pt.y2;
+                    if (pt.y1 > maxY) maxY = pt.y1;
+                    if (pt.y2 > maxY) maxY = pt.y2;
+                    if (k > 0) ctx.lineTo(pt.x, pt.y1);
                   }
                   for (let k = run.length - 1; k >= 0; k--) {
                     ctx.lineTo(run[k].x, run[k].y2);
                   }
                   ctx.closePath();
+
+                  if (isGlossy && Number.isFinite(minY) && Number.isFinite(maxY) && maxY - minY > 2) {
+                    const baseAlpha = parseColorRgb(runColor).a || 0.18;
+                    const grad = ctx.createLinearGradient(0, minY, 0, maxY);
+                    if (isPrismHolo) {
+                      grad.addColorStop(0, 'rgba(56, 189, 248, 0.24)');
+                      grad.addColorStop(0.5, colorWithAlpha(runColor, Math.max(0.08, baseAlpha * 0.85)));
+                      grad.addColorStop(1, 'rgba(168, 85, 247, 0.24)');
+                    } else if (isAuroraMist) {
+                      grad.addColorStop(0, shiftColorRgb(runColor, 48, Math.min(0.46, baseAlpha * 1.9)));
+                      grad.addColorStop(0.5, colorWithAlpha(runColor, Math.max(0.07, baseAlpha * 0.75)));
+                      grad.addColorStop(1, shiftColorRgb(runColor, -15, Math.min(0.36, baseAlpha * 1.55)));
+                    } else if (isFrosted) {
+                      grad.addColorStop(0, 'rgba(255, 255, 255, 0.22)');
+                      grad.addColorStop(0.45, colorWithAlpha(runColor, baseAlpha * 0.9));
+                      grad.addColorStop(1, colorWithAlpha(runColor, Math.max(0.06, baseAlpha * 0.45)));
+                    } else {
+                      grad.addColorStop(0, shiftColorRgb(runColor, 35, Math.min(0.38, baseAlpha * 1.65)));
+                      grad.addColorStop(0.5, colorWithAlpha(runColor, Math.max(0.05, baseAlpha * 0.55)));
+                      grad.addColorStop(1, shiftColorRgb(runColor, -20, Math.min(0.34, baseAlpha * 1.45)));
+                    }
+                    ctx.fillStyle = grad;
+                  } else if (isHairline) {
+                    ctx.fillStyle = colorWithAlpha(runColor, 0.08);
+                  } else {
+                    ctx.fillStyle = runColor;
+                  }
                   ctx.fill();
                   ctx.restore();
                   run = [];
@@ -151,7 +640,86 @@ class OverlayZonePrimitive {
                 flushRun();
               }
 
-              // 2. Draw Bottom-Pane Brick Velocity Histogram Strip (overlays cleanly without squashing prices)
+              // 1B. Stylized Line Aura & Mist Ribbon for Indicator Lines
+              if (isGlossy && lines.length > 0) {
+                for (const line of lines) {
+                  const pts = line.data;
+                  if (!Array.isArray(pts) || pts.length < 2) continue;
+
+                  const coords = [];
+                  let minY = Infinity;
+                  let maxY = -Infinity;
+                  for (let i = 0; i < pts.length; i++) {
+                    const pt = pts[i];
+                    if (!Number.isFinite(pt.value)) continue;
+                    const x = timeScale.timeToCoordinate(pt.time);
+                    const y = series.priceToCoordinate(pt.value);
+                    if (x == null || y == null) continue;
+                    if (x < -80 || x > maxW + 80) continue;
+                    coords.push({ x, y });
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                  }
+                  if (coords.length < 2) continue;
+
+                  const lineCol = line.color || '#2962ff';
+
+                  // Subtle gradient mist under the line
+                  ctx.save();
+                  const depthMult = isAuroraMist ? 1.85 : isFrosted ? 1.25 : 1;
+                  const ribbonDepth = Math.min(72, Math.max(18, ((maxY - minY) * 0.25 + 22) * depthMult));
+                  const grad = ctx.createLinearGradient(0, minY, 0, Math.min(maxH, maxY + ribbonDepth));
+                  if (isPrismHolo) {
+                    grad.addColorStop(0, 'rgba(56, 189, 248, 0.18)');
+                    grad.addColorStop(0.5, 'rgba(168, 85, 247, 0.08)');
+                    grad.addColorStop(1, 'rgba(236, 72, 153, 0)');
+                  } else {
+                    grad.addColorStop(0, colorWithAlpha(lineCol, isAuroraMist ? 0.22 : 0.14));
+                    grad.addColorStop(0.55, colorWithAlpha(lineCol, isAuroraMist ? 0.08 : 0.04));
+                    grad.addColorStop(1, colorWithAlpha(lineCol, 0));
+                  }
+
+                  ctx.beginPath();
+                  ctx.moveTo(coords[0].x, coords[0].y);
+                  for (let k = 1; k < coords.length; k++) {
+                    ctx.lineTo(coords[k].x, coords[k].y);
+                  }
+                  ctx.lineTo(coords[coords.length - 1].x, Math.min(maxH, coords[coords.length - 1].y + ribbonDepth));
+                  for (let k = coords.length - 1; k >= 0; k--) {
+                    ctx.lineTo(coords[k].x, Math.min(maxH, coords[k].y + ribbonDepth));
+                  }
+                  ctx.closePath();
+                  ctx.fillStyle = grad;
+                  ctx.fill();
+                  ctx.restore();
+
+                  // Luminous Halo along the line stroke
+                  ctx.save();
+                  ctx.beginPath();
+                  ctx.moveTo(coords[0].x, coords[0].y);
+                  for (let k = 1; k < coords.length; k++) {
+                    ctx.lineTo(coords[k].x, coords[k].y);
+                  }
+                  if (isPrismHolo) {
+                    const strokeGrad = ctx.createLinearGradient(0, 0, maxW, 0);
+                    strokeGrad.addColorStop(0, 'rgba(56, 189, 248, 0.52)');
+                    strokeGrad.addColorStop(0.5, 'rgba(168, 85, 247, 0.52)');
+                    strokeGrad.addColorStop(1, 'rgba(45, 212, 191, 0.52)');
+                    ctx.strokeStyle = strokeGrad;
+                  } else {
+                    ctx.strokeStyle = shiftColorRgb(lineCol, isNeonLaser ? 85 : 55, isNeonLaser ? 0.52 : 0.32);
+                  }
+                  ctx.lineWidth = (line.lineWidth || 2) + (isNeonLaser ? 5.5 : 3.5);
+                  ctx.lineCap = 'round';
+                  ctx.lineJoin = 'round';
+                  ctx.shadowColor = colorWithAlpha(lineCol, isNeonLaser ? 0.85 : 0.55);
+                  ctx.shadowBlur = isNeonLaser ? 14 : 8;
+                  ctx.stroke();
+                  ctx.restore();
+                }
+              }
+
+              // 2. Draw Bottom-Pane Brick Velocity Histogram Strip (Glossy Gradient Caps)
               if (velocityBars.length > 0) {
                 const stripMaxH = Math.min(54, Math.max(26, maxH * 0.11));
                 const baseY = maxH - 2;
@@ -181,14 +749,24 @@ class OverlayZonePrimitive {
                   ctx.save();
                   for (const { x, vb } of coords) {
                     const h = Math.max(3, Math.min(stripMaxH, (vb.ratio ?? 0.25) * stripMaxH));
-                    ctx.fillStyle = vb.color;
-                    ctx.fillRect(x - barW / 2, baseY - h, barW, h);
+                    const topY = baseY - h;
+                    if (isGlossy) {
+                      const grad = ctx.createLinearGradient(0, topY, 0, baseY);
+                      grad.addColorStop(0, shiftColorRgb(vb.color, 40, 0.92));
+                      grad.addColorStop(1, colorWithAlpha(vb.color, 0.28));
+                      ctx.fillStyle = grad;
+                      drawRoundedRectPath(ctx, x - barW / 2, topY, barW, h, Math.min(2.5, barW / 2));
+                      ctx.fill();
+                    } else {
+                      ctx.fillStyle = vb.color;
+                      ctx.fillRect(x - barW / 2, topY, barW, h);
+                    }
                   }
                   ctx.restore();
                 }
               }
 
-              // 3. Draw Synthetic Intra-Brick Wicks (behind/on Renko Bricks or Candlestick extremes)
+              // 3. Draw Synthetic Intra-Brick Wicks
               if (wicks.length > 0) {
                 ctx.save();
                 for (const w of wicks) {
@@ -230,7 +808,7 @@ class OverlayZonePrimitive {
                 ctx.restore();
               }
 
-              // 4. Draw Zones, Shadow Bricks, Structure Break Lines & CPR Boxes
+              // 4. Draw Zones, Shadow Bricks, Red Bar Zones & CPR Boxes (Glossy Gradient Finish)
               for (const z of zones) {
                 const x1 = timeScale.timeToCoordinate(z.x1);
                 if (x1 == null) continue;
@@ -263,23 +841,53 @@ class OverlayZonePrimitive {
 
                 const topPx = Math.min(yTop, yBot);
                 const heightPx = Math.max(1, Math.abs(yBot - yTop));
+                const zoneW = right - left;
 
                 if (z.fillColor) {
                   ctx.save();
-                  ctx.fillStyle = z.fillColor;
-                  ctx.fillRect(left, topPx, right - left, heightPx);
+                  if (isGlossy) {
+                    const baseAlpha = Math.max(0.12, parseColorRgb(z.fillColor).a || 0.22);
+                    const grad = ctx.createLinearGradient(left, topPx, right, topPx + heightPx);
+                    grad.addColorStop(0, shiftColorRgb(z.fillColor, 45, Math.min(0.45, baseAlpha * 1.45)));
+                    grad.addColorStop(0.5, colorWithAlpha(z.fillColor, baseAlpha * 0.92));
+                    grad.addColorStop(1, shiftColorRgb(z.fillColor, -20, Math.max(0.06, baseAlpha * 0.45)));
+                    ctx.fillStyle = grad;
+                    drawRoundedRectPath(ctx, left, topPx, zoneW, heightPx, z.isShadowBox ? 5 : 3);
+                    ctx.fill();
+
+                    // Top Glossy Specular Highlight Edge
+                    if (heightPx >= 6 && zoneW >= 12) {
+                      const sheenGrad = ctx.createLinearGradient(left, topPx, left, topPx + Math.min(heightPx * 0.45, 16));
+                      sheenGrad.addColorStop(0, 'rgba(255, 255, 255, 0.34)');
+                      sheenGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+                      ctx.fillStyle = sheenGrad;
+                      ctx.fillRect(left + 1, topPx + 1, Math.max(0, zoneW - 2), Math.min(heightPx * 0.45, 16));
+                    }
+                  } else {
+                    ctx.fillStyle = z.fillColor;
+                    ctx.fillRect(left, topPx, zoneW, heightPx);
+                  }
                   ctx.restore();
                 }
 
                 if (z.lineColor && z.lineColor !== 'transparent') {
                   ctx.save();
-                  ctx.strokeStyle = z.lineColor;
+                  ctx.strokeStyle = isGlossy ? shiftColorRgb(z.lineColor, 28, 0.92) : z.lineColor;
                   ctx.lineWidth = z.lineWidth || 2;
+                  if (isGlossy) {
+                    ctx.shadowColor = colorWithAlpha(z.lineColor, 0.42);
+                    ctx.shadowBlur = 6;
+                  }
                   if (z.dashed) {
                     ctx.setLineDash(z.isShadowBox ? [4, 3] : [5, 4]);
                   }
                   if (z.showBorder) {
-                    ctx.strokeRect(left, topPx, right - left, heightPx);
+                    if (isGlossy) {
+                      drawRoundedRectPath(ctx, left, topPx, zoneW, heightPx, z.isShadowBox ? 5 : 3);
+                      ctx.stroke();
+                    } else {
+                      ctx.strokeRect(left, topPx, zoneW, heightPx);
+                    }
                   } else {
                     if (z.showTop) {
                       ctx.beginPath();
@@ -305,10 +913,14 @@ class OverlayZonePrimitive {
 
                 const isEdgeLabel = z.labelPos === 'above' || z.labelPos === 'below';
                 const isCenterLabel = z.labelPos === 'center';
-                if (z.label && right - left >= 24 && (isEdgeLabel || heightPx >= 13)) {
+                if (z.label && zoneW >= 24 && (isEdgeLabel || heightPx >= 13)) {
                   ctx.save();
-                  ctx.font = '600 10.5px -apple-system, BlinkMacSystemFont, "Trebuchet MS", sans-serif';
+                  ctx.font = '600 10.5px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
                   ctx.fillStyle = z.labelColor || z.lineColor || '#131722';
+                  if (isGlossy) {
+                    ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+                    ctx.shadowBlur = 4;
+                  }
 
                   if (isCenterLabel) {
                     ctx.textAlign = 'center';
@@ -392,6 +1004,7 @@ export class IndicatorManager {
     buildRenkoForIndicator,
     getCandlesForTimeframe,
     activeIndicators,
+    indicatorStyle = 'glossy_gradient',
   }) {
     this.clearSeries(chart);
     if (!chart || !mainSeries || !Array.isArray(bars) || bars.length === 0) {
@@ -404,6 +1017,7 @@ export class IndicatorManager {
     const allFills = [];
     const allWicks = [];
     const allVelocityBars = [];
+    const allLines = [];
     let mergedBarColors = null;
     let dashboardData = null;
     let matrixData = null;
@@ -427,7 +1041,7 @@ export class IndicatorManager {
       for (const line of output.lines || []) {
         const lineSeries = chart.addLineSeries({
           color: line.color,
-          lineWidth: line.lineWidth || 2,
+          lineWidth: indicatorStyle === 'minimal_hairline' ? 1 : (line.lineWidth || 2),
           lineType: line.lineType ?? 0,
           lineStyle: line.lineStyle ?? 0,
           priceLineVisible: false,
@@ -436,6 +1050,7 @@ export class IndicatorManager {
         });
         lineSeries.setData(line.data);
         this.seriesRefs.push(lineSeries);
+        allLines.push(line);
       }
 
       for (const pl of output.priceLines || []) {
@@ -474,14 +1089,16 @@ export class IndicatorManager {
       }
     }
 
+    const isStyledLines = indicatorStyle !== 'classic' && indicatorStyle !== 'minimal_hairline';
     if (
       allZones.length > 0 ||
       allFills.length > 0 ||
       allWicks.length > 0 ||
-      allVelocityBars.length > 0
+      allVelocityBars.length > 0 ||
+      (isStyledLines && allLines.length > 0)
     ) {
       this.primitive = new OverlayZonePrimitive();
-      this.primitive.setOverlays(allZones, allFills, allWicks, allVelocityBars);
+      this.primitive.setOverlays(allZones, allFills, allWicks, allVelocityBars, allLines, indicatorStyle);
       this.primitiveSeries = mainSeries;
       if (typeof mainSeries.attachPrimitive === 'function') {
         mainSeries.attachPrimitive(this.primitive);

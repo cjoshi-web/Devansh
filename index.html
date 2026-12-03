@@ -28,7 +28,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/css/style.css" />
@@ -151,6 +151,26 @@
             <span class="pwa-install-text">Install App</span>
           </button>
           <button
+            id="btn-appearance"
+            class="tv-btn tv-appearance-btn"
+            type="button"
+            title="Theme & Appearance Studio"
+            aria-label="Theme and Appearance Studio"
+          >
+            <span class="tv-icon" id="icon-appearance"></span>
+            <span class="btn-label desktop-only-inline">Themes</span>
+          </button>
+          <button
+            id="btn-fullscreen"
+            class="tv-btn tv-appearance-btn"
+            type="button"
+            title="Fullscreen Chart (F)"
+            aria-label="Toggle Fullscreen Chart"
+          >
+            <span class="tv-icon" id="icon-fullscreen"></span>
+            <span class="btn-label desktop-only-inline">Fullscreen</span>
+          </button>
+          <button
             id="btn-theme-toggle"
             class="tv-btn tv-icon-only"
             type="button"
@@ -231,6 +251,24 @@
           <button
             type="button"
             class="rail-btn"
+            data-rail-action="appearance"
+            title="Theme & Appearance Studio"
+            aria-label="Theme and Appearance Studio"
+          >
+            <span class="rail-icon" id="rail-icon-appearance"></span>
+          </button>
+          <button
+            type="button"
+            class="rail-btn"
+            data-rail-action="fullscreen"
+            title="Fullscreen Chart (F)"
+            aria-label="Fullscreen Chart"
+          >
+            <span class="rail-icon" id="rail-icon-fullscreen"></span>
+          </button>
+          <button
+            type="button"
+            class="rail-btn"
             data-rail-action="fit"
             title="Fit All Data"
             aria-label="Fit All Data"
@@ -292,6 +330,18 @@
             <span class="overlay-text">Syncing live market feed...</span>
           </div>
 
+          <!-- Floating Exit Fullscreen Button (visible only in Fullscreen Mode) -->
+          <button
+            id="btn-exit-fullscreen"
+            type="button"
+            class="exit-fullscreen-btn hidden"
+            title="Exit Fullscreen (Esc)"
+            aria-label="Exit Fullscreen"
+          >
+            <span class="tv-icon" id="icon-exit-fullscreen"></span>
+            <span>Exit Fullscreen</span>
+          </button>
+
           <!-- Error Overlay -->
           <div id="chart-error" class="chart-overlay hidden" role="alert">
             <p id="chart-error-msg" class="error-message">Unable to load chart data.</p>
@@ -322,6 +372,10 @@
           <span class="mobile-dock-icon" id="mob-icon-settings"></span>
           <span class="mobile-dock-label">Brick Size</span>
         </button>
+        <button type="button" id="mob-btn-appearance" class="mobile-dock-btn">
+          <span class="mobile-dock-icon" id="mob-icon-appearance"></span>
+          <span class="mobile-dock-label">Theme</span>
+        </button>
       </nav>
 
       <!-- Floating Popovers (Mounted outside .topbar & .desktop-only-flex so both desktop & mobile render cleanly) -->
@@ -347,6 +401,34 @@
           <span class="menu-left">
             <span class="tv-icon" id="menu-icon-ha"></span>
             <span>Heikin Ashi</span>
+          </span>
+          <span class="menu-check" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="menu-item" data-type="hollow_candles" role="menuitem">
+          <span class="menu-left">
+            <span class="tv-icon" id="menu-icon-hollow"></span>
+            <span>Hollow Candles</span>
+          </span>
+          <span class="menu-check" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="menu-item" data-type="smoothed_ha" role="menuitem">
+          <span class="menu-left">
+            <span class="tv-icon" id="menu-icon-smoothed-ha"></span>
+            <span>Smoothed Heikin Ashi</span>
+          </span>
+          <span class="menu-check" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="menu-item" data-type="ohlc_bars" role="menuitem">
+          <span class="menu-left">
+            <span class="tv-icon" id="menu-icon-ohlc"></span>
+            <span>OHLC Bars</span>
+          </span>
+          <span class="menu-check" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="menu-item" data-type="area_line" role="menuitem">
+          <span class="menu-left">
+            <span class="tv-icon" id="menu-icon-area"></span>
+            <span>Gradient Area</span>
           </span>
           <span class="menu-check" aria-hidden="true"></span>
         </button>
@@ -384,42 +466,60 @@
         <div id="search-results" class="search-results"></div>
       </section>
 
-      <!-- TradingView-Style Indicators Library Dialog -->
+      <!-- Futuristic Glassmorphic Indicators & Strategies Panel -->
       <section
         id="modal-indicators"
-        class="modal-sheet modal-sheet-wide hidden"
+        class="modal-sheet modal-sheet-wide modern-ind-modal hidden"
         role="dialog"
         aria-modal="true"
         aria-labelledby="indicators-modal-title"
       >
         <div class="sheet-handle" aria-hidden="true"></div>
         <div class="sheet-header">
-          <h2 id="indicators-modal-title" class="sheet-title">Indicators, Metrics &amp; Strategies</h2>
+          <div class="sheet-title-group">
+            <h2 id="indicators-modal-title" class="sheet-title">Indicators &amp; Strategies</h2>
+            <span class="sheet-subtitle">Instant real-time technical analysis &amp; institutional tools</span>
+          </div>
           <button type="button" class="tv-btn tv-icon-only modal-close" aria-label="Close indicators">
             <span class="tv-icon close-icon-slot"></span>
           </button>
         </div>
-        <div class="search-input-wrap">
-          <span class="search-input-icon" id="indicators-search-icon"></span>
-          <input
-            id="indicators-search-input"
-            class="search-input"
-            type="text"
-            placeholder="Search"
-            autocomplete="off"
-            spellcheck="false"
-          />
-        </div>
-        <div class="ind-lib-layout">
-          <aside id="indicators-categories" class="ind-lib-sidebar" aria-label="Indicator categories"></aside>
-          <div class="ind-lib-main">
-            <div class="ind-lib-colhead">
-              <span>SCRIPT NAME</span>
-              <span>ACTION</span>
-            </div>
-            <div id="indicators-modal-body" class="ind-lib-list"></div>
+        <div class="ind-modern-toolbar">
+          <div class="ind-search-wrap">
+            <span class="ind-search-icon" id="indicators-search-icon"></span>
+            <input
+              id="indicators-search-input"
+              class="ind-search-input"
+              type="text"
+              placeholder="Search strategies, EMA, Renko, Bands, Zones..."
+              autocomplete="off"
+              spellcheck="false"
+            />
           </div>
+          <div id="indicators-categories" class="ind-cat-pills" aria-label="Indicator categories"></div>
         </div>
+        <div id="indicators-modal-body" class="ind-modern-list"></div>
+      </section>
+
+      <!-- Theme & Appearance Studio Dialog -->
+      <section
+        id="modal-appearance"
+        class="modal-sheet modal-sheet-wide hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="appearance-modal-title"
+      >
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-header">
+          <div class="sheet-title-group">
+            <h2 id="appearance-modal-title" class="sheet-title">Theme &amp; Appearance Studio</h2>
+            <span class="sheet-subtitle">Cyberpunk, Zenvest Glass, Obsidian &amp; Custom Candlestick Palettes</span>
+          </div>
+          <button type="button" class="tv-btn tv-icon-only modal-close" aria-label="Close appearance studio">
+            <span class="tv-icon close-icon-slot"></span>
+          </button>
+        </div>
+        <div id="appearance-modal-body" class="sheet-body appearance-studio-body"></div>
       </section>
 
       <!-- Dedicated TradingView-Style Indicator Settings Dialog -->

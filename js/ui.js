@@ -12,6 +12,16 @@ import { QUICK_SYMBOLS, searchSymbols } from './api.js';
 import { RENKO_AUTO_PRESETS } from './chartTypes.js';
 import { AVAILABLE_INDICATORS, getIndicatorDefinition } from '../indicators/registry.js';
 import {
+  THEME_OPTIONS,
+  UI_STYLES,
+  CHART_TYPES,
+  CANDLE_STYLES,
+  INDICATOR_STYLES,
+  LEGEND_STYLES,
+  CANDLE_PRESETS,
+  getThemeMeta,
+} from './appearance.js';
+import {
   CUSTOM_UNITS,
   QUICK_TIMEFRAMES,
   STANDARD_TIMEFRAME_GROUPS,
@@ -38,6 +48,7 @@ export function createUIController(callbacks) {
   const modalBackdrop = document.getElementById('modal-backdrop');
   const modalSearch = document.getElementById('modal-search');
   const modalIndicators = document.getElementById('modal-indicators');
+  const modalAppearance = document.getElementById('modal-appearance');
   const modalIndicatorSettings = document.getElementById('modal-indicator-settings');
   const modalSettings = document.getElementById('modal-settings');
 
@@ -46,6 +57,7 @@ export function createUIController(callbacks) {
   const indicatorsSearchInput = document.getElementById('indicators-search-input');
   const indicatorsCategoriesEl = document.getElementById('indicators-categories');
   const indicatorsBodyEl = document.getElementById('indicators-modal-body');
+  const appearanceBodyEl = document.getElementById('appearance-modal-body');
   const indicatorSettingsTitleEl = document.getElementById('indicator-settings-title');
   const indicatorSettingsTabsEl = document.getElementById('indicator-settings-tabs');
   const indicatorSettingsBodyEl = document.getElementById('indicator-settings-body');
@@ -72,21 +84,31 @@ export function createUIController(callbacks) {
   document.getElementById('indicators-search-icon').innerHTML = ICONS.search;
 
   const railIcons = {
+    'icon-appearance': ICONS.palette,
+    'icon-fullscreen': ICONS.fullscreen,
+    'icon-exit-fullscreen': ICONS.fullscreenExit,
     'rail-icon-search': ICONS.search,
     'rail-icon-renko': ICONS.renko,
     'rail-icon-candles': ICONS.candles,
     'rail-icon-ha': ICONS.heikinAshi,
     'rail-icon-indicators': ICONS.indicators,
     'rail-icon-settings': ICONS.sliders,
+    'rail-icon-appearance': ICONS.palette,
+    'rail-icon-fullscreen': ICONS.fullscreen,
     'rail-icon-fit': ICONS.fit,
     'mob-icon-search': ICONS.search,
     'mob-icon-tf': ICONS.clock,
     'mob-icon-type': ICONS.renko,
     'mob-icon-indicators': ICONS.indicators,
     'mob-icon-settings': ICONS.sliders,
+    'mob-icon-appearance': ICONS.palette,
     'menu-icon-renko': ICONS.renko,
     'menu-icon-candles': ICONS.candles,
     'menu-icon-ha': ICONS.heikinAshi,
+    'menu-icon-hollow': ICONS.hollowCandles,
+    'menu-icon-smoothed-ha': ICONS.smoothedHa,
+    'menu-icon-ohlc': ICONS.ohlcBars,
+    'menu-icon-area': ICONS.areaLine,
   };
   for (const [id, svg] of Object.entries(railIcons)) {
     const el = document.getElementById(id);
@@ -112,6 +134,7 @@ export function createUIController(callbacks) {
     modalBackdrop.setAttribute('aria-hidden', 'true');
     modalSearch.classList.add('hidden');
     modalIndicators.classList.add('hidden');
+    modalAppearance?.classList.add('hidden');
     modalIndicatorSettings.classList.add('hidden');
     modalSettings.classList.add('hidden');
   }
@@ -119,6 +142,7 @@ export function createUIController(callbacks) {
   function openModal(targetModal) {
     modalSearch.classList.add('hidden');
     modalIndicators.classList.add('hidden');
+    modalAppearance?.classList.add('hidden');
     modalIndicatorSettings.classList.add('hidden');
     modalSettings.classList.add('hidden');
 
@@ -548,16 +572,28 @@ export function createUIController(callbacks) {
       renko: 'Renko',
       candlesticks: 'Candles',
       heikin_ashi: 'Heikin Ashi',
+      hollow_candles: 'Hollow',
+      smoothed_ha: 'Smoothed HA',
+      ohlc_bars: 'OHLC Bars',
+      area_line: 'Area Glow',
     };
     const mobLabelMap = {
       renko: 'Renko',
       candlesticks: 'Candles',
       heikin_ashi: 'Heikin',
+      hollow_candles: 'Hollow',
+      smoothed_ha: 'Smooth HA',
+      ohlc_bars: 'Bars',
+      area_line: 'Area',
     };
     const iconMap = {
       renko: ICONS.renko,
       candlesticks: ICONS.candles,
       heikin_ashi: ICONS.heikinAshi,
+      hollow_candles: ICONS.hollowCandles,
+      smoothed_ha: ICONS.smoothedHa,
+      ohlc_bars: ICONS.ohlcBars,
+      area_line: ICONS.areaLine,
     };
 
     document.getElementById('chart-type-label').textContent = labelMap[chartType] || 'Renko';
@@ -734,12 +770,12 @@ export function createUIController(callbacks) {
     const query = (indicatorsSearchInput?.value || '').trim().toLowerCase();
 
     const categories = [
-      { id: 'All', label: 'All Indicators' },
+      { id: 'All', label: 'All' },
+      { id: 'Active', label: 'Active' },
       { id: 'Favorites', label: 'Favorites' },
       { id: 'Renko & Volatility', label: 'Renko & Volatility' },
-      { id: 'Support & Resistance', label: 'Support & Resistance' },
+      { id: 'Support & Resistance', label: 'S/R & Channels' },
       { id: 'Institutional & Zones', label: 'Institutional & Zones' },
-      { id: 'Active', label: 'Active on Chart' },
     ];
 
     function matchesCategory(def, catId) {
@@ -754,12 +790,12 @@ export function createUIController(callbacks) {
       const count = AVAILABLE_INDICATORS.filter((d) => matchesCategory(d, cat.id)).length;
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `ind-lib-cat-btn ${activeIndicatorCategory === cat.id ? 'active' : ''}`;
+      btn.className = `ind-cat-pill ${activeIndicatorCategory === cat.id ? 'active' : ''}`;
 
       const lblSpan = document.createElement('span');
       lblSpan.textContent = cat.label;
       const countSpan = document.createElement('span');
-      countSpan.className = 'ind-lib-cat-count';
+      countSpan.className = 'ind-cat-pill-count';
       countSpan.textContent = String(count);
 
       btn.appendChild(lblSpan);
@@ -786,7 +822,7 @@ export function createUIController(callbacks) {
         activeIndicatorCategory === 'Favorites'
           ? 'No favorite indicators yet. Click the star icon on any indicator to save it here.'
           : activeIndicatorCategory === 'Active'
-            ? 'No indicators currently added to the chart.'
+            ? 'No indicators currently active on the chart.'
             : 'No indicators match your search.';
       indicatorsBodyEl.appendChild(empty);
       return;
@@ -797,33 +833,37 @@ export function createUIController(callbacks) {
       const isFav = favIds.has(def.id);
 
       const row = document.createElement('div');
-      row.className = `ind-lib-row ${isEnabled ? 'is-active' : ''}`;
+      row.className = `ind-modern-row ${isEnabled ? 'is-active' : ''}`;
 
-      const main = document.createElement('div');
-      main.className = 'ind-lib-row-main';
+      const info = document.createElement('div');
+      info.className = 'ind-modern-info';
 
-      const titleRow = document.createElement('div');
-      titleRow.className = 'ind-lib-row-title';
+      const titleLine = document.createElement('div');
+      titleLine.className = 'ind-modern-title-line';
+
+      const dot = document.createElement('span');
+      dot.className = 'ind-modern-dot';
+      titleLine.appendChild(dot);
+
       const nameSpan = document.createElement('span');
+      nameSpan.className = 'ind-modern-name';
       nameSpan.textContent = def.name;
-      titleRow.appendChild(nameSpan);
+      titleLine.appendChild(nameSpan);
 
-      const metaSpan = document.createElement('span');
-      metaSpan.className = `ind-lib-row-meta ${isEnabled ? 'is-added' : ''}`;
-      metaSpan.textContent = isEnabled
-        ? `${def.category || 'Technical'} · Active`
-        : def.category || 'Technical';
-      titleRow.appendChild(metaSpan);
+      const catTag = document.createElement('span');
+      catTag.className = 'ind-modern-cat-tag';
+      catTag.textContent = def.category || 'Technical';
+      titleLine.appendChild(catTag);
 
       const desc = document.createElement('div');
-      desc.className = 'ind-lib-row-desc';
+      desc.className = 'ind-modern-desc';
       desc.textContent = def.description;
 
-      main.appendChild(titleRow);
-      main.appendChild(desc);
+      info.appendChild(titleLine);
+      info.appendChild(desc);
 
       const actions = document.createElement('div');
-      actions.className = 'ind-lib-row-actions';
+      actions.className = 'ind-modern-actions';
 
       const favBtn = document.createElement('button');
       favBtn.type = 'button';
@@ -852,18 +892,23 @@ export function createUIController(callbacks) {
         actions.appendChild(gearBtn);
       }
 
-      const addBtn = document.createElement('button');
-      addBtn.type = 'button';
-      addBtn.className = `ind-lib-add-btn ${isEnabled ? 'added' : ''}`;
-      addBtn.textContent = isEnabled ? 'Added ✓' : '+ Add';
-      addBtn.addEventListener('click', async (e) => {
+      const toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.className = `toggle-switch ${isEnabled ? 'on' : ''}`;
+      toggleBtn.setAttribute('role', 'switch');
+      toggleBtn.setAttribute('aria-checked', String(isEnabled));
+      toggleBtn.setAttribute('aria-label', `${isEnabled ? 'Remove' : 'Add'} ${def.name}`);
+      const knob = document.createElement('span');
+      knob.className = 'toggle-knob';
+      toggleBtn.appendChild(knob);
+      toggleBtn.addEventListener('click', async (e) => {
         e.stopPropagation();
         await callbacks.onToggleIndicator(def.id);
         renderIndicatorsLibrary();
       });
-      actions.appendChild(addBtn);
+      actions.appendChild(toggleBtn);
 
-      row.appendChild(main);
+      row.appendChild(info);
       row.appendChild(actions);
 
       row.addEventListener('click', async () => {
@@ -1610,6 +1655,18 @@ export function createUIController(callbacks) {
     } else if (chartType === 'heikin_ashi') {
       chartInfoEl.classList.remove('hidden');
       chartInfoEl.textContent = 'Heikin Ashi';
+    } else if (chartType === 'hollow_candles') {
+      chartInfoEl.classList.remove('hidden');
+      chartInfoEl.textContent = 'Hollow Candles';
+    } else if (chartType === 'smoothed_ha') {
+      chartInfoEl.classList.remove('hidden');
+      chartInfoEl.textContent = 'Smoothed Heikin Ashi (EMA 5)';
+    } else if (chartType === 'ohlc_bars') {
+      chartInfoEl.classList.remove('hidden');
+      chartInfoEl.textContent = 'OHLC Bars';
+    } else if (chartType === 'area_line') {
+      chartInfoEl.classList.remove('hidden');
+      chartInfoEl.textContent = 'Gradient Area';
     } else {
       chartInfoEl.classList.add('hidden');
       chartInfoEl.textContent = '';
@@ -1671,8 +1728,18 @@ export function createUIController(callbacks) {
       const def = getIndicatorDefinition(instance.id);
       if (!def) continue;
 
+      const valInfo = instance.visible
+        ? indicatorManager.getLegendValue(instance.id, bar?.time)
+        : null;
+
       const row = document.createElement('div');
       row.className = 'indicator-legend-row';
+
+      const dotEl = document.createElement('span');
+      const dotDirCls =
+        valInfo?.direction === 1 ? 'is-up' : valInfo?.direction === -1 ? 'is-down' : '';
+      dotEl.className = `indicator-legend-dot ${dotDirCls}`;
+      row.appendChild(dotEl);
 
       const nameEl = document.createElement('span');
       nameEl.className = 'indicator-legend-name clickable';
@@ -1729,10 +1796,6 @@ export function createUIController(callbacks) {
         nameEl.textContent = def.shortName;
       }
       row.appendChild(nameEl);
-
-      const valInfo = instance.visible
-        ? indicatorManager.getLegendValue(instance.id, bar?.time)
-        : null;
 
       if (
         valInfo &&
@@ -1847,7 +1910,569 @@ export function createUIController(callbacks) {
 
   function updateThemeIcon(theme) {
     const iconEl = document.getElementById('icon-theme');
-    iconEl.innerHTML = theme === 'dark' ? ICONS.sun : ICONS.moon;
+    if (iconEl) {
+      iconEl.innerHTML = getThemeMeta(theme).isDark ? ICONS.sun : ICONS.moon;
+    }
+  }
+
+  function updateFullscreenUI(isFullscreen) {
+    const svg = isFullscreen ? ICONS.fullscreenExit : ICONS.fullscreen;
+    const iconEl = document.getElementById('icon-fullscreen');
+    if (iconEl) iconEl.innerHTML = svg;
+    const railIconEl = document.getElementById('rail-icon-fullscreen');
+    if (railIconEl) railIconEl.innerHTML = svg;
+    document.getElementById('btn-fullscreen')?.classList.toggle('active', isFullscreen);
+    document
+      .querySelector('[data-rail-action="fullscreen"]')
+      ?.classList.toggle('active', isFullscreen);
+    document.getElementById('btn-exit-fullscreen')?.classList.toggle('hidden', !isFullscreen);
+  }
+
+  // =========================================================================
+  // Theme & Appearance Studio Modal
+  // =========================================================================
+  function createStudioToggleRow(title, subtitle, checked, onChange) {
+    const row = document.createElement('div');
+    row.className = 'appearance-control-row';
+
+    const label = document.createElement('div');
+    label.className = 'appearance-control-label';
+    const strong = document.createElement('strong');
+    strong.textContent = title;
+    const span = document.createElement('span');
+    span.textContent = subtitle;
+    label.appendChild(strong);
+    label.appendChild(span);
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `toggle-switch ${checked ? 'on' : ''}`;
+    btn.setAttribute('role', 'switch');
+    btn.setAttribute('aria-checked', String(Boolean(checked)));
+    const knob = document.createElement('span');
+    knob.className = 'toggle-knob';
+    btn.appendChild(knob);
+    btn.addEventListener('click', () => onChange(!checked));
+
+    row.appendChild(label);
+    row.appendChild(btn);
+    return row;
+  }
+
+  function createStudioSegmentedRow(title, subtitle, options, activeVal, onChange) {
+    const row = document.createElement('div');
+    row.className = 'appearance-control-row';
+
+    const label = document.createElement('div');
+    label.className = 'appearance-control-label';
+    const strong = document.createElement('strong');
+    strong.textContent = title;
+    const span = document.createElement('span');
+    span.textContent = subtitle;
+    label.appendChild(strong);
+    label.appendChild(span);
+
+    const group = document.createElement('div');
+    group.className = 'segmented-control';
+    for (const opt of options) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `segmented-btn ${activeVal === opt.value ? 'active' : ''}`;
+      b.textContent = opt.label;
+      b.addEventListener('click', () => onChange(opt.value));
+      group.appendChild(b);
+    }
+
+    row.appendChild(label);
+    row.appendChild(group);
+    return row;
+  }
+
+  function renderAppearanceStudio() {
+    if (!appearanceBodyEl) return;
+    const cfg = callbacks.getAppearance?.() || {};
+    appearanceBodyEl.innerHTML = '';
+
+    const updateAndRefresh = (partial, opts = {}) => {
+      callbacks.onUpdateAppearance?.(partial, opts);
+      renderAppearanceStudio();
+    };
+
+    // 0. UI Surface Aesthetic Section (Bento Cards with live visual previews)
+    const uiStyleSec = document.createElement('div');
+    uiStyleSec.className = 'appearance-section appearance-bento-card';
+    const uiStyleHead = document.createElement('div');
+    uiStyleHead.className = 'appearance-section-header';
+    const uiStyleTitle = document.createElement('span');
+    uiStyleTitle.className = 'appearance-section-title';
+    uiStyleTitle.textContent = 'UI Surface Aesthetic';
+    uiStyleHead.appendChild(uiStyleTitle);
+    uiStyleSec.appendChild(uiStyleHead);
+
+    const uiStyleGrid = document.createElement('div');
+    uiStyleGrid.className = 'ui-style-grid';
+
+    for (const st of UI_STYLES) {
+      const activeUi = (cfg.uiStyle || 'liquid_glass') === st.id;
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `ui-style-card ui-preview-${st.id} ${activeUi ? 'active' : ''}`;
+
+      const demo = document.createElement('div');
+      demo.className = 'ui-style-demo';
+      if (st.id === 'bento_grid') {
+        demo.innerHTML =
+          '<span class="demo-bento-a"></span><span class="demo-bento-b"></span><span class="demo-bento-c"></span>';
+      } else {
+        demo.innerHTML = '<span class="demo-pill"></span><span class="demo-knob"></span>';
+      }
+
+      const info = document.createElement('div');
+      info.className = 'ui-style-meta';
+      const titleRow = document.createElement('div');
+      titleRow.className = 'theme-swatch-name';
+      const titleLbl = document.createElement('span');
+      titleLbl.textContent = st.name;
+      titleRow.appendChild(titleLbl);
+      if (activeUi) {
+        const chk = document.createElement('span');
+        chk.className = 'ui-style-check';
+        chk.innerHTML = ICONS.check;
+        titleRow.appendChild(chk);
+      }
+
+      const subLbl = document.createElement('div');
+      subLbl.className = 'theme-swatch-sub';
+      subLbl.textContent = st.subtitle;
+
+      info.appendChild(titleRow);
+      info.appendChild(subLbl);
+
+      card.appendChild(demo);
+      card.appendChild(info);
+      card.addEventListener('click', () => {
+        updateAndRefresh({ uiStyle: st.id });
+      });
+      uiStyleGrid.appendChild(card);
+    }
+    uiStyleSec.appendChild(uiStyleGrid);
+    appearanceBodyEl.appendChild(uiStyleSec);
+
+    // 1. Themes Section
+    const themeSec = document.createElement('div');
+    themeSec.className = 'appearance-section appearance-bento-card';
+    const themeHead = document.createElement('div');
+    themeHead.className = 'appearance-section-header';
+    const themeTitle = document.createElement('span');
+    themeTitle.className = 'appearance-section-title';
+    themeTitle.textContent = 'Terminal Theme';
+    themeHead.appendChild(themeTitle);
+    themeSec.appendChild(themeHead);
+
+    const themeGrid = document.createElement('div');
+    themeGrid.className = 'theme-grid';
+
+    for (const t of THEME_OPTIONS) {
+      const isSelected = cfg.theme === t.id;
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `theme-swatch-card ${isSelected ? 'active' : ''}`;
+
+      const preview = document.createElement('div');
+      preview.className = 'theme-preview-box';
+      preview.style.backgroundColor = t.bg;
+
+      const bars = document.createElement('div');
+      bars.className = 'theme-preview-bars';
+      const heights = [45, 70, 52, 86, 62, 95];
+      const dirs = [true, true, false, true, false, true];
+      for (let i = 0; i < heights.length; i++) {
+        const bar = document.createElement('span');
+        bar.className = 'theme-preview-bar';
+        bar.style.height = `${heights[i]}%`;
+        const col = dirs[i] ? t.up : t.down;
+        bar.style.background = `linear-gradient(180deg, ${col}, ${col}99)`;
+        bars.appendChild(bar);
+      }
+
+      const accentPill = document.createElement('span');
+      accentPill.className = 'theme-preview-accent';
+      accentPill.style.backgroundColor = t.accent;
+
+      preview.appendChild(bars);
+      preview.appendChild(accentPill);
+
+      const nameRow = document.createElement('div');
+      nameRow.className = 'theme-swatch-name';
+      const nameSpan = document.createElement('span');
+      nameSpan.textContent = t.name;
+      nameRow.appendChild(nameSpan);
+      if (isSelected) {
+        const chk = document.createElement('span');
+        chk.style.color = t.accent;
+        chk.innerHTML = ICONS.check;
+        nameRow.appendChild(chk);
+      }
+
+      const sub = document.createElement('div');
+      sub.className = 'theme-swatch-sub';
+      sub.textContent = t.subtitle;
+
+      card.appendChild(preview);
+      card.appendChild(nameRow);
+      card.appendChild(sub);
+
+      card.addEventListener('click', () => {
+        const matchingPreset = CANDLE_PRESETS.find(
+          (p) => p.up.toLowerCase() === t.up.toLowerCase() && p.down.toLowerCase() === t.down.toLowerCase()
+        );
+        updateAndRefresh(
+          {
+            theme: t.id,
+            upColor: t.up,
+            downColor: t.down,
+            candlePreset: matchingPreset ? matchingPreset.id : 'custom',
+          },
+          { rerenderSeries: true }
+        );
+      });
+
+      themeGrid.appendChild(card);
+    }
+
+    themeSec.appendChild(themeGrid);
+    appearanceBodyEl.appendChild(themeSec);
+
+    // 2. Candle & Indicator Finish + Chart Type + Color Palettes Section
+    const candleSec = document.createElement('div');
+    candleSec.className = 'appearance-section appearance-bento-card';
+    const candleHead = document.createElement('div');
+    candleHead.className = 'appearance-section-header';
+    const candleTitle = document.createElement('span');
+    candleTitle.className = 'appearance-section-title';
+    candleTitle.textContent = 'Candle Types, 15 Render Styles, Indicator & Legend Styles';
+    candleHead.appendChild(candleTitle);
+    candleSec.appendChild(candleHead);
+
+    // 2A. Chart / Candle Type Quick Switcher (7 types)
+    const chartTypeLbl = document.createElement('div');
+    chartTypeLbl.className = 'studio-sub-label';
+    chartTypeLbl.textContent = 'Chart & Candle Type';
+    candleSec.appendChild(chartTypeLbl);
+
+    const activeChartType =
+      document.querySelector('#chart-type-menu .menu-item.active')?.getAttribute('data-type') || 'renko';
+    const chartTypeWrap = document.createElement('div');
+    chartTypeWrap.className = 'candle-styles-grid';
+    for (const ct of CHART_TYPES) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `candle-style-chip ${activeChartType === ct.id ? 'active' : ''}`;
+      b.textContent = ct.label;
+      b.addEventListener('click', () => {
+        callbacks.onChangeChartType?.(ct.id);
+        renderAppearanceStudio();
+      });
+      chartTypeWrap.appendChild(b);
+    }
+    candleSec.appendChild(chartTypeWrap);
+
+    // 2B. 15 Candle & Brick Render Styles Grid
+    const candleStyleLbl = document.createElement('div');
+    candleStyleLbl.className = 'studio-sub-label';
+    candleStyleLbl.textContent = 'Candle & Brick Render Style (15)';
+    candleSec.appendChild(candleStyleLbl);
+
+    const candleStylesWrap = document.createElement('div');
+    candleStylesWrap.className = 'candle-styles-grid';
+    const curCandleStyle = cfg.candleStyle || 'glossy';
+    for (const cs of CANDLE_STYLES) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `candle-style-chip ${curCandleStyle === cs.id ? 'active' : ''}`;
+      const mini = document.createElement('span');
+      mini.className = `candle-mini-preview candle-mini-${cs.id}`;
+      const txt = document.createElement('span');
+      txt.textContent = cs.label;
+      b.appendChild(mini);
+      b.appendChild(txt);
+      b.addEventListener('click', () => updateAndRefresh({ candleStyle: cs.id }));
+      candleStylesWrap.appendChild(b);
+    }
+    candleSec.appendChild(candleStylesWrap);
+
+    // 2C. Indicator Finish Grid (7 options)
+    const indStyleLbl = document.createElement('div');
+    indStyleLbl.className = 'studio-sub-label';
+    indStyleLbl.textContent = 'Indicator Finish (7)';
+    candleSec.appendChild(indStyleLbl);
+
+    const indStylesWrap = document.createElement('div');
+    indStylesWrap.className = 'candle-styles-grid';
+    const curIndStyle = cfg.indicatorStyle || 'glossy_gradient';
+    for (const is of INDICATOR_STYLES) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `candle-style-chip ${curIndStyle === is.id ? 'active' : ''}`;
+      b.textContent = is.label;
+      b.addEventListener('click', () => updateAndRefresh({ indicatorStyle: is.id }));
+      indStylesWrap.appendChild(b);
+    }
+    candleSec.appendChild(indStylesWrap);
+
+    // 2D. Legend Style Grid (8 options)
+    const legStyleLbl = document.createElement('div');
+    legStyleLbl.className = 'studio-sub-label';
+    legStyleLbl.textContent = 'Legend Style (8)';
+    candleSec.appendChild(legStyleLbl);
+
+    const legStylesWrap = document.createElement('div');
+    legStylesWrap.className = 'candle-styles-grid';
+    const curLegStyle = cfg.legendStyle || 'minimal';
+    for (const ls of LEGEND_STYLES) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `candle-style-chip ${curLegStyle === ls.id ? 'active' : ''}`;
+      b.textContent = ls.label;
+      b.addEventListener('click', () => updateAndRefresh({ legendStyle: ls.id }));
+      legStylesWrap.appendChild(b);
+    }
+    candleSec.appendChild(legStylesWrap);
+
+    const presetLbl = document.createElement('div');
+    presetLbl.className = 'studio-sub-label';
+    presetLbl.textContent = 'Color Combinations (15)';
+    candleSec.appendChild(presetLbl);
+
+    const presetsRow = document.createElement('div');
+    presetsRow.className = 'candle-presets-row';
+    for (const preset of CANDLE_PRESETS) {
+      const isPresetActive =
+        cfg.upColor?.toLowerCase() === preset.up.toLowerCase() &&
+        cfg.downColor?.toLowerCase() === preset.down.toLowerCase();
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `candle-preset-btn ${isPresetActive ? 'active' : ''}`;
+
+      const dots = document.createElement('span');
+      dots.className = 'candle-duo-dots';
+      const upDot = document.createElement('span');
+      upDot.style.background = `linear-gradient(180deg, ${preset.up}, ${preset.up}aa)`;
+      const downDot = document.createElement('span');
+      downDot.style.background = `linear-gradient(180deg, ${preset.down}, ${preset.down}aa)`;
+      dots.appendChild(upDot);
+      dots.appendChild(downDot);
+
+      const lbl = document.createElement('span');
+      lbl.textContent = preset.label;
+
+      btn.appendChild(dots);
+      btn.appendChild(lbl);
+      btn.addEventListener('click', () => {
+        updateAndRefresh(
+          {
+            candlePreset: preset.id,
+            upColor: preset.up,
+            downColor: preset.down,
+          },
+          { rerenderSeries: true }
+        );
+      });
+      presetsRow.appendChild(btn);
+    }
+    candleSec.appendChild(presetsRow);
+
+    const candleGrid = document.createElement('div');
+    candleGrid.className = 'appearance-controls-grid';
+
+    // Custom Up Color
+    const upRow = document.createElement('div');
+    upRow.className = 'appearance-control-row';
+    const upLabel = document.createElement('div');
+    upLabel.className = 'appearance-control-label';
+    upLabel.innerHTML = '<strong>Bullish / Up Color</strong><span>Candles, bricks & positive volume</span>';
+    const upInput = document.createElement('input');
+    upInput.type = 'color';
+    upInput.className = 'color-swatch-input';
+    upInput.value = cfg.upColor || '#059669';
+    upInput.addEventListener('input', (e) => {
+      callbacks.onUpdateAppearance?.({ candlePreset: 'custom', upColor: e.target.value }, { rerenderSeries: true });
+    });
+    upInput.addEventListener('change', () => renderAppearanceStudio());
+    upRow.appendChild(upLabel);
+    upRow.appendChild(upInput);
+
+    // Custom Down Color
+    const downRow = document.createElement('div');
+    downRow.className = 'appearance-control-row';
+    const downLabel = document.createElement('div');
+    downLabel.className = 'appearance-control-label';
+    downLabel.innerHTML = '<strong>Bearish / Down Color</strong><span>Candles, bricks & negative volume</span>';
+    const downInput = document.createElement('input');
+    downInput.type = 'color';
+    downInput.className = 'color-swatch-input';
+    downInput.value = cfg.downColor || '#e11d48';
+    downInput.addEventListener('input', (e) => {
+      callbacks.onUpdateAppearance?.({ candlePreset: 'custom', downColor: e.target.value }, { rerenderSeries: true });
+    });
+    downInput.addEventListener('change', () => renderAppearanceStudio());
+    downRow.appendChild(downLabel);
+    downRow.appendChild(downInput);
+
+    candleGrid.appendChild(upRow);
+    candleGrid.appendChild(downRow);
+    candleGrid.appendChild(
+      createStudioToggleRow(
+        'Hollow Up Candles',
+        'Outline-only bullish bars & bricks',
+        Boolean(cfg.hollowUp),
+        (v) => updateAndRefresh({ hollowUp: v })
+      )
+    );
+    candleGrid.appendChild(
+      createStudioToggleRow(
+        'Candle Borders & Wicks',
+        'Crisp candle outlines & shadows',
+        Boolean(cfg.showBorders && cfg.showWicks),
+        (v) => updateAndRefresh({ showBorders: v, showWicks: v })
+      )
+    );
+
+    candleSec.appendChild(candleGrid);
+    appearanceBodyEl.appendChild(candleSec);
+
+    // 3. Chart Canvas & Modern UI Options
+    const uiSec = document.createElement('div');
+    uiSec.className = 'appearance-section appearance-bento-card';
+    const uiHead = document.createElement('div');
+    uiHead.className = 'appearance-section-header';
+    const uiTitle = document.createElement('span');
+    uiTitle.className = 'appearance-section-title';
+    uiTitle.textContent = 'Chart Canvas & HUD Options';
+    uiHead.appendChild(uiTitle);
+    uiSec.appendChild(uiHead);
+
+    const uiGrid = document.createElement('div');
+    uiGrid.className = 'appearance-controls-grid';
+
+    uiGrid.appendChild(
+      createStudioSegmentedRow(
+        'Grid Lines',
+        'Background coordinate lines',
+        [
+          { value: 'both', label: 'Both' },
+          { value: 'horz', label: 'Horz' },
+          { value: 'none', label: 'Off' },
+        ],
+        cfg.gridMode || 'both',
+        (v) => updateAndRefresh({ gridMode: v })
+      )
+    );
+
+    uiGrid.appendChild(
+      createStudioSegmentedRow(
+        'Grid Style',
+        'Solid, dashed or subtle dotted',
+        [
+          { value: 'solid', label: 'Solid' },
+          { value: 'dashed', label: 'Dashed' },
+          { value: 'dotted', label: 'Dotted' },
+        ],
+        cfg.gridStyle || 'solid',
+        (v) => updateAndRefresh({ gridStyle: v })
+      )
+    );
+
+    uiGrid.appendChild(
+      createStudioSegmentedRow(
+        'Crosshair',
+        'Pointer reticle line style',
+        [
+          { value: 'dashed', label: 'Dashed' },
+          { value: 'solid', label: 'Solid' },
+          { value: 'none', label: 'Hidden' },
+        ],
+        cfg.crosshairStyle || 'dashed',
+        (v) => updateAndRefresh({ crosshairStyle: v })
+      )
+    );
+
+    uiGrid.appendChild(
+      createStudioToggleRow(
+        'Crosshair Magnet',
+        'Snap reticle to OHLC bar prices',
+        Boolean(cfg.crosshairMagnet),
+        (v) => updateAndRefresh({ crosshairMagnet: v })
+      )
+    );
+
+    uiGrid.appendChild(
+      createStudioToggleRow(
+        'Symbol Watermark',
+        'Subtle ticker watermark behind chart',
+        Boolean(cfg.showWatermark),
+        (v) => updateAndRefresh({ showWatermark: v })
+      )
+    );
+
+    uiGrid.appendChild(
+      createStudioToggleRow(
+        'Volume Histogram',
+        'Show bottom volume bars (Candles)',
+        Boolean(cfg.showVolume),
+        (v) => updateAndRefresh({ showVolume: v }, { rerenderSeries: true })
+      )
+    );
+
+    uiGrid.appendChild(
+      createStudioToggleRow(
+        'Live Price Line',
+        'Horizontal dashed LTP guide line',
+        Boolean(cfg.showPriceLine),
+        (v) => updateAndRefresh({ showPriceLine: v }, { rerenderSeries: true })
+      )
+    );
+
+    uiGrid.appendChild(
+      createStudioToggleRow(
+        'Ambient Top Glow',
+        'Soft accent aura above chart canvas',
+        Boolean(cfg.chartBgGlow),
+        (v) => updateAndRefresh({ chartBgGlow: v })
+      )
+    );
+
+    uiSec.appendChild(uiGrid);
+    appearanceBodyEl.appendChild(uiSec);
+
+    // Footer
+    const footer = document.createElement('div');
+    footer.className = 'appearance-footer';
+
+    const resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.className = 'secondary-btn';
+    resetBtn.textContent = 'Reset to Defaults';
+    resetBtn.addEventListener('click', () => {
+      callbacks.onResetAppearance?.();
+      renderAppearanceStudio();
+    });
+
+    const doneBtn = document.createElement('button');
+    doneBtn.type = 'button';
+    doneBtn.className = 'primary-btn';
+    doneBtn.textContent = 'Done';
+    doneBtn.addEventListener('click', closeAllModals);
+
+    footer.appendChild(resetBtn);
+    footer.appendChild(doneBtn);
+    appearanceBodyEl.appendChild(footer);
+  }
+
+  function openAppearanceModal() {
+    if (!modalAppearance) return;
+    openModal(modalAppearance);
+    renderAppearanceStudio();
   }
 
   function setLoading(isLoading) {
@@ -2056,6 +2681,8 @@ export function createUIController(callbacks) {
     openIndicatorsModal,
     openIndicatorSettingsModal,
     openSettingsModal,
+    openAppearanceModal,
+    updateFullscreenUI,
     updateTimeframeUI,
     updateChartTypeUI,
     updateLegend,
