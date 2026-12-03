@@ -1716,6 +1716,11 @@ export function createUIController(callbacks) {
         nameEl.textContent = `${def.shortName} (${tfTag})`;
       } else if (instance.id === 'keep_it_simple') {
         nameEl.textContent = `${def.shortName} (${instance.params.stepMode || 'Daily ATR %'})`;
+      } else if (instance.id === 'smart_ema') {
+        const val = indicatorManager.getLegendValue(instance.id, bar?.time);
+        const len = val?.effectiveLength ?? (instance.params.normalLength || 20);
+        const isSmart = val?.isSmartActive ?? (instance.params.enableSmartMode !== false);
+        nameEl.textContent = isSmart ? `${def.shortName} (${len})` : `${def.shortName} (Normal · ${len})`;
       } else {
         nameEl.textContent = def.shortName;
       }

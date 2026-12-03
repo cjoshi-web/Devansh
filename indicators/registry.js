@@ -14,8 +14,10 @@ import { keepItSimpleIndicator } from './keepItSimple.js';
 import { supertrendIndicator } from './supertrend.js';
 import { renkoSupertrendIndicator } from './renkoSupertrend.js';
 import { ema200ChannelIndicator } from './ema200Channel.js';
+import { smartEmaIndicator } from './smartEma.js';
 
 export const AVAILABLE_INDICATORS = [
+  smartEmaIndicator,
   ema200ChannelIndicator,
   renkoSupertrendIndicator,
   supertrendIndicator,
