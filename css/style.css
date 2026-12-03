@@ -206,6 +206,17 @@ body {
   flex-shrink: 0;
 }
 
+.brand-icon-img {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  object-fit: cover;
+  box-shadow: 0 2px 8px rgba(212, 160, 23, 0.35);
+  border: 1px solid rgba(212, 160, 23, 0.3);
+  flex-shrink: 0;
+  display: block;
+}
+
 .brand-glyph {
   position: relative;
   width: 22px;
@@ -239,10 +250,13 @@ body {
 }
 
 .brand-wordmark {
-  font-size: 13.5px;
+  font-size: 14.5px;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
   color: var(--tv-text);
+  background: linear-gradient(135deg, var(--tv-text) 50%, #eab308 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
 
 .tv-btn {

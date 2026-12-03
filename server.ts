@@ -387,6 +387,8 @@ async function startServer() {
     }
   });
 
+  app.use(express.static(path.resolve(__dirname, 'public')));
+
   if (!IS_PROD) {
     const vite = await createViteServer({
       server: { middlewareMode: true },
