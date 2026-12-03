@@ -4960,3 +4960,296 @@ body {
   background-color: var(--tv-surface-hover);
 }
 
+/* ==========================================================================
+   Multi-Chart Split View (.chart-grid) & Pane Mini Headers
+   ========================================================================== */
+
+.chart-grid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  gap: 0;
+  background-color: var(--tv-border);
+}
+
+.chart-grid[data-layout="1x1"] {
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr;
+}
+
+.chart-grid[data-layout="2x1"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: 1fr;
+  gap: 2px;
+}
+
+.chart-grid[data-layout="1x2"] {
+  grid-template-columns: 1fr;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.chart-grid[data-layout="2x2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.chart-pane {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--tv-bg);
+}
+
+.chart-pane.hidden {
+  display: none;
+}
+
+.chart-grid:not([data-layout="1x1"]) .chart-pane.is-active::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1.5px solid var(--tv-accent);
+  pointer-events: none;
+  z-index: 15;
+  box-shadow: inset 0 0 12px var(--tv-accent-glow);
+}
+
+.pane-mini-header {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 9px;
+  background-color: var(--tv-surface-elevated);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--tv-border);
+  font-size: 11.5px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+}
+
+.pane-badge-sym {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--tv-text);
+  cursor: pointer;
+}
+
+.pane-badge-sym:hover {
+  color: var(--tv-accent);
+  text-decoration: underline;
+}
+
+.pane-badge-meta {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--tv-text-muted);
+}
+
+.pane-badge-price {
+  font-family: var(--tv-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Multi-Chart Layout Popover */
+.layout-popover {
+  width: 232px;
+  padding: 10px;
+}
+
+.layout-options-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px 2px 8px;
+}
+
+.layout-option-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px 6px;
+  border-radius: 9px;
+  border: 1px solid var(--tv-border);
+  background: var(--tv-surface-hover);
+  color: var(--tv-text-muted);
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+
+.layout-option-btn:hover {
+  color: var(--tv-text);
+  border-color: var(--tv-border-strong);
+}
+
+.layout-option-btn.active {
+  color: var(--tv-accent);
+  border-color: var(--tv-accent);
+  background-color: var(--tv-surface-active);
+  box-shadow: 0 0 10px var(--tv-accent-glow);
+}
+
+.layout-opt-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.layout-opt-lbl {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.layout-sync-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
+}
+
+/* ==========================================================================
+   TradingView Bar Replay Floating Control Bar
+   ========================================================================== */
+
+.replay-bar {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 26;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 14px;
+  background-color: var(--tv-surface-elevated);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border: 1px solid var(--tv-accent);
+  box-shadow: var(--tv-shadow), 0 0 18px var(--tv-accent-glow);
+  max-width: calc(100% - 24px);
+}
+
+.replay-btn {
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--tv-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease, transform 110ms ease;
+}
+
+.replay-btn:hover {
+  background-color: var(--tv-surface-hover);
+}
+
+.replay-btn:active {
+  transform: scale(0.94);
+}
+
+.replay-icon-btn {
+  width: 30px;
+  padding: 0;
+}
+
+.replay-play-btn {
+  width: 34px;
+  padding: 0;
+  background-color: var(--tv-accent);
+  color: #ffffff;
+  border-radius: 9px;
+}
+
+.replay-play-btn:hover {
+  background-color: var(--tv-accent);
+  filter: brightness(1.08);
+}
+
+.replay-jump-btn.active {
+  background-color: var(--tv-surface-active);
+  border-color: var(--tv-accent);
+  color: var(--tv-accent);
+}
+
+.replay-speed-btn {
+  font-family: var(--tv-mono);
+  font-size: 11px;
+  border: 1px solid var(--tv-border);
+  background: var(--tv-surface-hover);
+  min-width: 40px;
+}
+
+.replay-scrubber {
+  width: 110px;
+  accent-color: var(--tv-accent);
+  cursor: pointer;
+}
+
+.replay-info-label {
+  font-family: var(--tv-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--tv-text-muted);
+  white-space: nowrap;
+  padding: 0 4px;
+}
+
+.replay-exit-btn {
+  width: 28px;
+  padding: 0;
+  color: var(--tv-text-muted);
+}
+
+.replay-exit-btn:hover {
+  color: var(--tv-down);
+  background-color: rgba(239, 68, 68, 0.14);
+}
+
+@media (max-width: 768px) {
+  .replay-bar {
+    bottom: 10px;
+    padding: 5px 8px;
+    gap: 4px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .replay-scrubber {
+    width: 84px;
+  }
+
+  .replay-jump-btn span {
+    display: none;
+  }
+}
+
+

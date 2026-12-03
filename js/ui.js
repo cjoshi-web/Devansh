@@ -84,6 +84,9 @@ export function createUIController(callbacks) {
   document.getElementById('indicators-search-icon').innerHTML = ICONS.search;
 
   const railIcons = {
+    'icon-replay': ICONS.replay,
+    'icon-layout': ICONS.layoutGrid,
+    'icon-layout-chevron': ICONS.chevronDown,
     'icon-appearance': ICONS.palette,
     'icon-fullscreen': ICONS.fullscreen,
     'icon-exit-fullscreen': ICONS.fullscreenExit,
@@ -438,6 +441,7 @@ export function createUIController(callbacks) {
 
   function toggleTfMenuFrom(triggerEl) {
     closeChartTypeMenu();
+    closeLayoutMenu?.();
     const isHidden = tfDropdownMenu.classList.contains('hidden');
     if (isHidden) {
       renderTimeframeDropdown(activeTimeframe);
@@ -502,6 +506,7 @@ export function createUIController(callbacks) {
 
   function toggleChartTypeMenuFrom(triggerEl) {
     closeTfMenu();
+    closeLayoutMenu();
     const isHidden = chartTypeMenu.classList.contains('hidden');
     if (isHidden) {
       positionPopover(triggerEl, chartTypeMenu, 194);
@@ -522,6 +527,121 @@ export function createUIController(callbacks) {
     toggleChartTypeMenuFrom(mobBtnType);
   });
 
+  // =========================================================================
+  // Multi-Chart Split Layout Popover (1x, 2x Vertical, 2x Horizontal, 4x Grid)
+  // =========================================================================
+  const btnLayout = document.getElementById('btn-layout');
+  const layoutMenu = document.getElementById('layout-menu');
+  const layoutLabelEl = document.getElementById('layout-label');
+
+  function closeLayoutMenu() {
+    if (!layoutMenu) return;
+    layoutMenu.classList.add('hidden');
+    btnLayout?.setAttribute('aria-expanded', 'false');
+  }
+
+  function renderLayoutMenu() {
+    if (!layoutMenu) return;
+    const curLayout = callbacks.getLayout?.() || '1x1';
+    const curSync = callbacks.getSyncOptions?.() || {
+      crosshair: true,
+      symbol: false,
+      interval: false,
+    };
+
+    layoutMenu.innerHTML = '';
+
+    const handle = document.createElement('div');
+    handle.className = 'popover-handle';
+    handle.setAttribute('aria-hidden', 'true');
+    layoutMenu.appendChild(handle);
+
+    const title = document.createElement('div');
+    title.className = 'menu-section-label';
+    title.textContent = 'Chart Layout';
+    layoutMenu.appendChild(title);
+
+    const grid = document.createElement('div');
+    grid.className = 'layout-options-grid';
+
+    const modes = [
+      { id: '1x1', label: 'Single', icon: ICONS.layout1x1 },
+      { id: '2x1', label: '2 Columns', icon: ICONS.layout2x1 },
+      { id: '1x2', label: '2 Rows', icon: ICONS.layout1x2 },
+      { id: '2x2', label: '4 Grid', icon: ICONS.layout2x2 },
+    ];
+
+    for (const m of modes) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `layout-option-btn ${curLayout === m.id ? 'active' : ''}`;
+      btn.innerHTML = `<span class="layout-opt-icon">${m.icon}</span><span class="layout-opt-lbl">${m.label}</span>`;
+      btn.addEventListener('click', () => {
+        closeLayoutMenu();
+        callbacks.onChangeLayout?.(m.id);
+      });
+      grid.appendChild(btn);
+    }
+    layoutMenu.appendChild(grid);
+
+    const div = document.createElement('div');
+    div.className = 'menu-divider';
+    layoutMenu.appendChild(div);
+
+    const syncTitle = document.createElement('div');
+    syncTitle.className = 'menu-section-label';
+    syncTitle.textContent = 'Sync Across Panes';
+    layoutMenu.appendChild(syncTitle);
+
+    const syncItems = [
+      { key: 'crosshair', label: 'Sync Crosshair' },
+      { key: 'symbol', label: 'Sync Symbol' },
+      { key: 'interval', label: 'Sync Timeframe' },
+    ];
+
+    for (const s of syncItems) {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'menu-item layout-sync-row';
+      const isOn = Boolean(curSync[s.key]);
+      row.innerHTML = `<span>${s.label}</span><span class="toggle-switch ${isOn ? 'on' : ''}" aria-hidden="true"></span>`;
+      row.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const next = { ...curSync, [s.key]: !isOn };
+        callbacks.onChangeSyncOptions?.(next);
+        renderLayoutMenu();
+      });
+      layoutMenu.appendChild(row);
+    }
+  }
+
+  btnLayout?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeTfMenu();
+    closeChartTypeMenu();
+    if (!layoutMenu) return;
+    const isHidden = layoutMenu.classList.contains('hidden');
+    if (isHidden) {
+      renderLayoutMenu();
+      positionPopover(btnLayout, layoutMenu, 232);
+      layoutMenu.classList.remove('hidden');
+      btnLayout.setAttribute('aria-expanded', 'true');
+    } else {
+      closeLayoutMenu();
+    }
+  });
+
+  function updateLayoutUI(layout) {
+    const shortMap = { '1x1': '1x', '2x1': '2x', '1x2': '2x', '2x2': '4x' };
+    if (layoutLabelEl) layoutLabelEl.textContent = shortMap[layout] || '1x';
+    btnLayout?.classList.toggle('active', layout !== '1x1');
+  }
+
+  function updateSymbolUI(symbol) {
+    const el = document.getElementById('topbar-symbol');
+    if (el && symbol) el.textContent = symbol;
+  }
+
   function handleOutsideDismiss(target) {
     if (
       !chartTypeMenu.classList.contains('hidden') &&
@@ -538,6 +658,14 @@ export function createUIController(callbacks) {
       (!mobBtnTf || !mobBtnTf.contains(target))
     ) {
       closeTfMenu();
+    }
+    if (
+      layoutMenu &&
+      !layoutMenu.classList.contains('hidden') &&
+      !layoutMenu.contains(target) &&
+      (!btnLayout || !btnLayout.contains(target))
+    ) {
+      closeLayoutMenu();
     }
   }
 
@@ -558,6 +686,7 @@ export function createUIController(callbacks) {
       closeAllModals();
       closeChartTypeMenu();
       closeTfMenu();
+      closeLayoutMenu();
       return;
     }
     if (
@@ -2707,6 +2836,8 @@ export function createUIController(callbacks) {
     updateFullscreenUI,
     updateTimeframeUI,
     updateChartTypeUI,
+    updateLayoutUI,
+    updateSymbolUI,
     updateLegend,
     updateDashboard,
     updateRenkoMatrix,

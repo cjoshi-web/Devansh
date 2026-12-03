@@ -3,10 +3,10 @@
  *
  * Defaults:
  *   - Symbol: NIFTY 50 (^NSEI)
- *   - Timeframe: Daily (1d)
- *   - Chart Type: Renko (ATR 5)
- *   - Indicator: Renko Line (2-Brick Reversal)
- *   - Theme: Light (with Dark toggle)
+ *   - Timeframe: 30m
+ *   - Chart Type: Renko (Dr. Devendra ÷12)
+ *   - Theme: Obsidian Gold (Dark) + Aurora Mesh + Neon Glow
+ *   - Features: Multi-Chart Split Layout (1x / 2x / 4x + Crosshair Sync) & Bar Replay
  */
 
 import { fetchChartData } from './api.js';
@@ -17,7 +17,7 @@ import {
   getIndicatorDefinition,
 } from '../indicators/registry.js';
 import { createUIController } from './ui.js';
-import { getStepSeconds, isIntradayTimeframe } from './timeframes.js';
+import { formatTimeframeCode, getStepSeconds, isIntradayTimeframe } from './timeframes.js';
 import { initPWA } from './pwa.js';
 import {
   DEFAULT_APPEARANCE,
@@ -27,17 +27,21 @@ import {
   saveAppearance,
 } from './appearance.js';
 import { createDrawingManager } from './drawingTools.js';
+import { createReplayController } from './replay.js';
 
 const STORAGE_THEME_KEY = 'chartview_theme';
 const initialAppearance = loadSavedAppearance();
 
 const state = {
-  symbol: '^NSEI',
-  interval: '30m',
-  chartType: 'renko', // 'renko' | 'candlesticks' | 'heikin_ashi' | 'hollow_candles' | 'smoothed_ha' | 'ohlc_bars' | 'area_line' | 'point_and_figure'
   theme: initialAppearance.theme || 'dark',
   appearance: initialAppearance,
   isFullscreen: false,
+  layout: '1x1', // '1x1' | '2x1' | '1x2' | '2x2'
+  syncOptions: {
+    crosshair: true,
+    symbol: false,
+    interval: false,
+  },
   renko: {
     boxMode: 'dr_devendra', // 'atr' | 'auto_vol' | 'dr_devendra' | 'fixed' | 'pct_ltp' | 'pct_compounding'
     atrLength: 5,
@@ -48,36 +52,76 @@ const state = {
     devendraDivisor: 12,
   },
   activeIndicators: [],
-  rawCandles: [],
   mtfCandlesCache: new Map(), // key: `${symbol}::${tf}` -> candles[]
-  meta: {
-    symbol: '^NSEI',
-    name: 'NIFTY 50',
-    exchange: 'NSE',
-    currency: 'INR',
-    gmtOffsetSeconds: 19800,
-    regularMarketPrice: 0,
-    previousClose: 0,
-  },
-  renkoBars: [],
-  renderedBars: [],
-  realTimeMap: new Map(),
-  isNonLinearTime: true,
-  currentBoxSize: 0,
-  currentAtrValue: 0,
-  currentDailyVol: 0,
-  currentDevendraAtr: 0,
 };
 
-let chart = null;
-let mainSeries = null;
-let volumeSeries = null;
-let candleStylePrimitive = null;
-let lastBarColors = null;
-let hoveredBar = null;
-let hasCustomBarColors = false;
+const PANE_DEFAULTS = [
+  { symbol: '^NSEI', name: 'NIFTY 50', interval: '30m', chartType: 'renko' },
+  { symbol: '^NSEI', name: 'NIFTY 50', interval: '5m', chartType: 'renko' },
+  { symbol: '^NSEBANK', name: 'NIFTY BANK', interval: '30m', chartType: 'renko' },
+  { symbol: 'RELIANCE.NS', name: 'RELIANCE', interval: '15m', chartType: 'candlesticks' },
+];
+
+const panes = [];
+let activePaneIndex = 0;
+let isSyncingCrosshair = false;
 let drawingManager = null;
-const indicatorManager = new IndicatorManager();
+let replayController = null;
+
+function createPaneState(index) {
+  const def = PANE_DEFAULTS[index] || PANE_DEFAULTS[0];
+  return {
+    index,
+    el: document.getElementById(`pane-${index}`),
+    containerEl: document.getElementById(index === 0 ? 'chart-container' : `chart-container-${index}`),
+    badgeEl: document.getElementById(`pane-badge-${index}`),
+    symbol: def.symbol,
+    interval: def.interval,
+    chartType: def.chartType,
+    chart: null,
+    mainSeries: null,
+    volumeSeries: null,
+    candleStylePrimitive: null,
+    indicatorManager: new IndicatorManager(),
+    fullRawCandles: [],
+    rawCandles: [],
+    renkoBars: [],
+    renderedBars: [],
+    realTimeMap: new Map(),
+    isNonLinearTime: true,
+    meta: {
+      symbol: def.symbol,
+      name: def.name,
+      exchange: 'NSE',
+      currency: 'INR',
+      gmtOffsetSeconds: 19800,
+      regularMarketPrice: 0,
+      previousClose: 0,
+    },
+    lastBarColors: null,
+    hasCustomBarColors: false,
+    hoveredBar: null,
+    currentBoxSize: 0,
+    currentAtrValue: 0,
+    currentDailyVol: 0,
+    currentDevendraAtr: 0,
+    resizeObserver: null,
+  };
+}
+
+function getActivePane() {
+  return panes[activePaneIndex] || panes[0];
+}
+
+function getVisiblePaneCount() {
+  if (state.layout === '2x2') return 4;
+  if (state.layout === '2x1' || state.layout === '1x2') return 2;
+  return 1;
+}
+
+function getVisiblePanes() {
+  return panes.slice(0, getVisiblePaneCount());
+}
 
 function getLineStyleEnum(styleStr) {
   const ls = window.LightweightCharts?.LineStyle;
@@ -87,7 +131,7 @@ function getLineStyleEnum(styleStr) {
   return ls.Solid;
 }
 
-function buildChartOptionsFromAppearance() {
+function buildChartOptionsFromAppearance(pane) {
   const appCfg = state.appearance || DEFAULT_APPEARANCE;
   const themeMeta = getThemeMeta(appCfg.theme);
   const LWC = window.LightweightCharts;
@@ -107,8 +151,9 @@ function buildChartOptionsFromAppearance() {
   const wmColor = themeMeta.isDark
     ? 'rgba(226, 232, 240, 0.055)'
     : 'rgba(15, 23, 42, 0.055)';
-  const wmSymbol = (state.meta?.symbol || state.symbol || 'DEVANSH').replace(/^\^/, '');
-  const wmText = `${wmSymbol} · ${String(state.interval || '1d').toUpperCase()}`;
+  const wmSymbol = (pane?.meta?.symbol || pane?.symbol || 'DEVANSH').replace(/^\^/, '');
+  const wmText = `${wmSymbol} · ${String(pane?.interval || '30m').toUpperCase()}`;
+  const isCompactPane = getVisiblePaneCount() > 1;
 
   return {
     layout: {
@@ -143,7 +188,7 @@ function buildChartOptionsFromAppearance() {
     },
     watermark: {
       visible: Boolean(appCfg.showWatermark),
-      fontSize: window.innerWidth < 768 ? 34 : 54,
+      fontSize: isCompactPane ? 26 : window.innerWidth < 768 ? 34 : 54,
       horzAlign: 'center',
       vertAlign: 'center',
       color: wmColor,
@@ -178,30 +223,192 @@ function formatRealTimestamp(unixSeconds, isIntraday, compact = false) {
   });
 }
 
+function findNearestBarByRealTime(pane, targetRealTime) {
+  const bars = pane?.renderedBars;
+  if (!bars || bars.length === 0 || !Number.isFinite(targetRealTime)) return null;
+  let lo = 0;
+  let hi = bars.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    const rt = pane.realTimeMap.get(bars[mid].time) ?? bars[mid].realTime ?? bars[mid].time;
+    if (rt < targetRealTime) lo = mid + 1;
+    else hi = mid;
+  }
+  if (lo > 0) {
+    const rtCur = pane.realTimeMap.get(bars[lo].time) ?? bars[lo].realTime ?? bars[lo].time;
+    const rtPrev = pane.realTimeMap.get(bars[lo - 1].time) ?? bars[lo - 1].realTime ?? bars[lo - 1].time;
+    if (Math.abs(targetRealTime - rtPrev) < Math.abs(rtCur - targetRealTime)) {
+      return bars[lo - 1];
+    }
+  }
+  return bars[lo];
+}
+
+function syncCrosshairFromPane(sourcePane, param) {
+  if (!state.syncOptions.crosshair || isSyncingCrosshair) return;
+  if (getVisiblePaneCount() <= 1) return;
+
+  isSyncingCrosshair = true;
+  try {
+    if (!param || !param.time) {
+      for (const other of getVisiblePanes()) {
+        if (other.index === sourcePane.index || !other.chart) continue;
+        other.hoveredBar = null;
+        try {
+          other.chart.clearCrosshairPosition();
+        } catch {
+          // Ignore
+        }
+        updatePaneBadge(other);
+      }
+      return;
+    }
+
+    const sourceRealTime = sourcePane.realTimeMap.get(param.time) ?? param.time;
+    for (const other of getVisiblePanes()) {
+      if (other.index === sourcePane.index || !other.chart || !other.mainSeries) continue;
+      const match = findNearestBarByRealTime(other, sourceRealTime);
+      if (match) {
+        other.hoveredBar = match;
+        try {
+          other.chart.setCrosshairPosition(match.close, match.time, other.mainSeries);
+        } catch {
+          // Ignore
+        }
+        if (other.index === 0) refreshPrimaryLegend();
+        else updatePaneBadge(other);
+      }
+    }
+  } finally {
+    isSyncingCrosshair = false;
+  }
+}
+
+function setActivePane(index) {
+  const count = getVisiblePaneCount();
+  const safeIdx = Math.max(0, Math.min(count - 1, index));
+  activePaneIndex = safeIdx;
+
+  for (const p of panes) {
+    p.el?.classList.toggle('is-active', p.index === safeIdx);
+  }
+
+  const pane = getActivePane();
+  if (!pane) return;
+  ui.updateSymbolUI(pane.symbol);
+  ui.updateTimeframeUI(pane.interval);
+  ui.updateChartTypeUI(pane.chartType);
+  replayController?.attachCutPrimitive();
+}
+
+function updatePaneBadge(pane) {
+  if (!pane || !pane.badgeEl || pane.index === 0) return;
+  const bar = pane.hoveredBar || pane.renderedBars.at(-1);
+  const price = bar?.close ?? pane.meta?.regularMarketPrice;
+  const prev = pane.meta?.previousClose;
+  const diff = Number.isFinite(price) && Number.isFinite(prev) && prev > 0 ? price - prev : 0;
+  const isUp = diff >= 0;
+  const sym = (pane.meta?.name || pane.symbol || '').replace(/^\^/, '');
+  const tf = formatTimeframeCode(pane.interval);
+  const typeShort =
+    pane.chartType === 'renko'
+      ? 'Renko'
+      : pane.chartType === 'point_and_figure'
+        ? 'P&F'
+        : pane.chartType === 'heikin_ashi'
+          ? 'HA'
+          : pane.chartType === 'area_line'
+            ? 'Area'
+            : 'Candles';
+
+  const priceStr = Number.isFinite(price)
+    ? price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    : '—';
+
+  pane.badgeEl.innerHTML = '';
+
+  const symBtn = document.createElement('button');
+  symBtn.type = 'button';
+  symBtn.className = 'pane-badge-sym';
+  symBtn.textContent = sym;
+  symBtn.title = 'Click to change symbol for this pane';
+  symBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setActivePane(pane.index);
+    ui.openSearchModal();
+  });
+
+  const metaSpan = document.createElement('span');
+  metaSpan.className = 'pane-badge-meta';
+  metaSpan.textContent = `${tf} · ${typeShort}`;
+
+  const priceSpan = document.createElement('span');
+  priceSpan.className = `pane-badge-price ${isUp ? 'val-up' : 'val-down'}`;
+  priceSpan.textContent = priceStr;
+
+  pane.badgeEl.appendChild(symBtn);
+  pane.badgeEl.appendChild(metaSpan);
+  pane.badgeEl.appendChild(priceSpan);
+}
+
 function handleTimeframeChange(nextTf) {
-  if (!nextTf || nextTf === state.interval) return;
-  state.interval = nextTf;
+  if (!nextTf) return;
+  const targets = state.syncOptions.interval ? getVisiblePanes() : [getActivePane()];
+  let anyChanged = false;
+  for (const p of targets) {
+    if (p.interval === nextTf) continue;
+    p.interval = nextTf;
+    anyChanged = true;
+    loadPaneMarketData(p);
+  }
   ui.updateTimeframeUI(nextTf);
-  drawingManager?.syncContext();
-  loadMarketData();
+  if (anyChanged && targets.some((t) => t.index === 0)) {
+    drawingManager?.syncContext();
+    replayController?.onDataReloaded();
+  }
+}
+
+function getActiveSettingsSnapshot() {
+  const pane = getActivePane();
+  return {
+    renko: state.renko,
+    currentBoxSize: pane.currentBoxSize,
+    currentAtrValue: pane.currentAtrValue,
+    currentDailyVol: pane.currentDailyVol,
+    currentDevendraAtr: pane.currentDevendraAtr,
+  };
 }
 
 const ui = createUIController({
   onSelectSymbol(symbol) {
-    if (symbol !== state.symbol) {
-      state.mtfCandlesCache.clear();
+    const targets = state.syncOptions.symbol ? getVisiblePanes() : [getActivePane()];
+    for (const p of targets) {
+      p.symbol = symbol;
+      loadPaneMarketData(p);
     }
-    state.symbol = symbol;
-    drawingManager?.syncContext();
-    loadMarketData();
+    ui.updateSymbolUI(symbol);
+    if (targets.some((t) => t.index === 0)) {
+      drawingManager?.syncContext();
+      replayController?.onDataReloaded();
+    }
   },
   onChangeTimeframe: handleTimeframeChange,
   onChangeChartType(nextType) {
-    if (!nextType || state.chartType === nextType) return;
-    state.chartType = nextType;
+    if (!nextType) return;
+    const pane = getActivePane();
+    if (pane.chartType === nextType) return;
+    pane.chartType = nextType;
     ui.updateChartTypeUI(nextType);
-    drawingManager?.syncContext();
-    renderChartSeries();
+    if (pane.index === 0) drawingManager?.syncContext();
+    renderPaneChartSeries(pane);
+  },
+  getLayout: () => state.layout,
+  getSyncOptions: () => ({ ...state.syncOptions }),
+  onChangeLayout(nextLayout) {
+    setLayout(nextLayout);
+  },
+  onChangeSyncOptions(nextSync) {
+    state.syncOptions = { ...state.syncOptions, ...nextSync };
   },
   async onToggleIndicator(id) {
     const idx = state.activeIndicators.findIndex((item) => item.id === id);
@@ -217,41 +424,43 @@ const ui = createUIController({
         });
       }
     }
-    await applyActiveIndicators();
-    refreshLegend();
+    await Promise.all(getVisiblePanes().map((p) => applyActiveIndicatorsForPane(p)));
+    refreshPrimaryLegend();
   },
   async onRemoveIndicator(id) {
     const idx = state.activeIndicators.findIndex((item) => item.id === id);
     if (idx < 0) return;
     state.activeIndicators.splice(idx, 1);
-    await applyActiveIndicators();
-    refreshLegend();
+    await Promise.all(getVisiblePanes().map((p) => applyActiveIndicatorsForPane(p)));
+    refreshPrimaryLegend();
   },
   async onToggleIndicatorVisibility(id) {
     const item = state.activeIndicators.find((i) => i.id === id);
     if (!item) return;
     item.visible = !item.visible;
-    await applyActiveIndicators();
-    refreshLegend();
+    await Promise.all(getVisiblePanes().map((p) => applyActiveIndicatorsForPane(p)));
+    refreshPrimaryLegend();
   },
   async onUpdateIndicatorParams(id, params) {
     const item = state.activeIndicators.find((i) => i.id === id);
     if (!item) return;
     item.params = { ...item.params, ...params };
     item.visible = true;
-    await applyActiveIndicators();
-    refreshLegend();
+    await Promise.all(getVisiblePanes().map((p) => applyActiveIndicatorsForPane(p)));
+    refreshPrimaryLegend();
   },
   async onUpdateRenkoSettings(nextRenko) {
     state.renko = { ...state.renko, ...nextRenko };
-    await ensureRenkoAuxCandlesIfNeeded();
-    await renderChartSeries();
+    for (const p of getVisiblePanes()) {
+      await ensureRenkoAuxCandlesIfNeeded(p);
+      await renderPaneChartSeries(p);
+    }
   },
   getActiveIndicators() {
     return state.activeIndicators;
   },
   getIndicatorResult(id) {
-    return indicatorManager.getIndicatorResult(id);
+    return getActivePane().indicatorManager.getIndicatorResult(id);
   },
   getAppearance() {
     return { ...state.appearance };
@@ -264,14 +473,15 @@ const ui = createUIController({
   },
 });
 
-function initChart() {
-  const container = document.getElementById('chart-container');
-  const themeOpts = buildChartOptionsFromAppearance();
-  const isIntraday = isIntradayTimeframe(state.interval);
+function initPaneChart(pane) {
+  if (!pane || !pane.containerEl || pane.chart) return;
+  const container = pane.containerEl;
+  const themeOpts = buildChartOptionsFromAppearance(pane);
+  const isIntraday = isIntradayTimeframe(pane.interval);
 
-  chart = window.LightweightCharts.createChart(container, {
-    width: container.clientWidth,
-    height: container.clientHeight,
+  pane.chart = window.LightweightCharts.createChart(container, {
+    width: container.clientWidth || 400,
+    height: container.clientHeight || 300,
     ...themeOpts,
     rightPriceScale: {
       ...themeOpts.rightPriceScale,
@@ -283,13 +493,13 @@ function initChart() {
       secondsVisible: false,
       rightOffset: 6,
       tickMarkFormatter: (time) => {
-        const realTime = state.realTimeMap.get(time) ?? time;
+        const realTime = pane.realTimeMap.get(time) ?? time;
         return formatRealTimestamp(realTime, isIntraday, true);
       },
     },
     localization: {
       timeFormatter: (time) => {
-        const realTime = state.realTimeMap.get(time) ?? time;
+        const realTime = pane.realTimeMap.get(time) ?? time;
         return formatRealTimestamp(realTime, isIntraday, false);
       },
     },
@@ -306,41 +516,53 @@ function initChart() {
     },
   });
 
-  chart.subscribeCrosshairMove((param) => {
-    if (!param || !param.time || !mainSeries) {
-      hoveredBar = null;
-      refreshLegend();
+  pane.chart.subscribeCrosshairMove((param) => {
+    if (!param || !param.time || !pane.mainSeries) {
+      pane.hoveredBar = null;
+      if (pane.index === 0) refreshPrimaryLegend();
+      else updatePaneBadge(pane);
+      syncCrosshairFromPane(pane, null);
       return;
     }
-    const barData = param.seriesData.get(mainSeries);
+    const barData = param.seriesData.get(pane.mainSeries);
     if (barData && barData.open != null) {
-      hoveredBar = { ...barData, time: param.time };
+      pane.hoveredBar = { ...barData, time: param.time };
     } else if (barData) {
-      const matched = state.renderedBars.find((b) => b.time === param.time);
-      hoveredBar = matched ? { ...matched } : null;
+      const matched = pane.renderedBars.find((b) => b.time === param.time);
+      pane.hoveredBar = matched ? { ...matched } : null;
     } else {
-      hoveredBar = null;
+      pane.hoveredBar = null;
     }
-    refreshLegend();
+    if (pane.index === 0) refreshPrimaryLegend();
+    else updatePaneBadge(pane);
+    syncCrosshairFromPane(pane, param);
   });
 
-  const resizeObserver = new ResizeObserver(() => {
-    if (!chart) return;
-    chart.applyOptions({
-      width: container.clientWidth,
-      height: container.clientHeight,
-    });
+  pane.el?.addEventListener('pointerdown', () => {
+    if (activePaneIndex !== pane.index) {
+      setActivePane(pane.index);
+    }
   });
-  resizeObserver.observe(container);
+
+  pane.resizeObserver = new ResizeObserver(() => {
+    if (!pane.chart || !pane.containerEl) return;
+    if (pane.containerEl.clientWidth > 0 && pane.containerEl.clientHeight > 0) {
+      pane.chart.applyOptions({
+        width: pane.containerEl.clientWidth,
+        height: pane.containerEl.clientHeight,
+      });
+    }
+  });
+  pane.resizeObserver.observe(container);
 }
 
-function getSeriesStyleOptions(isBoxChart) {
+function getSeriesStyleOptionsForPane(pane, isBoxChart) {
   const appCfg = state.appearance || DEFAULT_APPEARANCE;
   const upCol = appCfg.upColor || '#06b6d4';
   const downCol = appCfg.downColor || '#ea580c';
-  const isArea = state.chartType === 'area_line';
-  const isBar = state.chartType === 'ohlc_bars';
-  const isPnF = state.chartType === 'point_and_figure';
+  const isArea = pane.chartType === 'area_line';
+  const isBar = pane.chartType === 'ohlc_bars';
+  const isPnF = pane.chartType === 'point_and_figure';
   const showPriceLine = !isBoxChart && Boolean(appCfg.showPriceLine);
 
   if (isArea) {
@@ -398,44 +620,44 @@ function getSeriesStyleOptions(isBoxChart) {
   };
 }
 
-function syncCandleStylePrimitive() {
-  if (!mainSeries) return;
+function syncCandleStylePrimitiveForPane(pane) {
+  if (!pane?.mainSeries) return;
   const appCfg = state.appearance || DEFAULT_APPEARANCE;
-  const isRenko = state.chartType === 'renko';
-  const isPnF = state.chartType === 'point_and_figure';
-  const isNonCandleSeries = state.chartType === 'ohlc_bars' || state.chartType === 'area_line';
+  const isRenko = pane.chartType === 'renko';
+  const isPnF = pane.chartType === 'point_and_figure';
+  const isNonCandleSeries = pane.chartType === 'ohlc_bars' || pane.chartType === 'area_line';
 
-  if (candleStylePrimitive) {
+  if (pane.candleStylePrimitive) {
     try {
-      mainSeries.detachPrimitive(candleStylePrimitive);
+      pane.mainSeries.detachPrimitive(pane.candleStylePrimitive);
     } catch {
       // Ignore
     }
-    candleStylePrimitive = null;
+    pane.candleStylePrimitive = null;
   }
 
   const shouldAttach =
     isPnF || (!isNonCandleSeries && appCfg.candleStyle && appCfg.candleStyle !== 'classic');
 
-  if (shouldAttach && state.renderedBars.length > 0) {
-    candleStylePrimitive = new CandleStylePrimitive();
-    candleStylePrimitive.setData(
-      state.renderedBars,
+  if (shouldAttach && pane.renderedBars.length > 0) {
+    pane.candleStylePrimitive = new CandleStylePrimitive();
+    pane.candleStylePrimitive.setData(
+      pane.renderedBars,
       {
         candleStyle: appCfg.candleStyle || 'neon',
         isRenko,
         isPointAndFigure: isPnF,
-        isHollowCandles: state.chartType === 'hollow_candles',
+        isHollowCandles: pane.chartType === 'hollow_candles',
         upColor: appCfg.upColor || '#06b6d4',
         downColor: appCfg.downColor || '#ea580c',
         hollowUp: Boolean(appCfg.hollowUp),
         showWicks: Boolean(appCfg.showWicks),
         showBorders: Boolean(appCfg.showBorders),
       },
-      lastBarColors
+      pane.lastBarColors
     );
-    if (typeof mainSeries.attachPrimitive === 'function') {
-      mainSeries.attachPrimitive(candleStylePrimitive);
+    if (typeof pane.mainSeries.attachPrimitive === 'function') {
+      pane.mainSeries.attachPrimitive(pane.candleStylePrimitive);
     }
   }
 }
@@ -448,7 +670,7 @@ function applyAppearance(partial = {}, { rerenderSeries = false } = {}) {
   saveAppearance(next);
 
   document.documentElement.setAttribute('data-theme', next.theme);
-  document.documentElement.setAttribute('data-ui-style', next.uiStyle || 'liquid_glass');
+  document.documentElement.setAttribute('data-ui-style', next.uiStyle || 'aurora_mesh');
   const themeMeta = getThemeMeta(next.theme);
   localStorage.setItem(STORAGE_THEME_KEY, themeMeta.isDark ? 'dark' : 'light');
   ui.updateThemeIcon(next.theme);
@@ -458,7 +680,6 @@ function applyAppearance(partial = {}, { rerenderSeries = false } = {}) {
     metaTheme.setAttribute('content', themeMeta.bg);
   }
 
-  // Apply legend style class
   const legendEl = document.querySelector('.chart-legend');
   if (legendEl) {
     legendEl.classList.remove(
@@ -471,47 +692,90 @@ function applyAppearance(partial = {}, { rerenderSeries = false } = {}) {
       'legend-editorial_strip',
       'legend-ultra_mini'
     );
-    legendEl.classList.add(`legend-${next.legendStyle || 'minimal'}`);
+    legendEl.classList.add(`legend-${next.legendStyle || 'ultra_mini'}`);
   }
 
-  // Apply stage glow toggle
   const stageEl = document.querySelector('.chart-stage');
   if (stageEl) {
     stageEl.classList.toggle('no-bg-glow', !next.chartBgGlow);
   }
 
-  if (chart) {
-    chart.applyOptions(buildChartOptionsFromAppearance());
-  }
-
-  if (rerenderSeries && state.rawCandles.length > 0) {
-    renderChartSeries();
-    return;
-  }
-
-  if (mainSeries) {
-    const isBoxChart = state.chartType === 'renko' || state.chartType === 'point_and_figure';
-    mainSeries.applyOptions(getSeriesStyleOptions(isBoxChart));
-    if (state.chartType === 'hollow_candles' && next.candleStyle === 'classic') {
-      applyBarColorsToMainSeries(lastBarColors, true);
-    } else {
-      syncCandleStylePrimitive();
+  for (const pane of getVisiblePanes()) {
+    if (pane.chart) {
+      pane.chart.applyOptions(buildChartOptionsFromAppearance(pane));
     }
-    if (chart) chart.applyOptions({});
+
+    if (rerenderSeries && pane.rawCandles.length > 0) {
+      renderPaneChartSeries(pane);
+      continue;
+    }
+
+    if (pane.mainSeries) {
+      const isBoxChart = pane.chartType === 'renko' || pane.chartType === 'point_and_figure';
+      pane.mainSeries.applyOptions(getSeriesStyleOptionsForPane(pane, isBoxChart));
+      if (pane.chartType === 'hollow_candles' && next.candleStyle === 'classic') {
+        applyBarColorsToPaneSeries(pane, pane.lastBarColors, true);
+      } else {
+        syncCandleStylePrimitiveForPane(pane);
+      }
+      if (pane.chart) pane.chart.applyOptions({});
+    }
+
+    if (prevIndicatorStyle !== next.indicatorStyle && pane.renderedBars.length > 0) {
+      applyActiveIndicatorsForPane(pane);
+    }
+
+    if (pane.volumeSeries) {
+      pane.volumeSeries.applyOptions({ visible: Boolean(next.showVolume) });
+    }
   }
 
-  if (prevIndicatorStyle !== next.indicatorStyle && state.renderedBars.length > 0) {
-    applyActiveIndicators();
-  }
-
-  if (volumeSeries) {
-    volumeSeries.applyOptions({ visible: Boolean(next.showVolume) });
-  }
   drawingManager?.refresh();
 }
 
 function applyTheme(theme) {
   applyAppearance({ theme });
+}
+
+function resizeAllVisibleCharts() {
+  for (const pane of getVisiblePanes()) {
+    if (pane.chart && pane.containerEl) {
+      pane.chart.applyOptions({
+        width: pane.containerEl.clientWidth,
+        height: pane.containerEl.clientHeight,
+      });
+    }
+  }
+}
+
+function setLayout(nextLayout) {
+  const valid = ['1x1', '2x1', '1x2', '2x2'];
+  if (!valid.includes(nextLayout) || state.layout === nextLayout) return;
+  state.layout = nextLayout;
+
+  const gridEl = document.getElementById('chart-grid');
+  if (gridEl) gridEl.setAttribute('data-layout', nextLayout);
+
+  const count = getVisiblePaneCount();
+  for (let i = 0; i < panes.length; i++) {
+    const p = panes[i];
+    const show = i < count;
+    p.el?.classList.toggle('hidden', !show);
+    if (show) {
+      if (!p.chart) initPaneChart(p);
+      if (p.fullRawCandles.length === 0) {
+        loadPaneMarketData(p);
+      } else {
+        p.chart?.applyOptions(buildChartOptionsFromAppearance(p));
+      }
+    }
+  }
+
+  if (activePaneIndex >= count) {
+    setActivePane(0);
+  }
+  ui.updateLayoutUI(nextLayout);
+  requestAnimationFrame(() => resizeAllVisibleCharts());
 }
 
 function setFullscreen(nextFullscreen) {
@@ -530,24 +794,17 @@ function setFullscreen(nextFullscreen) {
     document.exitFullscreen().catch(() => {});
   }
 
-  // Ensure chart resizes immediately
-  requestAnimationFrame(() => {
-    const container = document.getElementById('chart-container');
-    if (chart && container) {
-      chart.applyOptions({
-        width: container.clientWidth,
-        height: container.clientHeight,
-      });
-    }
-  });
+  requestAnimationFrame(() => resizeAllVisibleCharts());
 }
 
 function toggleFullscreen() {
   setFullscreen(!state.isFullscreen);
 }
 
-function refreshLegend() {
-  const displayBar = hoveredBar || state.renderedBars.at(-1) || null;
+function refreshPrimaryLegend() {
+  const pane = panes[0];
+  if (!pane) return;
+  const displayBar = pane.hoveredBar || pane.renderedBars.at(-1) || null;
   const chartRenko = {
     boxMode: state.renko.boxMode,
     atrLength: state.renko.atrLength,
@@ -555,37 +812,36 @@ function refreshLegend() {
     autoPreset: state.renko.autoPreset,
     autoBricksPerDay: state.renko.autoBricksPerDay,
     devendraDivisor: state.renko.devendraDivisor,
-    atrValue: state.currentAtrValue,
-    dailyVol: state.currentDailyVol,
-    devendraAtr6h: state.currentDevendraAtr,
-    boxSize: state.currentBoxSize,
+    atrValue: pane.currentAtrValue,
+    dailyVol: pane.currentDailyVol,
+    devendraAtr6h: pane.currentDevendraAtr,
+    boxSize: pane.currentBoxSize,
   };
-  const showBoxInfo = state.chartType === 'renko' || state.chartType === 'point_and_figure';
+  const showBoxInfo = pane.chartType === 'renko' || pane.chartType === 'point_and_figure';
   ui.updateLegend({
-    meta: state.meta,
-    interval: state.interval,
-    chartType: state.chartType,
+    meta: pane.meta,
+    interval: pane.interval,
+    chartType: pane.chartType,
     renkoInfo: showBoxInfo ? chartRenko : null,
     chartRenko,
     bar: displayBar,
     activeIndicators: state.activeIndicators,
-    indicatorManager,
+    indicatorManager: pane.indicatorManager,
   });
 }
 
-function getCachedDailyCandles() {
-  if (state.interval === '1d') return state.rawCandles;
-  return state.mtfCandlesCache.get(`${state.symbol}::1d`) || null;
+function getCachedDailyCandlesForPane(pane) {
+  if (pane.interval === '1d') return pane.rawCandles;
+  return state.mtfCandlesCache.get(`${pane.symbol}::1d`) || null;
 }
 
-function getCachedSixHourCandles() {
-  if (state.interval === '6h') return state.rawCandles;
-  return state.mtfCandlesCache.get(`${state.symbol}::6h`) || null;
+function getCachedSixHourCandlesForPane(pane) {
+  if (pane.interval === '6h') return pane.rawCandles;
+  return state.mtfCandlesCache.get(`${pane.symbol}::6h`) || null;
 }
 
-async function ensureRenkoAuxCandlesIfNeeded() {
+async function ensureRenkoAuxCandlesIfNeeded(pane) {
   const fetchPromises = [];
-
   const mainNeedsDaily = state.renko.boxMode === 'auto_vol';
   const indNeedsDaily = state.activeIndicators.some(
     (ind) =>
@@ -593,11 +849,11 @@ async function ensureRenkoAuxCandlesIfNeeded() {
       (ind.params?.renkoBoxMode === 'auto_vol' ||
         ((!ind.params?.renkoBoxMode || ind.params?.renkoBoxMode === 'chart') && mainNeedsDaily))
   );
-  if ((mainNeedsDaily || indNeedsDaily) && state.interval !== '1d') {
-    const cacheKey = `${state.symbol}::1d`;
+  if ((mainNeedsDaily || indNeedsDaily) && pane.interval !== '1d') {
+    const cacheKey = `${pane.symbol}::1d`;
     if (!state.mtfCandlesCache.has(cacheKey)) {
       fetchPromises.push(
-        fetchChartData({ symbol: state.symbol, interval: '1d' })
+        fetchChartData({ symbol: pane.symbol, interval: '1d' })
           .then((res) => {
             state.mtfCandlesCache.set(cacheKey, Array.isArray(res.candles) ? res.candles : []);
           })
@@ -613,11 +869,11 @@ async function ensureRenkoAuxCandlesIfNeeded() {
       (ind.params?.renkoBoxMode === 'dr_devendra' ||
         ((!ind.params?.renkoBoxMode || ind.params?.renkoBoxMode === 'chart') && mainNeeds6h))
   );
-  if ((mainNeeds6h || indNeeds6h) && state.interval !== '6h') {
-    const cacheKey = `${state.symbol}::6h`;
+  if ((mainNeeds6h || indNeeds6h) && pane.interval !== '6h') {
+    const cacheKey = `${pane.symbol}::6h`;
     if (!state.mtfCandlesCache.has(cacheKey)) {
       fetchPromises.push(
-        fetchChartData({ symbol: state.symbol, interval: '6h' })
+        fetchChartData({ symbol: pane.symbol, interval: '6h' })
           .then((res) => {
             state.mtfCandlesCache.set(cacheKey, Array.isArray(res.candles) ? res.candles : []);
           })
@@ -631,80 +887,67 @@ async function ensureRenkoAuxCandlesIfNeeded() {
   }
 }
 
-async function ensureMtfCandlesLoaded() {
+async function ensureMtfCandlesLoaded(pane) {
   const neededTfs = new Set();
-  if (state.renko.boxMode === 'auto_vol' && state.interval !== '1d') {
-    neededTfs.add('1d');
-  }
-  if (state.renko.boxMode === 'dr_devendra' && state.interval !== '6h') {
-    neededTfs.add('6h');
-  }
+  if (state.renko.boxMode === 'auto_vol' && pane.interval !== '1d') neededTfs.add('1d');
+  if (state.renko.boxMode === 'dr_devendra' && pane.interval !== '6h') neededTfs.add('6h');
 
   for (const ind of state.activeIndicators) {
     if (!ind.visible) continue;
     const def = getIndicatorDefinition(ind.id);
     if (typeof def?.getRequiredTimeframes === 'function') {
-      for (const reqTf of def.getRequiredTimeframes(ind.params, state.interval)) {
-        if (reqTf && reqTf !== 'chart' && reqTf !== state.interval) {
-          neededTfs.add(reqTf);
-        }
+      for (const reqTf of def.getRequiredTimeframes(ind.params, pane.interval)) {
+        if (reqTf && reqTf !== 'chart' && reqTf !== pane.interval) neededTfs.add(reqTf);
       }
     }
     const tf = ind.params?.timeframe;
-    if (tf && tf !== 'chart' && tf !== state.interval) {
-      neededTfs.add(tf);
-    }
+    if (tf && tf !== 'chart' && tf !== pane.interval) neededTfs.add(tf);
     const usesAutoVol =
       ind.params?.renkoBoxMode === 'auto_vol' ||
       ((!ind.params?.renkoBoxMode || ind.params?.renkoBoxMode === 'chart') &&
         state.renko.boxMode === 'auto_vol');
-    if (usesAutoVol && state.interval !== '1d') {
-      neededTfs.add('1d');
-    }
+    if (usesAutoVol && pane.interval !== '1d') neededTfs.add('1d');
     const usesDevendra =
       ind.params?.renkoBoxMode === 'dr_devendra' ||
       ((!ind.params?.renkoBoxMode || ind.params?.renkoBoxMode === 'chart') &&
         state.renko.boxMode === 'dr_devendra');
-    if (usesDevendra && state.interval !== '6h') {
-      neededTfs.add('6h');
-    }
+    if (usesDevendra && pane.interval !== '6h') neededTfs.add('6h');
   }
 
   const uncached = [...neededTfs].filter(
-    (tf) => !state.mtfCandlesCache.has(`${state.symbol}::${tf}`)
+    (tf) => !state.mtfCandlesCache.has(`${pane.symbol}::${tf}`)
   );
 
   await Promise.all(
     uncached.map(async (tf) => {
-      const cacheKey = `${state.symbol}::${tf}`;
+      const cacheKey = `${pane.symbol}::${tf}`;
       try {
-        const res = await fetchChartData({ symbol: state.symbol, interval: tf });
-        const mtfCandles = Array.isArray(res.candles) ? res.candles : [];
-        state.mtfCandlesCache.set(cacheKey, mtfCandles);
+        const res = await fetchChartData({ symbol: pane.symbol, interval: tf });
+        state.mtfCandlesCache.set(cacheKey, Array.isArray(res.candles) ? res.candles : []);
       } catch {
-        // Leave uncached so a retry can re-fetch
+        // Ignore
       }
     })
   );
 }
 
-function buildSeriesData(barColors) {
+function buildSeriesDataForPane(pane, barColors) {
   const appCfg = state.appearance || DEFAULT_APPEARANCE;
-  const upCol = appCfg.upColor || '#059669';
-  const downCol = appCfg.downColor || '#e11d48';
-  const isArea = state.chartType === 'area_line';
-  const isBar = state.chartType === 'ohlc_bars';
-  const isHollow = state.chartType === 'hollow_candles';
+  const upCol = appCfg.upColor || '#06b6d4';
+  const downCol = appCfg.downColor || '#ea580c';
+  const isArea = pane.chartType === 'area_line';
+  const isBar = pane.chartType === 'ohlc_bars';
+  const isHollow = pane.chartType === 'hollow_candles';
   const hasColors = barColors instanceof Map && barColors.size > 0;
 
   if (isArea) {
-    return state.renderedBars.map((b) => ({
+    return pane.renderedBars.map((b) => ({
       time: b.time,
       value: b.close,
     }));
   }
 
-  return state.renderedBars.map((b) => {
+  return pane.renderedBars.map((b) => {
     const base = {
       time: b.time,
       open: b.open,
@@ -729,58 +972,65 @@ function buildSeriesData(barColors) {
   });
 }
 
-function applyBarColorsToMainSeries(barColors, forceReset = false) {
-  if (!mainSeries || state.renderedBars.length === 0) return;
+function applyBarColorsToPaneSeries(pane, barColors, forceReset = false) {
+  if (!pane.mainSeries || pane.renderedBars.length === 0) return;
   const hasColors = barColors instanceof Map && barColors.size > 0;
-  lastBarColors = hasColors ? barColors : null;
+  pane.lastBarColors = hasColors ? barColors : null;
 
-  const isNonCandleSeries = state.chartType === 'ohlc_bars' || state.chartType === 'area_line';
+  const isNonCandleSeries = pane.chartType === 'ohlc_bars' || pane.chartType === 'area_line';
   const isCustomCandleStyle =
-    state.chartType === 'point_and_figure' ||
+    pane.chartType === 'point_and_figure' ||
     (!isNonCandleSeries && state.appearance?.candleStyle && state.appearance.candleStyle !== 'classic');
 
   if (isCustomCandleStyle) {
-    syncCandleStylePrimitive();
-    if (chart) chart.applyOptions({});
+    syncCandleStylePrimitiveForPane(pane);
+    if (pane.chart) pane.chart.applyOptions({});
     return;
   }
 
-  if (state.chartType === 'area_line') return;
-  if (!hasColors && !hasCustomBarColors && !forceReset) return;
-  hasCustomBarColors = hasColors;
+  if (pane.chartType === 'area_line') return;
+  if (!hasColors && !pane.hasCustomBarColors && !forceReset) return;
+  pane.hasCustomBarColors = hasColors;
 
-  mainSeries.setData(buildSeriesData(barColors));
+  pane.mainSeries.setData(buildSeriesDataForPane(pane, barColors));
 }
 
-async function applyActiveIndicators() {
-  await ensureMtfCandlesLoaded();
+async function applyActiveIndicatorsForPane(pane) {
+  if (!pane?.chart || !pane?.mainSeries) return;
+  await ensureMtfCandlesLoaded(pane);
 
-  const { barColors, dashboardData, matrixData } = indicatorManager.applyIndicators({
-    chart,
-    mainSeries,
-    chartType: state.chartType,
-    interval: state.interval,
-    gmtOffsetSeconds: state.meta.gmtOffsetSeconds,
-    rawCandles: state.rawCandles,
-    bars: state.renderedBars,
-    renkoBars: state.renkoBars,
-    indicatorStyle: state.appearance?.indicatorStyle || 'glossy_gradient',
+  const isReplay = replayController?.isReplayActive() && pane.index === activePaneIndex;
+  const cutoffTime = isReplay && pane.rawCandles.length > 0 ? pane.rawCandles.at(-1).time : Infinity;
+
+  const { barColors, dashboardData, matrixData } = pane.indicatorManager.applyIndicators({
+    chart: pane.chart,
+    mainSeries: pane.mainSeries,
+    chartType: pane.chartType,
+    interval: pane.interval,
+    gmtOffsetSeconds: pane.meta.gmtOffsetSeconds,
+    rawCandles: pane.rawCandles,
+    bars: pane.renderedBars,
+    renkoBars: pane.renkoBars,
+    indicatorStyle: state.appearance?.indicatorStyle || 'aurora_mist',
     getCandlesForTimeframe: (tf) => {
-      const resolvedTf = !tf || tf === 'chart' ? state.interval : tf;
-      if (resolvedTf === state.interval) return state.rawCandles;
-      return state.mtfCandlesCache.get(`${state.symbol}::${resolvedTf}`) || [];
+      const resolvedTf = !tf || tf === 'chart' ? pane.interval : tf;
+      if (resolvedTf === pane.interval) return pane.rawCandles;
+      const cached = state.mtfCandlesCache.get(`${pane.symbol}::${resolvedTf}`) || [];
+      return Number.isFinite(cutoffTime) ? cached.filter((c) => c.time <= cutoffTime) : cached;
     },
     buildRenkoForIndicator: (tf, renkoOpts) => {
-      const resolvedTf = !tf || tf === 'chart' ? state.interval : tf;
+      const resolvedTf = !tf || tf === 'chart' ? pane.interval : tf;
+      const rawSource =
+        resolvedTf === pane.interval
+          ? pane.rawCandles
+          : state.mtfCandlesCache.get(`${pane.symbol}::${resolvedTf}`) || [];
       const sourceCandles =
-        resolvedTf === state.interval
-          ? state.rawCandles
-          : state.mtfCandlesCache.get(`${state.symbol}::${resolvedTf}`) || [];
+        Number.isFinite(cutoffTime) && resolvedTf !== pane.interval
+          ? rawSource.filter((c) => c.time <= cutoffTime)
+          : rawSource;
 
       const effectiveOpts =
-        !renkoOpts || renkoOpts.boxMode === 'chart'
-          ? { ...state.renko }
-          : renkoOpts;
+        !renkoOpts || renkoOpts.boxMode === 'chart' ? { ...state.renko } : renkoOpts;
 
       const sameSizing =
         effectiveOpts.boxMode === 'atr'
@@ -794,17 +1044,17 @@ async function applyActiveIndicators() {
                 : effectiveOpts.pctValue === state.renko.pctValue;
 
       if (
-        resolvedTf === state.interval &&
+        resolvedTf === pane.interval &&
         effectiveOpts.boxMode === state.renko.boxMode &&
         sameSizing
       ) {
         return {
-          bars: state.renkoBars,
+          bars: pane.renkoBars,
           boxMode: state.renko.boxMode,
-          boxSize: state.currentBoxSize,
-          atrValue: state.currentAtrValue,
-          dailyVol: state.currentDailyVol,
-          devendraAtr6h: state.currentDevendraAtr,
+          boxSize: pane.currentBoxSize,
+          atrValue: pane.currentAtrValue,
+          dailyVol: pane.currentDailyVol,
+          devendraAtr6h: pane.currentDevendraAtr,
           devendraDivisor: state.renko.devendraDivisor,
           atrLength: state.renko.atrLength,
           pctValue: state.renko.pctValue,
@@ -815,116 +1065,120 @@ async function applyActiveIndicators() {
 
       return buildRenko(sourceCandles, {
         ...effectiveOpts,
-        dailyCandles: getCachedDailyCandles(),
-        sixHourCandles: getCachedSixHourCandles(),
-        gmtOffsetSeconds: state.meta.gmtOffsetSeconds,
+        dailyCandles: getCachedDailyCandlesForPane(pane),
+        sixHourCandles: getCachedSixHourCandlesForPane(pane),
+        gmtOffsetSeconds: pane.meta.gmtOffsetSeconds,
         stepSeconds: getStepSeconds(resolvedTf),
       });
     },
     activeIndicators: state.activeIndicators,
   });
 
-  applyBarColorsToMainSeries(barColors);
-  ui.updateDashboard(dashboardData);
-  ui.updateRenkoMatrix(matrixData);
+  applyBarColorsToPaneSeries(pane, barColors);
+  if (pane.index === 0) {
+    ui.updateDashboard(dashboardData);
+    ui.updateRenkoMatrix(matrixData);
+  }
 }
 
-async function renderChartSeries() {
-  if (!chart) return;
+function computeTransformedDataForPane(pane) {
+  const renkoBuildOpts = {
+    ...state.renko,
+    dailyCandles: getCachedDailyCandlesForPane(pane),
+    sixHourCandles: getCachedSixHourCandlesForPane(pane),
+    gmtOffsetSeconds: pane.meta.gmtOffsetSeconds,
+    stepSeconds: getStepSeconds(pane.interval),
+  };
 
-  indicatorManager.clearSeries(chart);
+  const renkoResult = buildRenko(pane.rawCandles, renkoBuildOpts);
+  pane.renkoBars = renkoResult.bars;
+  pane.currentBoxSize = renkoResult.boxSize;
+  pane.currentAtrValue = renkoResult.atrValue;
+  pane.currentDailyVol = renkoResult.dailyVol || 0;
+  pane.currentDevendraAtr = renkoResult.devendraAtr6h || 0;
 
-  if (mainSeries) {
-    if (candleStylePrimitive) {
+  const transformed =
+    pane.chartType === 'renko'
+      ? renkoResult
+      : transformChartData(pane.rawCandles, pane.chartType, renkoBuildOpts);
+
+  pane.renderedBars = transformed.bars;
+  pane.realTimeMap = transformed.realTimeMap;
+  pane.isNonLinearTime = transformed.isNonLinearTime;
+  if (pane.chartType === 'point_and_figure' && transformed.boxSize > 0) {
+    pane.currentBoxSize = transformed.boxSize;
+  }
+}
+
+async function renderPaneChartSeries(pane) {
+  if (!pane?.chart) return;
+
+  pane.indicatorManager.clearSeries(pane.chart);
+
+  if (pane.mainSeries) {
+    if (pane.candleStylePrimitive) {
       try {
-        mainSeries.detachPrimitive(candleStylePrimitive);
+        pane.mainSeries.detachPrimitive(pane.candleStylePrimitive);
       } catch {
         // Ignore
       }
-      candleStylePrimitive = null;
+      pane.candleStylePrimitive = null;
     }
-    chart.removeSeries(mainSeries);
-    mainSeries = null;
+    pane.chart.removeSeries(pane.mainSeries);
+    pane.mainSeries = null;
   }
-  if (volumeSeries) {
-    chart.removeSeries(volumeSeries);
-    volumeSeries = null;
-  }
-
-  await ensureRenkoAuxCandlesIfNeeded();
-
-  const renkoBuildOpts = {
-    ...state.renko,
-    dailyCandles: getCachedDailyCandles(),
-    sixHourCandles: getCachedSixHourCandles(),
-    gmtOffsetSeconds: state.meta.gmtOffsetSeconds,
-    stepSeconds: getStepSeconds(state.interval),
-  };
-
-  // Always compute Renko base from raw candles so Renko indicators stay Renko-based on all chart types
-  const renkoResult = buildRenko(state.rawCandles, renkoBuildOpts);
-  state.renkoBars = renkoResult.bars;
-  state.currentBoxSize = renkoResult.boxSize;
-  state.currentAtrValue = renkoResult.atrValue;
-  state.currentDailyVol = renkoResult.dailyVol || 0;
-  state.currentDevendraAtr = renkoResult.devendraAtr6h || 0;
-
-  const transformed =
-    state.chartType === 'renko'
-      ? renkoResult
-      : transformChartData(state.rawCandles, state.chartType, renkoBuildOpts);
-
-  state.renderedBars = transformed.bars;
-  state.realTimeMap = transformed.realTimeMap;
-  state.isNonLinearTime = transformed.isNonLinearTime;
-  if (state.chartType === 'point_and_figure' && transformed.boxSize > 0) {
-    state.currentBoxSize = transformed.boxSize;
+  if (pane.volumeSeries) {
+    pane.chart.removeSeries(pane.volumeSeries);
+    pane.volumeSeries = null;
   }
 
-  const isIntraday = isIntradayTimeframe(state.interval);
-  chart.applyOptions({
+  await ensureRenkoAuxCandlesIfNeeded(pane);
+  computeTransformedDataForPane(pane);
+
+  const isIntraday = isIntradayTimeframe(pane.interval);
+  pane.chart.applyOptions({
     timeScale: {
       timeVisible: isIntraday,
       tickMarkFormatter: (time) => {
-        const realTime = state.realTimeMap.get(time) ?? time;
+        const realTime = pane.realTimeMap.get(time) ?? time;
         return formatRealTimestamp(realTime, isIntraday, true);
       },
     },
     localization: {
       timeFormatter: (time) => {
-        const realTime = state.realTimeMap.get(time) ?? time;
+        const realTime = pane.realTimeMap.get(time) ?? time;
         return formatRealTimestamp(realTime, isIntraday, false);
       },
     },
   });
 
-  const isRenko = state.chartType === 'renko';
-  const isBoxChart = isRenko || state.chartType === 'point_and_figure';
-  const isArea = state.chartType === 'area_line';
-  const isBar = state.chartType === 'ohlc_bars';
+  const isRenko = pane.chartType === 'renko';
+  const isBoxChart = isRenko || pane.chartType === 'point_and_figure';
+  const isArea = pane.chartType === 'area_line';
+  const isBar = pane.chartType === 'ohlc_bars';
   const appCfg = state.appearance || DEFAULT_APPEARANCE;
   const upCol = appCfg.upColor || '#06b6d4';
   const downCol = appCfg.downColor || '#ea580c';
 
   if (isArea) {
-    mainSeries = chart.addAreaSeries(getSeriesStyleOptions(isBoxChart));
+    pane.mainSeries = pane.chart.addAreaSeries(getSeriesStyleOptionsForPane(pane, isBoxChart));
   } else if (isBar) {
-    mainSeries = chart.addBarSeries(getSeriesStyleOptions(isBoxChart));
+    pane.mainSeries = pane.chart.addBarSeries(getSeriesStyleOptionsForPane(pane, isBoxChart));
   } else {
-    mainSeries = chart.addCandlestickSeries(getSeriesStyleOptions(isBoxChart));
+    pane.mainSeries = pane.chart.addCandlestickSeries(getSeriesStyleOptionsForPane(pane, isBoxChart));
   }
 
-  hasCustomBarColors = false;
-  lastBarColors = null;
-  mainSeries.setData(buildSeriesData(null));
-  syncCandleStylePrimitive();
-  drawingManager?.attachPrimitive();
+  pane.hasCustomBarColors = false;
+  pane.lastBarColors = null;
+  pane.mainSeries.setData(buildSeriesDataForPane(pane, null));
+  syncCandleStylePrimitiveForPane(pane);
+  if (pane.index === 0) drawingManager?.attachPrimitive();
+  if (pane.index === activePaneIndex) replayController?.attachCutPrimitive();
 
-  // On Renko & Point and Figure, show a clean live price line at the actual latest market close
-  if (isBoxChart && appCfg.showPriceLine && state.rawCandles.length > 0) {
-    const liveClose = state.meta.regularMarketPrice || state.rawCandles.at(-1).close;
-    const prevClose = state.meta.previousClose || liveClose;
-    mainSeries.createPriceLine({
+  if (isBoxChart && appCfg.showPriceLine && pane.rawCandles.length > 0) {
+    const liveClose = pane.meta.regularMarketPrice || pane.rawCandles.at(-1).close;
+    const prevClose = pane.meta.previousClose || liveClose;
+    pane.mainSeries.createPriceLine({
       price: liveClose,
       color: liveClose >= prevClose ? upCol : downCol,
       lineWidth: 1,
@@ -934,19 +1188,18 @@ async function renderChartSeries() {
     });
   }
 
-  // Add subtle bottom Volume bars on Candlesticks & Heikin Ashi when volume exists
   if (!isBoxChart && appCfg.showVolume) {
-    const hasVolume = state.renderedBars.some((b) => b.volume > 0);
+    const hasVolume = pane.renderedBars.some((b) => b.volume > 0);
     if (hasVolume) {
-      volumeSeries = chart.addHistogramSeries({
+      pane.volumeSeries = pane.chart.addHistogramSeries({
         priceFormat: { type: 'volume' },
         priceScaleId: '',
       });
-      volumeSeries.priceScale().applyOptions({
+      pane.volumeSeries.priceScale().applyOptions({
         scaleMargins: { top: 0.84, bottom: 0 },
       });
-      volumeSeries.setData(
-        state.renderedBars.map((b) => ({
+      pane.volumeSeries.setData(
+        pane.renderedBars.map((b) => ({
           time: b.time,
           value: b.volume || 0,
           color: b.close >= b.open ? hexToRgba(upCol, 0.25) : hexToRgba(downCol, 0.25),
@@ -955,43 +1208,92 @@ async function renderChartSeries() {
     }
   }
 
-  // Refresh chart watermark text for current symbol/interval
-  if (chart) {
-    chart.applyOptions(buildChartOptionsFromAppearance());
-  }
+  pane.chart.applyOptions(buildChartOptionsFromAppearance(pane));
 
-  await applyActiveIndicators();
-  hoveredBar = null;
-  refreshLegend();
+  await applyActiveIndicatorsForPane(pane);
+  pane.hoveredBar = null;
+  if (pane.index === 0) refreshPrimaryLegend();
+  else updatePaneBadge(pane);
 
-  if (state.renderedBars.length > 0) {
+  if (pane.renderedBars.length > 0) {
     const isMobile = window.innerWidth < 768;
     const visibleBarsCount = Math.min(
-      state.renderedBars.length,
-      isBoxChart ? (isMobile ? 42 : 70) : (isMobile ? 60 : 100)
+      pane.renderedBars.length,
+      isBoxChart ? (isMobile ? 42 : 70) : isMobile ? 60 : 100
     );
-    chart.timeScale().setVisibleLogicalRange({
-      from: Math.max(0, state.renderedBars.length - visibleBarsCount),
-      to: state.renderedBars.length + 3,
+    pane.chart.timeScale().setVisibleLogicalRange({
+      from: Math.max(0, pane.renderedBars.length - visibleBarsCount),
+      to: pane.renderedBars.length + 3,
     });
   }
 }
 
-async function loadMarketData() {
-  ui.setError(null);
-  ui.setLoading(true);
+// Fast flicker-free replay update path
+async function updatePaneReplayFrame(pane, replayIdx) {
+  if (!pane?.chart || !pane?.mainSeries || !pane?.fullRawCandles?.length) return;
+  pane.rawCandles = pane.fullRawCandles.slice(0, replayIdx + 1);
+  computeTransformedDataForPane(pane);
+
+  pane.hasCustomBarColors = false;
+  pane.lastBarColors = null;
+  pane.mainSeries.setData(buildSeriesDataForPane(pane, null));
+  syncCandleStylePrimitiveForPane(pane);
+
+  if (pane.volumeSeries) {
+    const appCfg = state.appearance || DEFAULT_APPEARANCE;
+    const upCol = appCfg.upColor || '#06b6d4';
+    const downCol = appCfg.downColor || '#ea580c';
+    pane.volumeSeries.setData(
+      pane.renderedBars.map((b) => ({
+        time: b.time,
+        value: b.volume || 0,
+        color: b.close >= b.open ? hexToRgba(upCol, 0.25) : hexToRgba(downCol, 0.25),
+      }))
+    );
+  }
+
+  if (state.activeIndicators.length > 0) {
+    await applyActiveIndicatorsForPane(pane);
+  }
+  pane.hoveredBar = null;
+  if (pane.index === 0) refreshPrimaryLegend();
+  else updatePaneBadge(pane);
+
+  // Keep latest replay bar comfortably visible on right side
+  const len = pane.renderedBars.length;
+  if (len > 0) {
+    const vr = pane.chart.timeScale().getVisibleLogicalRange();
+    if (vr) {
+      const span = Math.max(20, vr.to - vr.from);
+      if (len > vr.to - 2 || vr.to > len + span * 0.75) {
+        pane.chart.timeScale().setVisibleLogicalRange({
+          from: Math.max(0, len - span + 6),
+          to: len + 6,
+        });
+      }
+    }
+  }
+}
+
+async function loadPaneMarketData(pane) {
+  if (pane.index === activePaneIndex) {
+    ui.setError(null);
+    ui.setLoading(true);
+  }
 
   try {
     const data = await fetchChartData({
-      symbol: state.symbol,
-      interval: state.interval,
+      symbol: pane.symbol,
+      interval: pane.interval,
     });
 
-    state.rawCandles = Array.isArray(data.candles) ? data.candles : [];
-    state.mtfCandlesCache.set(`${state.symbol}::${state.interval}`, state.rawCandles);
-    state.meta = {
-      symbol: data.symbol || state.symbol,
-      name: data.name || state.symbol,
+    const candles = Array.isArray(data.candles) ? data.candles : [];
+    pane.fullRawCandles = candles;
+    pane.rawCandles = candles;
+    state.mtfCandlesCache.set(`${pane.symbol}::${pane.interval}`, candles);
+    pane.meta = {
+      symbol: data.symbol || pane.symbol,
+      name: data.name || pane.symbol,
       exchange: data.exchange || '',
       currency: data.currency || '',
       gmtOffsetSeconds: Number(data.gmtOffsetSeconds ?? 0),
@@ -999,15 +1301,19 @@ async function loadMarketData() {
       previousClose: data.previousClose || 0,
     };
 
-    if (state.rawCandles.length === 0) {
-      throw new Error(`No historical price data available for ${state.symbol}.`);
+    if (candles.length === 0) {
+      throw new Error(`No historical price data available for ${pane.symbol}.`);
     }
 
-    await renderChartSeries();
+    await renderPaneChartSeries(pane);
   } catch (err) {
-    ui.setError(err?.message || 'Unable to load chart data.');
+    if (pane.index === activePaneIndex) {
+      ui.setError(err?.message || 'Unable to load chart data.');
+    }
   } finally {
-    ui.setLoading(false);
+    if (pane.index === activePaneIndex) {
+      ui.setLoading(false);
+    }
   }
 }
 
@@ -1023,27 +1329,35 @@ function setupEventListeners() {
     ui.openIndicatorsModal(state.activeIndicators);
   });
 
+  document.getElementById('btn-replay')?.addEventListener('click', () => {
+    replayController?.toggleReplayMode();
+  });
+
   document.getElementById('btn-chart-settings').addEventListener('click', () => {
-    ui.openSettingsModal(state);
+    ui.openSettingsModal(getActiveSettingsSnapshot());
   });
 
   document.getElementById('legend-chart-info').addEventListener('click', () => {
-    if (state.chartType === 'renko' || state.chartType === 'point_and_figure') {
-      ui.openSettingsModal(state);
+    const pane = panes[0];
+    if (pane.chartType === 'renko' || pane.chartType === 'point_and_figure') {
+      setActivePane(0);
+      ui.openSettingsModal(getActiveSettingsSnapshot());
     }
   });
 
   document.getElementById('btn-fit-chart').addEventListener('click', () => {
-    if (chart) chart.timeScale().fitContent();
+    getActivePane()?.chart?.timeScale().fitContent();
   });
 
   document.getElementById('btn-refresh').addEventListener('click', () => {
     state.mtfCandlesCache.clear();
-    loadMarketData();
+    for (const p of getVisiblePanes()) {
+      loadPaneMarketData(p);
+    }
   });
 
   document.getElementById('btn-retry').addEventListener('click', () => {
-    loadMarketData();
+    loadPaneMarketData(getActivePane());
   });
 
   document.getElementById('btn-theme-toggle').addEventListener('click', () => {
@@ -1063,7 +1377,6 @@ function setupEventListeners() {
     setFullscreen(false);
   });
 
-  // Sync browser native fullscreen exit (e.g., Esc key)
   document.addEventListener('fullscreenchange', () => {
     if (!document.fullscreenElement && state.isFullscreen) {
       setFullscreen(false);
@@ -1081,7 +1394,7 @@ function setupEventListeners() {
     }
   });
 
-  // Mobile thumb-zone bottom dock actions (tf & type popovers wired in ui.js)
+  // Mobile thumb-zone bottom dock actions
   document.getElementById('mob-btn-search')?.addEventListener('click', () => {
     ui.openSearchModal();
   });
@@ -1089,7 +1402,7 @@ function setupEventListeners() {
     ui.openIndicatorsModal(state.activeIndicators);
   });
   document.getElementById('mob-btn-settings')?.addEventListener('click', () => {
-    ui.openSettingsModal(state);
+    ui.openSettingsModal(getActiveSettingsSnapshot());
   });
   document.getElementById('mob-btn-appearance')?.addEventListener('click', () => {
     ui.openAppearanceModal?.();
@@ -1097,14 +1410,15 @@ function setupEventListeners() {
 }
 
 function initDrawingTools() {
+  const p0 = panes[0];
   drawingManager = createDrawingManager({
-    container: document.getElementById('chart-container'),
+    container: p0.containerEl,
     toolbarShell: document.getElementById('drawing-toolbar-shell'),
-    getChart: () => chart,
-    getSeries: () => mainSeries,
-    getBars: () => state.renderedBars,
-    getRealTimeMap: () => state.realTimeMap,
-    getBoxSize: () => state.currentBoxSize,
+    getChart: () => p0.chart,
+    getSeries: () => p0.mainSeries,
+    getBars: () => p0.renderedBars,
+    getRealTimeMap: () => p0.realTimeMap,
+    getBoxSize: () => p0.currentBoxSize,
     getThemeMeta: () => {
       const m = getThemeMeta(state.theme);
       return {
@@ -1113,19 +1427,43 @@ function initDrawingTools() {
         downColor: state.appearance?.downColor || '#ea580c',
       };
     },
-    getContextKey: () => `${state.symbol}::${state.interval}::${state.chartType}`,
+    getContextKey: () => `${p0.symbol}::${p0.interval}::${p0.chartType}`,
+  });
+}
+
+function initReplay() {
+  replayController = createReplayController({
+    replayBarEl: document.getElementById('replay-bar'),
+    replayBtnEl: document.getElementById('btn-replay'),
+    getActivePane,
+    onApplyReplayIndex(pane, idx) {
+      updatePaneReplayFrame(pane, idx);
+    },
+    onRestoreLive(pane) {
+      if (!pane) return;
+      pane.rawCandles = pane.fullRawCandles;
+      renderPaneChartSeries(pane);
+    },
   });
 }
 
 function bootstrap() {
+  for (let i = 0; i < 4; i++) {
+    panes.push(createPaneState(i));
+  }
+
   applyAppearance(state.appearance);
-  ui.updateTimeframeUI(state.interval);
-  ui.updateChartTypeUI(state.chartType);
+  ui.updateSymbolUI(panes[0].symbol);
+  ui.updateTimeframeUI(panes[0].interval);
+  ui.updateChartTypeUI(panes[0].chartType);
+  ui.updateLayoutUI(state.layout);
   ui.updateFullscreenUI?.(false);
-  initChart();
+
+  initPaneChart(panes[0]);
   initDrawingTools();
+  initReplay();
   setupEventListeners();
-  loadMarketData();
+  loadPaneMarketData(panes[0]);
   initPWA();
 }
 

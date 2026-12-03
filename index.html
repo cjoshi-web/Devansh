@@ -100,9 +100,33 @@
             <span class="btn-label">Indicators</span>
             <span id="top-ind-count" class="top-ind-badge hidden">0</span>
           </button>
+
+          <button
+            id="btn-replay"
+            class="tv-btn tv-tool-btn"
+            type="button"
+            title="Bar Replay Backtesting (Alt+R)"
+            aria-label="Bar Replay Backtesting"
+          >
+            <span class="tv-icon" id="icon-replay"></span>
+            <span class="btn-label desktop-only-inline">Replay</span>
+          </button>
         </div>
 
         <div class="topbar-actions">
+          <button
+            id="btn-layout"
+            class="tv-btn tv-tool-btn"
+            type="button"
+            title="Multi-Chart Split Layout"
+            aria-label="Multi-Chart Split Layout"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >
+            <span class="tv-icon" id="icon-layout"></span>
+            <span id="layout-label" class="btn-label desktop-only-inline">1x</span>
+            <span class="tv-icon tv-chevron desktop-only-inline" id="icon-layout-chevron"></span>
+          </button>
           <button
             id="btn-chart-settings"
             class="tv-btn tv-icon-only desktop-only-flex"
@@ -178,64 +202,86 @@
 
       <!-- Workspace Frame: Full-Width Chart Canvas with Auto-Hide Drawing Toolbar -->
       <div class="workspace-frame">
-        <!-- Main Chart Workspace -->
+        <!-- Main Chart Workspace (Supports 1x, 2x, 4x Multi-Chart Grid + Bar Replay) -->
         <main class="chart-stage">
-          <div id="chart-container" class="chart-container"></div>
+          <div id="chart-grid" class="chart-grid" data-layout="1x1">
+            <section id="pane-0" class="chart-pane is-active" data-pane="0">
+              <div id="chart-container" class="chart-container"></div>
 
-          <!-- Auto-Hide TradingView Drawing Toolbar -->
-          <div id="drawing-toolbar-shell" class="drawing-toolbar-shell" aria-label="Drawing and Measurement Tools">
-            <div id="drawing-hover-zone" class="drawing-hover-zone" aria-hidden="true"></div>
-            <button
-              id="drawing-edge-handle"
-              type="button"
-              class="drawing-edge-handle"
-              title="Drawing & Measurement Tools"
-              aria-label="Toggle Drawing Tools"
-            ></button>
-            <aside id="drawing-toolbar" class="drawing-toolbar" aria-label="TradingView Drawing Tools"></aside>
-            <div id="drawing-status-pill" class="drawing-status-pill hidden" role="status" aria-live="polite"></div>
-            <div id="drawing-selection-bar" class="drawing-selection-bar hidden" role="toolbar" aria-label="Selected drawing options"></div>
+              <!-- Auto-Hide TradingView Drawing Toolbar -->
+              <div id="drawing-toolbar-shell" class="drawing-toolbar-shell" aria-label="Drawing and Measurement Tools">
+                <div id="drawing-hover-zone" class="drawing-hover-zone" aria-hidden="true"></div>
+                <button
+                  id="drawing-edge-handle"
+                  type="button"
+                  class="drawing-edge-handle"
+                  title="Drawing & Measurement Tools"
+                  aria-label="Toggle Drawing Tools"
+                ></button>
+                <aside id="drawing-toolbar" class="drawing-toolbar" aria-label="TradingView Drawing Tools"></aside>
+                <div id="drawing-status-pill" class="drawing-status-pill hidden" role="status" aria-live="polite"></div>
+                <div id="drawing-selection-bar" class="drawing-selection-bar hidden" role="toolbar" aria-label="Selected drawing options"></div>
+              </div>
+
+              <!-- Frosted Floating Legend -->
+              <section class="chart-legend" aria-label="Chart details and indicator values">
+                <div class="legend-header-row">
+                  <span id="legend-title" class="legend-symbol-name">NIFTY 50</span>
+                  <span class="legend-sep" aria-hidden="true">·</span>
+                  <span id="legend-tf" class="legend-meta">30m</span>
+                  <span class="legend-sep" aria-hidden="true">·</span>
+                  <span id="legend-exchange" class="legend-meta">NSE</span>
+                  <span id="legend-price-wrap" class="legend-price-wrap"></span>
+                  <button
+                    id="btn-legend-collapse"
+                    type="button"
+                    class="legend-collapse-btn"
+                    title="Toggle Legend Details"
+                    aria-label="Toggle Legend Details"
+                    aria-expanded="true"
+                  >
+                    <span class="tv-icon" id="icon-legend-chevron"></span>
+                  </button>
+                </div>
+
+                <div id="legend-collapsible" class="legend-collapsible">
+                  <button
+                    id="legend-chart-info"
+                    type="button"
+                    class="legend-chart-info-btn hidden"
+                    title="Click to configure Renko Brick Size"
+                  ></button>
+
+                  <div id="legend-ohlc" class="legend-ohlc-row"></div>
+                  <div id="legend-indicators" class="legend-indicators-list"></div>
+                </div>
+              </section>
+
+              <!-- Optional Keep It Simple v2.0 Dashboard Overlay -->
+              <aside id="kis-dashboard" class="kis-dashboard hidden" aria-label="Keep It Simple Dashboard"></aside>
+
+              <!-- Optional MTF Renko Matrix & Brick Progress HUD -->
+              <aside id="renko-mtf-matrix" class="renko-matrix hidden" aria-label="MTF Renko Matrix and Brick Progress"></aside>
+            </section>
+
+            <section id="pane-1" class="chart-pane hidden" data-pane="1">
+              <div id="chart-container-1" class="chart-container"></div>
+              <div id="pane-badge-1" class="pane-mini-header"></div>
+            </section>
+
+            <section id="pane-2" class="chart-pane hidden" data-pane="2">
+              <div id="chart-container-2" class="chart-container"></div>
+              <div id="pane-badge-2" class="pane-mini-header"></div>
+            </section>
+
+            <section id="pane-3" class="chart-pane hidden" data-pane="3">
+              <div id="chart-container-3" class="chart-container"></div>
+              <div id="pane-badge-3" class="pane-mini-header"></div>
+            </section>
           </div>
 
-          <!-- Frosted Floating Legend -->
-          <section class="chart-legend" aria-label="Chart details and indicator values">
-            <div class="legend-header-row">
-              <span id="legend-title" class="legend-symbol-name">NIFTY 50</span>
-              <span class="legend-sep" aria-hidden="true">·</span>
-              <span id="legend-tf" class="legend-meta">30m</span>
-              <span class="legend-sep" aria-hidden="true">·</span>
-              <span id="legend-exchange" class="legend-meta">NSE</span>
-              <span id="legend-price-wrap" class="legend-price-wrap"></span>
-              <button
-                id="btn-legend-collapse"
-                type="button"
-                class="legend-collapse-btn"
-                title="Toggle Legend Details"
-                aria-label="Toggle Legend Details"
-                aria-expanded="true"
-              >
-                <span class="tv-icon" id="icon-legend-chevron"></span>
-              </button>
-            </div>
-
-            <div id="legend-collapsible" class="legend-collapsible">
-              <button
-                id="legend-chart-info"
-                type="button"
-                class="legend-chart-info-btn hidden"
-                title="Click to configure Renko Brick Size"
-              ></button>
-
-              <div id="legend-ohlc" class="legend-ohlc-row"></div>
-              <div id="legend-indicators" class="legend-indicators-list"></div>
-            </div>
-          </section>
-
-          <!-- Optional Keep It Simple v2.0 Dashboard Overlay -->
-          <aside id="kis-dashboard" class="kis-dashboard hidden" aria-label="Keep It Simple Dashboard"></aside>
-
-          <!-- Optional MTF Renko Matrix & Brick Progress HUD -->
-          <aside id="renko-mtf-matrix" class="renko-matrix hidden" aria-label="MTF Renko Matrix and Brick Progress"></aside>
+          <!-- Floating Bar Replay Controls -->
+          <div id="replay-bar" class="replay-bar hidden" role="region" aria-label="Bar Replay Controls"></div>
 
           <!-- Loading Overlay -->
           <div id="chart-loading" class="chart-overlay hidden" aria-live="polite">
@@ -356,6 +402,8 @@
           <span class="menu-check" aria-hidden="true"></span>
         </button>
       </div>
+
+      <div id="layout-menu" class="tv-popover layout-popover hidden" role="menu"></div>
     </div>
 
     <!-- Modal / Mobile Bottom Sheet Backdrop -->
