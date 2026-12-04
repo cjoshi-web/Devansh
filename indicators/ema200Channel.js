@@ -1,56 +1,12 @@
 /**
- * 2M 200 EMA ATR Trend Channel Indicator
+ * 200 EMA High/Low Channel Indicator
  *
- * Strictly calculates 200 EMA and 14 ATR channel bands on a fixed 2-minute (2m) timeframe
- * (configurable), and projects the channel upper band, center 200 EMA, lower band, and
- * translucent fill onto any chart timeframe and chart type. Crossover signals are off by default.
+ * Calculates Upper Band (200 EMA of High) and Lower Band (200 EMA of Low)
+ * with a center midline and translucent channel fill (patti) on a configurable timeframe (default 2m).
  */
 
 import { getIndicatorTimeframeOptions } from '../js/timeframes.js';
-
-function computeTrueRange(candles) {
-  const tr = new Array(candles.length).fill(0);
-  for (let i = 0; i < candles.length; i++) {
-    const c = candles[i];
-    const prevClose = i > 0 ? candles[i - 1].close : c.high;
-    tr[i] = Math.max(c.high - c.low, Math.abs(c.high - prevClose), Math.abs(c.low - prevClose));
-  }
-  return tr;
-}
-
-function rma(arr, length) {
-  const alpha = 1 / Math.max(1, length);
-  const res = new Array(arr.length).fill(NaN);
-  let sum = 0;
-  for (let i = 0; i < arr.length; i++) {
-    if (i < length) {
-      sum += arr[i];
-      if (i === length - 1) {
-        res[i] = sum / length;
-      }
-    } else {
-      res[i] = alpha * arr[i] + (1 - alpha) * res[i - 1];
-    }
-  }
-  return res;
-}
-
-function computeEMA(arr, length) {
-  const k = 2 / (length + 1);
-  const res = new Array(arr.length).fill(NaN);
-  let sum = 0;
-  for (let i = 0; i < arr.length; i++) {
-    if (i < length) {
-      sum += arr[i];
-      if (i === length - 1) {
-        res[i] = sum / length;
-      }
-    } else {
-      res[i] = arr[i] * k + res[i - 1] * (1 - k);
-    }
-  }
-  return res;
-}
+import { MA_TYPE_OPTIONS, computeHeikinAshiArrays, kernelRegression } from './kisMath.js';
 
 function alignArrayToBars(sourceCandles, sourceValues, targetBars) {
   const out = new Array(targetBars.length).fill(NaN);
@@ -85,17 +41,16 @@ function hexToRgba(hex, alpha) {
 
 export const ema200ChannelIndicator = {
   id: 'ema_200_channel',
-  name: '2m 200 EMA Channel',
-  shortName: '2m 200 EMA',
+  name: '200 EMA High/Low Channel',
+  shortName: '200 EMA H/L',
   category: 'Trend & Momentum',
-  description: '200 EMA with ATR volatility offset band calculated on a fixed 2-minute timeframe (configurable)',
+  description: '200 EMA Channel computed from High (Upper Band) and Low (Lower Band) prices on a configurable timeframe',
   defaultParams: {
     timeframe: '2m',
     emaLength: 200,
-    atrLength: 14,
-    multiplier: 0.75,
+    maType: 'EMA',
     showChannel: true,
-    showSignals: false, // Off by default as requested
+    showSignals: false,
     bullColor: '#059669',
     bearColor: '#e11d48',
   },
@@ -109,7 +64,7 @@ export const ema200ChannelIndicator = {
     },
     {
       key: 'emaLength',
-      label: 'EMA Length',
+      label: 'MA Length',
       type: 'number',
       min: 10,
       max: 500,
@@ -117,22 +72,11 @@ export const ema200ChannelIndicator = {
       tab: 'Inputs',
     },
     {
-      key: 'atrLength',
-      label: 'ATR Length',
-      type: 'number',
-      min: 1,
-      max: 100,
-      step: 1,
+      key: 'maType',
+      label: 'MA Type',
+      type: 'select',
       tab: 'Inputs',
-    },
-    {
-      key: 'multiplier',
-      label: 'ATR Multiplier (Band Offset)',
-      type: 'number',
-      min: 0.1,
-      max: 5.0,
-      step: 0.05,
-      tab: 'Inputs',
+      options: MA_TYPE_OPTIONS.map((v) => ({ value: v, label: v })),
     },
     {
       key: 'showChannel',
@@ -172,40 +116,38 @@ export const ema200ChannelIndicator = {
 
     const tf = params.timeframe || '2m';
     const emaLen = Math.max(1, Math.floor(Number(params.emaLength ?? 200)));
-    const atrLen = Math.max(1, Math.floor(Number(params.atrLength ?? 14)));
-    const mult = Math.max(0.05, Number(params.multiplier ?? 0.75));
+    const maType = params.maType || 'EMA';
     const showChannel = params.showChannel !== false;
-    const showSignals = Boolean(params.showSignals); // default false
+    const showSignals = Boolean(params.showSignals);
     const bullColor = params.bullColor || '#059669';
     const bearColor = params.bearColor || '#e11d48';
 
     const sourceCandles =
-      typeof context.getCandlesForTimeframe === 'function' && tf !== 'chart'
-        ? context.getCandlesForTimeframe(tf)
-        : context.rawCandles || displayBars;
+      tf === 'chart'
+        ? displayBars
+        : typeof context.getCandlesForTimeframe === 'function'
+          ? context.getCandlesForTimeframe(tf)
+          : context.rawCandles || displayBars;
 
     if (!Array.isArray(sourceCandles) || sourceCandles.length === 0) {
       return { lines: [], markers: [], fills: [], priceLines: [], legendMap: new Map(), latestSummary: null };
     }
 
-    const closes = sourceCandles.map((c) => c.close);
-    const rawEma = computeEMA(closes, emaLen);
-    const tr = computeTrueRange(sourceCandles);
-    const rawAtr = rma(tr, atrLen);
+    const highs = sourceCandles.map((c) => c.high);
+    const lows = sourceCandles.map((c) => c.low);
+    const volumes = sourceCandles.map((c) => c.volume || 0);
+    const needsHa =
+      maType === 'Heikin Ashi' ||
+      maType === 'Linear Regression Heikin Ashi' ||
+      maType === 'Smoothed Heikin Ashi';
+    const haArrays = needsHa ? computeHeikinAshiArrays(sourceCandles) : null;
 
-    const rawUpper = new Array(sourceCandles.length);
-    const rawLower = new Array(sourceCandles.length);
-    for (let i = 0; i < sourceCandles.length; i++) {
-      const e = rawEma[i];
-      const a = rawAtr[i];
-      if (Number.isFinite(e) && Number.isFinite(a)) {
-        rawUpper[i] = e + a * mult;
-        rawLower[i] = e - a * mult;
-      } else {
-        rawUpper[i] = NaN;
-        rawLower[i] = NaN;
-      }
-    }
+    const rawUpper = kernelRegression(emaLen, maType, highs, volumes, haArrays?.haHigh || null); // MA of High
+    const rawLower = kernelRegression(emaLen, maType, lows, volumes, haArrays?.haLow || null);   // MA of Low
+    const rawEma = rawUpper.map((u, i) => {
+      const l = rawLower[i];
+      return Number.isFinite(u) && Number.isFinite(l) ? (u + l) / 2 : NaN;
+    });
 
     const isDirect =
       tf === 'chart' && sourceCandles.length === displayBars.length;
@@ -280,7 +222,6 @@ export const ema200ChannelIndicator = {
     if (showChannel && fillPoints.length > 0) {
       fills.push({ points: fillPoints });
 
-      // Add Upper, Center EMA, and Lower lines
       const upperData = [];
       const emaData = [];
       const lowerData = [];
@@ -326,16 +267,6 @@ export const ema200ChannelIndicator = {
     const lastUpper = alignedUpper.at(-1);
     const lastLower = alignedLower.at(-1);
     const priceLines = [];
-    if (Number.isFinite(lastEma) && showChannel) {
-      priceLines.push({
-        price: lastEma,
-        color: bullColor,
-        lineWidth: 2,
-        lineStyle: 1,
-        axisLabelVisible: true,
-        title: `200 EMA (${tf})`,
-      });
-    }
 
     const latestSummary = Number.isFinite(lastEma)
       ? {

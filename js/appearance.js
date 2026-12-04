@@ -283,6 +283,7 @@ export const CHART_TYPES = [
   { id: 'candlesticks', label: 'Candlesticks' },
   { id: 'heikin_ashi', label: 'Heikin Ashi' },
   { id: 'hollow_candles', label: 'Hollow Candles' },
+  { id: 'smoothed_chart', label: 'Smoothing Chart' },
   { id: 'smoothed_ha', label: 'Smoothed HA' },
   { id: 'ohlc_bars', label: 'OHLC Bars' },
   { id: 'area_line', label: 'Gradient Area' },
@@ -363,8 +364,8 @@ export const CANDLE_PRESETS = [
 export const DEFAULT_APPEARANCE = {
   theme: 'dark',
   uiStyle: 'aurora_mesh',
-  candleStyle: 'neon',
-  indicatorStyle: 'aurora_mist',
+  candleStyle: 'classic',
+  indicatorStyle: 'classic',
   candlePreset: 'cyan_orange',
   upColor: '#06b6d4',
   downColor: '#ea580c',

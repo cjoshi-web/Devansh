@@ -922,7 +922,7 @@ export const keepItSimpleIndicator = {
         ...buildColoredSegments(stepPoints, {
           lineWidth: 3,
           lineType: 1,
-          lastValueOnEnd: true,
+          lastValueOnEnd: false,
           prefix: 'kis-step',
         })
       );
@@ -1178,7 +1178,7 @@ export const keepItSimpleIndicator = {
     let emaValArr = new Array(n).fill(NaN);
     if (calcEMA) {
       const maLen = Math.max(1, Number(p.emaLen) || 10);
-      const rawEmaVal = kernelRegression(maLen, p.emaType || 'EMA', stdCloses, stdVolumes);
+      const rawEmaVal = kernelRegression(maLen, p.emaType || 'EMA', stdCloses, stdVolumes, haCloseRaw);
       emaValArr = isDirect ? rawEmaVal : alignArrayToBars(rawCandles, rawEmaVal, bars);
 
       if (p.showEMA) {

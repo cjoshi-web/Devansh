@@ -1,12 +1,10 @@
 /**
- * TradingView-Style Supertrend Indicator
- *
- * Computes ATR-based trailing bands, line color flipping (Bullish green / Bearish red),
- * continuous straight line segments (`lineType: 0`), and Buy/Sell flip signals.
+ * TradingView-Style Supertrend Indicator with Customizable MA Types & Sources
  */
 
 import { getIndicatorTimeframeOptions } from '../js/timeframes.js';
 import { transformChartData } from '../js/chartTypes.js';
+import { MA_TYPE_OPTIONS, computeHeikinAshiArrays, kernelRegression } from './kisMath.js';
 
 function computeTrueRange(candles) {
   const tr = new Array(candles.length).fill(0);
@@ -41,24 +39,53 @@ function rma(arr, length) {
   return res;
 }
 
-function computeSupertrend(candles, period, multiplier) {
+function computeSupertrend(candles, period, multiplier, maType, maLength, sourceMode) {
   if (!candles || candles.length === 0) return [];
+
+  const closes = candles.map((c) => c.close);
+  const highs = candles.map((c) => c.high);
+  const lows = candles.map((c) => c.low);
+  const volumes = candles.map((c) => c.volume || 0);
+
+  let rawSrc;
+  if (sourceMode === 'Close') rawSrc = closes;
+  else if (sourceMode === 'High') rawSrc = highs;
+  else if (sourceMode === 'Low') rawSrc = lows;
+  else if (sourceMode === 'HLC3') rawSrc = candles.map((c) => (c.high + c.low + c.close) / 3);
+  else rawSrc = candles.map((c) => (c.high + c.low) / 2); // HL2 default
+
+  const useSmoothing = maType && maType !== 'None';
+  const needsHa =
+    useSmoothing &&
+    (maType === 'Heikin Ashi' ||
+      maType === 'Linear Regression Heikin Ashi' ||
+      maType === 'Smoothed Heikin Ashi');
+  let haSrc = null;
+  if (needsHa) {
+    const { haHigh, haLow, haClose } = computeHeikinAshiArrays(candles);
+    if (sourceMode === 'Close') haSrc = haClose;
+    else if (sourceMode === 'High') haSrc = haHigh;
+    else if (sourceMode === 'Low') haSrc = haLow;
+    else if (sourceMode === 'HLC3') haSrc = candles.map((_, idx) => (haHigh[idx] + haLow[idx] + haClose[idx]) / 3);
+    else haSrc = candles.map((_, idx) => (haHigh[idx] + haLow[idx]) / 2);
+  }
+  const smoothedSrc = useSmoothing ? kernelRegression(maLength, maType, rawSrc, volumes, haSrc) : rawSrc;
 
   const tr = computeTrueRange(candles);
   const atr = rma(tr, period);
 
   const st = new Array(candles.length);
-  let dir = 1; // 1 = Bullish, -1 = Bearish
+  let dir = 1;
   let finalUpper = 0;
   let finalLower = 0;
 
   for (let i = 0; i < candles.length; i++) {
     const c = candles[i];
-    const hl2 = (c.high + c.low) / 2;
+    const srcVal = Number.isFinite(smoothedSrc[i]) ? smoothedSrc[i] : (c.high + c.low) / 2;
     const atrVal = Number.isFinite(atr[i]) ? atr[i] : 0;
 
-    const basicUpper = hl2 + multiplier * atrVal;
-    const basicLower = hl2 - multiplier * atrVal;
+    const basicUpper = srcVal + multiplier * atrVal;
+    const basicLower = srcVal - multiplier * atrVal;
 
     const prevClose = i > 0 ? candles[i - 1].close : c.close;
 
@@ -73,7 +100,7 @@ function computeSupertrend(candles, period, multiplier) {
     }
 
     if (i === 0) {
-      dir = c.close >= hl2 ? 1 : -1;
+      dir = c.close >= srcVal ? 1 : -1;
     } else {
       if (dir === 1) {
         if (c.close < finalLower) {
@@ -126,11 +153,14 @@ export const supertrendIndicator = {
   name: 'Supertrend',
   shortName: 'Supertrend',
   category: 'Trend & Momentum',
-  description: 'Classic TradingView Supertrend straight line with ATR bands, color flip, and Buy/Sell signals',
+  description: 'Classic Supertrend with customizable MA Types (VIDYA, KAMA, EMA, etc.), ATR bands, and signals',
   defaultParams: {
     timeframe: 'chart',
     atrPeriod: 10,
     factor: 3.0,
+    maType: 'None',
+    maLength: 10,
+    sourceMode: 'HL2',
     showSignals: true,
     showLine: true,
     bullColor: '#059669',
@@ -161,6 +191,39 @@ export const supertrendIndicator = {
       max: 20,
       step: 0.1,
       tab: 'Inputs',
+    },
+    {
+      key: 'maType',
+      label: 'Source Smoothing (MA Type)',
+      type: 'select',
+      tab: 'Inputs',
+      options: [
+        { value: 'None', label: 'None (Classic Raw Price)' },
+        ...MA_TYPE_OPTIONS.map((v) => ({ value: v, label: v })),
+      ],
+    },
+    {
+      key: 'maLength',
+      label: 'Smoothing MA Length',
+      type: 'number',
+      min: 1,
+      max: 200,
+      step: 1,
+      tab: 'Inputs',
+      showWhen: { key: 'maType', notEquals: 'None' },
+    },
+    {
+      key: 'sourceMode',
+      label: 'Source',
+      type: 'select',
+      tab: 'Inputs',
+      options: [
+        { value: 'HL2', label: 'HL2' },
+        { value: 'Close', label: 'Close' },
+        { value: 'High', label: 'High' },
+        { value: 'Low', label: 'Low' },
+        { value: 'HLC3', label: 'HLC3' },
+      ],
     },
     {
       key: 'showLine',
@@ -195,6 +258,9 @@ export const supertrendIndicator = {
 
     const period = Math.max(1, Math.floor(Number(params.atrPeriod ?? 10)));
     const factor = Math.max(0.1, Number(params.factor ?? 3.0));
+    const maType = params.maType || 'None';
+    const maLength = Math.max(1, Math.floor(Number(params.maLength ?? period)));
+    const sourceMode = params.sourceMode || 'HL2';
     const showLine = params.showLine !== false;
     const showSignals = params.showSignals !== false;
     const bullColor = params.bullColor || '#059669';
@@ -202,20 +268,31 @@ export const supertrendIndicator = {
 
     const tf = params.timeframe || 'chart';
     const chartType = context.chartType || 'candlesticks';
-    const isDirectRenko = tf === 'chart' && chartType === 'renko';
+    const isDirectChart = !tf || tf === 'chart' || tf === context.interval;
 
     let sourceCandles;
-    if (isDirectRenko) {
+    if (isDirectChart) {
       sourceCandles = displayBars;
     } else {
-      const rawCandles = context.rawCandles || displayBars;
-      const renkoSettings = context.renkoConfig || {};
-      const transformed = transformChartData(rawCandles, chartType, renkoSettings);
-      sourceCandles = transformed.bars && transformed.bars.length > 0 ? transformed.bars : rawCandles;
+      const tfCandles =
+        typeof context.getCandlesForTimeframe === 'function'
+          ? context.getCandlesForTimeframe(tf)
+          : context.rawCandles || displayBars;
+      const baseCandles =
+        Array.isArray(tfCandles) && tfCandles.length > 0
+          ? tfCandles
+          : context.rawCandles || displayBars;
+      const chartOpts = {
+        ...(context.renkoConfig || {}),
+        ...(context.chartSettings || {}),
+        gmtOffsetSeconds: context.gmtOffsetSeconds || 0,
+      };
+      const transformed = transformChartData(baseCandles, chartType, chartOpts);
+      sourceCandles = transformed.bars && transformed.bars.length > 0 ? transformed.bars : baseCandles;
     }
 
-    const rawSt = computeSupertrend(sourceCandles, period, factor);
-    const alignedSt = isDirectRenko ? rawSt : alignSupertrendToDisplay(rawSt, displayBars);
+    const rawSt = computeSupertrend(sourceCandles, period, factor, maType, maLength, sourceMode);
+    const alignedSt = isDirectChart ? rawSt : alignSupertrendToDisplay(rawSt, displayBars);
 
     const lines = [];
     const markers = [];
@@ -230,7 +307,6 @@ export const supertrendIndicator = {
 
       if (activeDir !== pt.dir) {
         if (showLine && currentSegment && currentSegment.data.length > 0) {
-          currentSegment.data.push({ time: pt.time, value: pt.value });
           lines.push(currentSegment);
         }
         if (showLine) {
@@ -238,9 +314,9 @@ export const supertrendIndicator = {
             id: `st-seg-${lines.length}`,
             color: pt.dir === 1 ? bullColor : bearColor,
             lineWidth: 2,
-            lineType: 0, // Normal continuous straight line
+            lineType: 0,
             lastValueVisible: false,
-            data: [{ time: pt.time, value: pt.value }],
+            data: [],
           };
         }
 
@@ -283,17 +359,6 @@ export const supertrendIndicator = {
 
     const lastPt = alignedSt.at(-1);
     const priceLines = [];
-    if (lastPt && Number.isFinite(lastPt.value) && showLine) {
-      const isUp = lastPt.dir === 1;
-      priceLines.push({
-        price: lastPt.value,
-        color: isUp ? bullColor : bearColor,
-        lineWidth: 2,
-        lineStyle: 2, // Dashed
-        axisLabelVisible: true,
-        title: `Supertrend (${period}, ${factor})`,
-      });
-    }
 
     const latestSummary = lastPt
       ? {

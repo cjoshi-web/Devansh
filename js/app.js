@@ -86,6 +86,10 @@ const DEFAULT_CHART_SETTINGS = {
     showLetters: true,
     showPoc: true,
   },
+  smoothed_chart: {
+    maType: 'EMA',
+    length: 10,
+  },
 };
 
 function cloneDefaultChartSettings() {
@@ -128,6 +132,7 @@ const CONFIGURABLE_CHART_TYPES = new Set([
   'volume_footprint',
   'session_volume_profile',
   'tpo',
+  'smoothed_chart',
 ]);
 
 function isSpecialPrimitiveType(chartType) {
@@ -168,6 +173,8 @@ const state = {
     autoPreset: 'intraday', // 'scalp' | 'intraday' | 'swing' | 'custom'
     autoBricksPerDay: 14,
     devendraDivisor: 12,
+    sourceMaType: 'None',
+    sourceMaLength: 5,
   },
   chartSettings: loadSavedChartSettings(),
   activeIndicators: [],
@@ -445,6 +452,7 @@ function updatePaneBadge(pane) {
     heikin_ashi: 'HA',
     hollow_candles: 'Hollow',
     smoothed_ha: 'SmHA',
+    smoothed_chart: 'Smooth',
     ohlc_bars: 'OHLC',
     area_line: 'Area',
     candlesticks: 'Candles',
@@ -1173,6 +1181,8 @@ async function applyActiveIndicatorsForPane(pane) {
     rawCandles: pane.rawCandles,
     bars: pane.renderedBars,
     renkoBars: pane.renkoBars,
+    renkoConfig: state.renko,
+    chartSettings: state.chartSettings,
     indicatorStyle: state.appearance?.indicatorStyle || 'aurora_mist',
     getCandlesForTimeframe: (tf) => {
       const resolvedTf = !tf || tf === 'chart' ? pane.interval : tf;
@@ -1192,7 +1202,17 @@ async function applyActiveIndicatorsForPane(pane) {
           : rawSource;
 
       const effectiveOpts =
-        !renkoOpts || renkoOpts.boxMode === 'chart' ? { ...state.renko } : renkoOpts;
+        !renkoOpts || renkoOpts.boxMode === 'chart'
+          ? {
+              ...state.renko,
+              ...(renkoOpts?.sourceMaType && renkoOpts.sourceMaType !== 'None'
+                ? {
+                    sourceMaType: renkoOpts.sourceMaType,
+                    sourceMaLength: renkoOpts.sourceMaLength ?? 5,
+                  }
+                : {}),
+            }
+          : renkoOpts;
 
       const sameSizing =
         effectiveOpts.boxMode === 'atr'
@@ -1205,10 +1225,17 @@ async function applyActiveIndicatorsForPane(pane) {
                 ? effectiveOpts.devendraDivisor === state.renko.devendraDivisor
                 : effectiveOpts.pctValue === state.renko.pctValue;
 
+      const sameSmoothing =
+        (effectiveOpts.sourceMaType || 'None') === (state.renko.sourceMaType || 'None') &&
+        (effectiveOpts.sourceMaType === 'None' ||
+          !effectiveOpts.sourceMaType ||
+          (effectiveOpts.sourceMaLength || 5) === (state.renko.sourceMaLength || 5));
+
       if (
         resolvedTf === pane.interval &&
         effectiveOpts.boxMode === state.renko.boxMode &&
-        sameSizing
+        sameSizing &&
+        sameSmoothing
       ) {
         return {
           bars: pane.renkoBars,
@@ -1222,6 +1249,8 @@ async function applyActiveIndicatorsForPane(pane) {
           pctValue: state.renko.pctValue,
           autoPreset: state.renko.autoPreset,
           autoBricksPerDay: state.renko.autoBricksPerDay,
+          sourceMaType: state.renko.sourceMaType,
+          sourceMaLength: state.renko.sourceMaLength,
         };
       }
 

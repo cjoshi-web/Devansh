@@ -43,6 +43,7 @@ export const MA_TYPE_OPTIONS = [
   'RMA',
   'VWMA',
   'LSMA',
+  'Linear Regression',
   'ALMA',
   'DEMA',
   'TEMA',
@@ -57,6 +58,7 @@ export const MA_TYPE_OPTIONS = [
   'VIDYA',
   'Median',
   'Triangular',
+  'Kernel Regression',
   'Gaussian',
   'Epanechnikov',
   'Logistic',
@@ -73,6 +75,9 @@ export const MA_TYPE_OPTIONS = [
   'Wave',
   'Power',
   'Morters',
+  'Heikin Ashi',
+  'Linear Regression Heikin Ashi',
+  'Smoothed Heikin Ashi',
 ];
 
 export function computeTrueRange(bars) {
@@ -626,9 +631,29 @@ function kernelWeight(x, b, style) {
   }
 }
 
-export function kernelRegression(bw, style, src, volumes = null) {
+function synthesizeHaFromSeries(src) {
+  const n = src.length;
+  const haClose = new Array(n);
+  for (let i = 0; i < n; i++) {
+    const c = src[i];
+    if (!Number.isFinite(c)) {
+      haClose[i] = NaN;
+      continue;
+    }
+    const o = i > 0 && Number.isFinite(src[i - 1]) ? src[i - 1] : c;
+    const h = Math.max(o, c);
+    const l = Math.min(o, c);
+    haClose[i] = (o + h + l + c) / 4.0;
+  }
+  return haClose;
+}
+
+export function kernelRegression(bw, style, src, volumes = null, haSrc = null) {
   const len = Math.max(1, Math.floor(bw));
   switch (style) {
+    case 'None':
+    case 'Real Price':
+      return src.slice();
     case 'SMA':
       return sma(src, len);
     case 'EMA':
@@ -642,6 +667,7 @@ export function kernelRegression(bw, style, src, volumes = null) {
     case 'VWMA':
       return vwma(src, volumes, len);
     case 'LSMA':
+    case 'Linear Regression':
       return linreg(src, len, 0);
     case 'ALMA':
       return alma(src, len, 0.85, 6);
@@ -656,6 +682,7 @@ export function kernelRegression(bw, style, src, volumes = null) {
     case 'KAMA':
       return kama(src, len);
     case 'McGinley':
+    case 'McGinley Dynamic':
       return mcGinley(src, len);
     case 'TMA':
       return tma(src, len);
@@ -669,6 +696,20 @@ export function kernelRegression(bw, style, src, volumes = null) {
       return vidya(src, len);
     case 'Median':
       return medianSeries(src, len);
+    case 'Kernel Regression':
+      return kernelRegression(len, 'Gaussian', src, volumes, haSrc);
+    case 'Heikin Ashi': {
+      const ha = Array.isArray(haSrc) && haSrc.length === src.length ? haSrc : synthesizeHaFromSeries(src);
+      return ha.slice();
+    }
+    case 'Linear Regression Heikin Ashi': {
+      const ha = Array.isArray(haSrc) && haSrc.length === src.length ? haSrc : synthesizeHaFromSeries(src);
+      return linreg(ha, len, 0);
+    }
+    case 'Smoothed Heikin Ashi': {
+      const ha = Array.isArray(haSrc) && haSrc.length === src.length ? haSrc : synthesizeHaFromSeries(src);
+      return superSmoother(ha, len);
+    }
     default: {
       const weights = new Array(len);
       let sumW = 0;

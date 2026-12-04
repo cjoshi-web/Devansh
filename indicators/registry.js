@@ -16,8 +16,12 @@ import { renkoSupertrendIndicator } from './renkoSupertrend.js';
 import { ema200ChannelIndicator } from './ema200Channel.js';
 import { smartEmaIndicator } from './smartEma.js';
 import { redBarIndicator } from './redBar.js';
+import { ema10SmartCloudIndicator } from './ema10SmartCloud.js';
+import { ema9_15CloudIndicator } from './ema9_15Cloud.js';
 
 export const AVAILABLE_INDICATORS = [
+  ema9_15CloudIndicator,
+  ema10SmartCloudIndicator,
   redBarIndicator,
   smartEmaIndicator,
   ema200ChannelIndicator,
@@ -181,32 +185,43 @@ export class CandleStylePrimitive {
               for (let i = 0; i < bars.length; i++) {
                 const b = bars[i];
                 const x = timeScale.timeToCoordinate(b.time);
-                if (x == null || x < -36 || x > maxW + 36) continue;
+                if (x == null || x < -240 || x > maxW + 240) continue;
                 visible.push({ bar: b, x, idx: i });
               }
 
               if (visible.length === 0) return;
 
               let estSpacing = 8;
+              const optSpacing = timeScale.options?.()?.barSpacing;
               if (visible.length >= 2) {
                 let sum = 0;
                 let cnt = 0;
-                for (let i = 1; i < Math.min(visible.length, 40); i++) {
+                for (let i = 1; i < Math.min(visible.length, 60); i++) {
+                  if (visible[i].idx !== visible[i - 1].idx + 1) continue;
                   const d = Math.abs(visible[i].x - visible[i - 1].x);
-                  if (d > 0.5 && d < 80) {
+                  if (d > 0.2 && d < 1200) {
                     sum += d;
                     cnt++;
                   }
                 }
+                if (cnt === 0) {
+                  for (let i = 1; i < Math.min(visible.length, 60); i++) {
+                    const d = Math.abs(visible[i].x - visible[i - 1].x);
+                    if (d > 0.2 && d < 1200) {
+                      sum += d;
+                      cnt++;
+                    }
+                  }
+                }
                 if (cnt > 0) estSpacing = sum / cnt;
-              } else {
-                const optSpacing = timeScale.options?.()?.barSpacing;
-                if (Number.isFinite(optSpacing) && optSpacing > 1) estSpacing = optSpacing;
+                else if (Number.isFinite(optSpacing) && optSpacing > 0.5) estSpacing = optSpacing;
+              } else if (Number.isFinite(optSpacing) && optSpacing > 0.5) {
+                estSpacing = optSpacing;
               }
 
               const style = opts.candleStyle;
-              const widthRatio = opts.isRenko ? 0.84 : 0.72;
-              const barW = Math.max(2, Math.min(34, estSpacing * widthRatio));
+              const widthRatio = opts.isRenko ? 0.86 : 0.78;
+              const barW = Math.max(1.5, Math.min(260, estSpacing * widthRatio));
               const halfW = barW / 2;
 
               const isGlossy = style === 'glossy';
@@ -249,7 +264,7 @@ export class CandleStylePrimitive {
 
               // 0. Point & Figure (X / O stacked columns)
               if (opts.isPointAndFigure) {
-                const glyphW = Math.max(4, Math.min(20, estSpacing * 0.72));
+                const glyphW = Math.max(4, Math.min(120, estSpacing * 0.76));
                 const halfG = glyphW / 2;
                 const isGlowPnF = isNeon || isOutlineGlow || isAuroraPrism || isHolo || isDualCore;
 
@@ -364,9 +379,9 @@ export class CandleStylePrimitive {
                 const showPoc = fpMeta.showPoc !== false;
                 const showDelta = fpMeta.showDelta !== false;
                 const displayMode = fpMeta.displayMode || 'bid_ask';
-                const fpW = Math.max(4, Math.min(72, estSpacing * 0.86));
-                const spineW = Math.max(2, Math.min(6, fpW * 0.14));
-                const sideMaxW = Math.max(2, (fpW - spineW) / 2 - 1);
+                const fpW = Math.max(3, Math.min(320, estSpacing * 0.88));
+                const spineW = Math.max(2, Math.min(18, fpW * 0.12));
+                const sideMaxW = Math.max(2, (fpW - spineW) / 2 - 1.5);
                 const maxH = mediaSize?.height || 800;
 
                 ctx.save();
@@ -383,8 +398,8 @@ export class CandleStylePrimitive {
                   const candleCol = isCandleUp ? opts.upColor : opts.downColor;
 
                   // Wick line
-                  ctx.strokeStyle = colorWithAlpha(candleCol, 0.45);
-                  ctx.lineWidth = 1;
+                  ctx.strokeStyle = colorWithAlpha(candleCol, 0.55);
+                  ctx.lineWidth = Math.max(1, Math.min(2.5, spineW * 0.25));
                   ctx.beginPath();
                   ctx.moveTo(x, yHigh);
                   ctx.lineTo(x, yLow);
@@ -393,14 +408,15 @@ export class CandleStylePrimitive {
                   // Center candle spine
                   const sTop = Math.min(yOpen, yClose);
                   const sBot = Math.max(yOpen, yClose);
-                  ctx.fillStyle = colorWithAlpha(candleCol, 0.85);
+                  ctx.fillStyle = colorWithAlpha(candleCol, 0.88);
                   ctx.fillRect(x - spineW / 2, sTop, spineW, Math.max(2, sBot - sTop));
 
                   if (Array.isArray(rows) && rows.length > 0) {
                     const maxRowVol = Math.max(1, bar.fpMaxVol || 1);
                     const totalPxH = Math.max(6, Math.abs(yLow - yHigh));
                     const rowPxH = totalPxH / rows.length;
-                    const showText = estSpacing >= 40 && rowPxH >= 10;
+                    const showText = estSpacing >= 36 && rowPxH >= 9;
+                    const fpFontPx = Math.max(8.5, Math.min(11.5, Math.floor(Math.min(rowPxH * 0.68, fpW * 0.14))));
 
                     for (let r = 0; r < rows.length; r++) {
                       const row = rows[r];
@@ -435,22 +451,23 @@ export class CandleStylePrimitive {
 
                       if (isPoc && fpW >= 8) {
                         ctx.strokeStyle = '#eab308';
-                        ctx.lineWidth = 1.2;
+                        ctx.lineWidth = 1.4;
                         ctx.strokeRect(x - fpW / 2, ry - 0.5, fpW, rh + 1);
                       }
 
                       if (showText) {
-                        ctx.font = '600 9px "JetBrains Mono", monospace';
+                        ctx.font = `600 ${fpFontPx}px "JetBrains Mono", monospace`;
                         ctx.textBaseline = 'middle';
-                        ctx.fillStyle = 'rgba(255,255,255,0.9)';
-                        if (displayMode === 'delta') {
+                        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+                        if (displayMode === 'delta' || displayMode === 'total') {
                           ctx.textAlign = 'center';
-                          ctx.fillText(compactVolLabel(row.delta), x, ry + rh / 2);
+                          const lblVal = displayMode === 'delta' ? row.delta : row.totalVol;
+                          ctx.fillText(compactVolLabel(lblVal), x, ry + rh / 2);
                         } else {
                           ctx.textAlign = 'right';
-                          ctx.fillText(compactVolLabel(row.bidVol), x - spineW / 2 - 2, ry + rh / 2);
+                          ctx.fillText(compactVolLabel(row.bidVol), x - spineW / 2 - 3, ry + rh / 2);
                           ctx.textAlign = 'left';
-                          ctx.fillText(compactVolLabel(row.askVol), x + spineW / 2 + 2, ry + rh / 2);
+                          ctx.fillText(compactVolLabel(row.askVol), x + spineW / 2 + 3, ry + rh / 2);
                         }
                       }
                     }
@@ -460,7 +477,7 @@ export class CandleStylePrimitive {
                   if (showDelta && estSpacing >= 24 && Number.isFinite(bar.fpDelta)) {
                     const dy = Math.min(maxH - 12, yLow + 11);
                     const dCol = bar.fpDelta >= 0 ? opts.upColor : opts.downColor;
-                    ctx.font = '700 9px "JetBrains Mono", monospace';
+                    ctx.font = '700 9.5px "JetBrains Mono", monospace';
                     ctx.textAlign = 'center';
                     ctx.textBaseline = 'middle';
                     ctx.fillStyle = dCol;
@@ -667,7 +684,7 @@ export class CandleStylePrimitive {
               for (let i = 0; i < visible.length; i++) {
                 const { bar, x, idx } = visible[i];
                 const barWidth = opts.isVolumeCandle
-                  ? Math.max(2, Math.min(44, barW * (bar.volRatio ?? 1)))
+                  ? Math.max(2, Math.min(320, barW * (bar.volRatio ?? 1)))
                   : barW;
                 const barHalfW = barWidth / 2;
                 const yOpen = series.priceToCoordinate(bar.open);
@@ -947,6 +964,7 @@ class OverlayZonePrimitive {
     this._wicks = [];
     this._velocityBars = [];
     this._lines = [];
+    this._signals = [];
     this._styleMode = 'glossy_gradient';
   }
 
@@ -960,12 +978,13 @@ class OverlayZonePrimitive {
     this._series = null;
   }
 
-  setOverlays(zones = [], fills = [], wicks = [], velocityBars = [], lines = [], styleMode = 'glossy_gradient') {
+  setOverlays(zones = [], fills = [], wicks = [], velocityBars = [], lines = [], styleMode = 'glossy_gradient', signals = []) {
     this._zones = Array.isArray(zones) ? zones : [];
     this._fills = Array.isArray(fills) ? fills : [];
     this._wicks = Array.isArray(wicks) ? wicks : [];
     this._velocityBars = Array.isArray(velocityBars) ? velocityBars : [];
     this._lines = Array.isArray(lines) ? lines : [];
+    this._signals = Array.isArray(signals) ? signals : [];
     this._styleMode = styleMode || 'glossy_gradient';
   }
 
@@ -988,13 +1007,15 @@ class OverlayZonePrimitive {
     const isObsidianShadow = mode === 'obsidian_shadow';
     const isGlossy = !isClassic && !isHairline;
 
-    if (
-      this._zones.length === 0 &&
-      this._fills.length === 0 &&
-      this._wicks.length === 0 &&
-      this._velocityBars.length === 0 &&
-      (!isGlossy || this._lines.length === 0)
-    ) {
+    const hasBottom =
+      this._zones.length > 0 ||
+      this._fills.length > 0 ||
+      this._wicks.length > 0 ||
+      this._velocityBars.length > 0 ||
+      (isGlossy && this._lines.length > 0);
+    const hasSignals = this._signals.length > 0;
+
+    if (!hasBottom && !hasSignals) {
       return [];
     }
 
@@ -1005,9 +1026,11 @@ class OverlayZonePrimitive {
     const wicks = this._wicks;
     const velocityBars = this._velocityBars;
     const lines = this._lines;
+    const signals = this._signals;
 
-    return [
-      {
+    const views = [];
+    if (hasBottom) {
+      views.push({
         zOrder: () => 'bottom',
         renderer: () => ({
           draw: (target) => {
@@ -1482,8 +1505,120 @@ class OverlayZonePrimitive {
             });
           },
         }),
-      },
-    ];
+      });
+    }
+
+    if (hasSignals) {
+      views.push({
+        zOrder: () => 'top',
+        renderer: () => ({
+          draw: (target) => {
+            target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
+              const timeScale = chart.timeScale();
+              const maxW = mediaSize?.width || 4000;
+              const maxH = mediaSize?.height || 600;
+              const stackCounter = new Map();
+
+              ctx.save();
+              ctx.font = '700 10px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+
+              for (const sig of signals) {
+                const x = timeScale.timeToCoordinate(sig.time);
+                const y = series.priceToCoordinate(sig.price);
+                if (x == null || y == null || x < -60 || x > maxW + 60 || y < -40 || y > maxH + 40) {
+                  continue;
+                }
+
+                const stackKey = `${sig.time}:${sig.isBuy ? 'B' : 'S'}`;
+                const stackIdx = stackCounter.get(stackKey) || 0;
+                stackCounter.set(stackKey, stackIdx + 1);
+
+                const labelText = sig.isBuy ? 'BUY' : 'SELL';
+                const textW = ctx.measureText(labelText).width;
+                const badgeW = Math.round(textW + 14);
+                const badgeH = 19;
+                const ptrH = 5;
+                const ptrHalfW = 4.5;
+                const gap = 5 + stackIdx * (badgeH + ptrH + 4);
+
+                const rawCol = sig.color || (sig.isBuy ? '#059669' : '#e11d48');
+                const rgb = parseColorRgb(rawCol);
+                const lum = (0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b) / 255;
+                const topCol = lum > 0.72 ? shiftColorRgb(rawCol, -45, 0.98) : shiftColorRgb(rawCol, 28, 0.98);
+                const botCol = lum > 0.72 ? shiftColorRgb(rawCol, -85, 0.99) : shiftColorRgb(rawCol, -26, 0.99);
+
+                const left = Math.round(x - badgeW / 2);
+                const badgeTop = sig.isBuy
+                  ? Math.round(y + gap + ptrH)
+                  : Math.round(y - gap - ptrH - badgeH);
+                const badgeBot = badgeTop + badgeH;
+
+                ctx.save();
+                ctx.shadowColor = colorWithAlpha(rawCol, 0.45);
+                ctx.shadowBlur = 8;
+                ctx.shadowOffsetY = sig.isBuy ? 2 : -2;
+
+                const grad = ctx.createLinearGradient(0, badgeTop, 0, badgeBot);
+                grad.addColorStop(0, topCol);
+                grad.addColorStop(1, botCol);
+                ctx.fillStyle = grad;
+
+                // Draw rounded badge + directional pointer triangle
+                const r = 5;
+                ctx.beginPath();
+                if (sig.isBuy) {
+                  const tipY = badgeTop - ptrH;
+                  ctx.moveTo(left + r, badgeTop);
+                  ctx.lineTo(x - ptrHalfW, badgeTop);
+                  ctx.lineTo(x, tipY);
+                  ctx.lineTo(x + ptrHalfW, badgeTop);
+                  ctx.lineTo(left + badgeW - r, badgeTop);
+                  ctx.quadraticCurveTo(left + badgeW, badgeTop, left + badgeW, badgeTop + r);
+                  ctx.lineTo(left + badgeW, badgeBot - r);
+                  ctx.quadraticCurveTo(left + badgeW, badgeBot, left + badgeW - r, badgeBot);
+                  ctx.lineTo(left + r, badgeBot);
+                  ctx.quadraticCurveTo(left, badgeBot, left, badgeBot - r);
+                  ctx.lineTo(left, badgeTop + r);
+                  ctx.quadraticCurveTo(left, badgeTop, left + r, badgeTop);
+                } else {
+                  const tipY = badgeBot + ptrH;
+                  ctx.moveTo(left + r, badgeTop);
+                  ctx.lineTo(left + badgeW - r, badgeTop);
+                  ctx.quadraticCurveTo(left + badgeW, badgeTop, left + badgeW, badgeTop + r);
+                  ctx.lineTo(left + badgeW, badgeBot - r);
+                  ctx.quadraticCurveTo(left + badgeW, badgeBot, left + badgeW - r, badgeBot);
+                  ctx.lineTo(x + ptrHalfW, badgeBot);
+                  ctx.lineTo(x, tipY);
+                  ctx.lineTo(x - ptrHalfW, badgeBot);
+                  ctx.lineTo(left + r, badgeBot);
+                  ctx.quadraticCurveTo(left, badgeBot, left, badgeBot - r);
+                  ctx.lineTo(left, badgeTop + r);
+                  ctx.quadraticCurveTo(left, badgeTop, left + r, badgeTop);
+                }
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.shadowBlur = 0;
+                ctx.shadowOffsetY = 0;
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+
+                ctx.fillStyle = '#ffffff';
+                ctx.fillText(labelText, Math.round(x), Math.round(badgeTop + badgeH / 2 + 0.5));
+                ctx.restore();
+              }
+
+              ctx.restore();
+            });
+          },
+        }),
+      });
+    }
+
+    return views;
   }
 }
 
@@ -1537,6 +1672,8 @@ export class IndicatorManager {
     rawCandles,
     bars,
     renkoBars,
+    renkoConfig,
+    chartSettings,
     buildRenkoForIndicator,
     getCandlesForTimeframe,
     activeIndicators,
@@ -1549,6 +1686,7 @@ export class IndicatorManager {
     }
 
     const allMarkers = [];
+    const allSignals = [];
     const allZones = [];
     const allFills = [];
     const allWicks = [];
@@ -1557,6 +1695,11 @@ export class IndicatorManager {
     let mergedBarColors = null;
     let dashboardData = null;
     let matrixData = null;
+
+    const barByTime = new Map();
+    for (const b of bars) {
+      barByTime.set(b.time, b);
+    }
 
     for (const instance of activeIndicators) {
       if (!instance.visible) continue;
@@ -1569,6 +1712,8 @@ export class IndicatorManager {
         gmtOffsetSeconds,
         rawCandles,
         renkoBars,
+        renkoConfig,
+        chartSettings,
         buildRenkoForIndicator,
         getCandlesForTimeframe,
       });
@@ -1581,7 +1726,7 @@ export class IndicatorManager {
           lineType: line.lineType ?? 0,
           lineStyle: line.lineStyle ?? 0,
           priceLineVisible: false,
-          lastValueVisible: Boolean(line.lastValueVisible),
+          lastValueVisible: false,
           crosshairMarkerVisible: false,
         });
         lineSeries.setData(line.data);
@@ -1591,13 +1736,34 @@ export class IndicatorManager {
 
       for (const pl of output.priceLines || []) {
         if (typeof mainSeries.createPriceLine === 'function' && Number.isFinite(pl.price)) {
-          const created = mainSeries.createPriceLine(pl);
+          const created = mainSeries.createPriceLine({
+            ...pl,
+            axisLabelVisible: false,
+          });
           this.priceLines.push({ series: mainSeries, line: created });
         }
       }
 
       if (Array.isArray(output.markers)) {
-        allMarkers.push(...output.markers);
+        for (const m of output.markers) {
+          const rawTxt = String(m.text || '').trim().toLowerCase();
+          if (rawTxt.includes('buy') || rawTxt.includes('sell')) {
+            const isBuy = rawTxt.includes('buy');
+            const bar = barByTime.get(m.time);
+            const fallbackPrice = bar ? (isBuy ? bar.low : bar.high) : null;
+            if (Number.isFinite(fallbackPrice)) {
+              allSignals.push({
+                time: m.time,
+                isBuy,
+                text: isBuy ? 'BUY' : 'SELL',
+                color: m.color || (isBuy ? '#059669' : '#e11d48'),
+                price: fallbackPrice,
+              });
+            }
+          } else {
+            allMarkers.push(m);
+          }
+        }
       }
       if (Array.isArray(output.zones)) {
         allZones.push(...output.zones);
@@ -1631,10 +1797,11 @@ export class IndicatorManager {
       allFills.length > 0 ||
       allWicks.length > 0 ||
       allVelocityBars.length > 0 ||
+      allSignals.length > 0 ||
       (isStyledLines && allLines.length > 0)
     ) {
       this.primitive = new OverlayZonePrimitive();
-      this.primitive.setOverlays(allZones, allFills, allWicks, allVelocityBars, allLines, indicatorStyle);
+      this.primitive.setOverlays(allZones, allFills, allWicks, allVelocityBars, allLines, indicatorStyle, allSignals);
       this.primitiveSeries = mainSeries;
       if (typeof mainSeries.attachPrimitive === 'function') {
         mainSeries.attachPrimitive(this.primitive);

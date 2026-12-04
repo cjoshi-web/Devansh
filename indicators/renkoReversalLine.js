@@ -10,6 +10,7 @@
  */
 
 import { getIndicatorTimeframeOptions } from '../js/timeframes.js';
+import { MA_TYPE_OPTIONS } from './kisMath.js';
 import {
   RENKO_BOX_DEFAULT_PARAMS,
   buildResolvedRenkoInfo,
@@ -148,6 +149,8 @@ export const renkoReversalLineIndicator = {
   defaultParams: {
     timeframe: 'chart',
     ...RENKO_BOX_DEFAULT_PARAMS,
+    maType: 'None',
+    maLength: 5,
     reversalBricks: 2,
     showTrailingLine: true,
     showFlipSignals: true,
@@ -169,6 +172,26 @@ export const renkoReversalLineIndicator = {
       options: getIndicatorTimeframeOptions,
     },
     ...createRenkoSizingSchema(),
+    {
+      key: 'maType',
+      label: 'Source Smoothing (MA Type)',
+      type: 'select',
+      tab: 'Inputs',
+      options: [
+        { value: 'None', label: 'None (Classic Raw Price)' },
+        ...MA_TYPE_OPTIONS.map((v) => ({ value: v, label: v })),
+      ],
+    },
+    {
+      key: 'maLength',
+      label: 'Smoothing MA Length',
+      type: 'number',
+      min: 1,
+      max: 200,
+      step: 1,
+      tab: 'Inputs',
+      showWhen: { key: 'maType', notEquals: 'None' },
+    },
     {
       key: 'reversalBricks',
       label: 'Reversal Bricks (Default 2)',
@@ -247,6 +270,12 @@ export const renkoReversalLineIndicator = {
 
     const tf = params.timeframe || 'chart';
     const renkoOpts = extractRenkoOpts(params);
+    const maType = params.maType || 'None';
+    const maLength = Math.max(1, Math.floor(Number(params.maLength ?? 5)));
+    if (maType !== 'None') {
+      renkoOpts.sourceMaType = maType;
+      renkoOpts.sourceMaLength = maLength;
+    }
 
     const renkoResult =
       typeof context.buildRenkoForIndicator === 'function'
@@ -338,7 +367,7 @@ export const renkoReversalLineIndicator = {
               position: 'belowBar',
               color: bullColor,
               shape: 'arrowUp',
-              text: 'Flip Buy',
+              text: 'BUY',
               size: 1,
             });
           } else {
@@ -347,7 +376,7 @@ export const renkoReversalLineIndicator = {
               position: 'aboveBar',
               color: bearColor,
               shape: 'arrowDown',
-              text: 'Flip Sell',
+              text: 'SELL',
               size: 1,
             });
           }

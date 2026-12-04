@@ -14,6 +14,8 @@
  * acts as a standard normal EMA using user-configurable `normalLength` (default 20 EMA).
  */
 
+import { MA_TYPE_OPTIONS, computeHeikinAshiArrays, kernelRegression } from './kisMath.js';
+
 function parseIntervalMinutes(intervalStr) {
   if (!intervalStr || intervalStr === 'chart') return null;
   const match = /^(\d+)(m|h|d|wk|mo)$/i.exec(String(intervalStr).trim());
@@ -35,23 +37,6 @@ function estimateBarMinutes(displayBars) {
   return estMin > 0 ? estMin : 5;
 }
 
-function computeEMA(arr, length) {
-  const k = 2 / (length + 1);
-  const res = new Array(arr.length).fill(NaN);
-  let sum = 0;
-  for (let i = 0; i < arr.length; i++) {
-    if (i < length) {
-      sum += arr[i];
-      if (i === length - 1) {
-        res[i] = sum / length;
-      }
-    } else {
-      res[i] = arr[i] * k + res[i - 1] * (1 - k);
-    }
-  }
-  return res;
-}
-
 export const smartEmaIndicator = {
   id: 'smart_ema',
   name: 'Smart EMA',
@@ -60,6 +45,7 @@ export const smartEmaIndicator = {
   description: 'Adaptive EMA (1m: 150, 5m: 30, 30m: 5) for <= 30m, automatic normal EMA for > 30m with smart toggle',
   defaultParams: {
     enableSmartMode: true,
+    maType: 'EMA',
     normalLength: 20,
     baseMinutes: 150,
     dynamicColor: true,
@@ -76,8 +62,15 @@ export const smartEmaIndicator = {
       tab: 'Inputs',
     },
     {
+      key: 'maType',
+      label: 'MA Type',
+      type: 'select',
+      tab: 'Inputs',
+      options: MA_TYPE_OPTIONS.map((v) => ({ value: v, label: v })),
+    },
+    {
       key: 'normalLength',
-      label: 'Normal EMA Length (> 30m or Manual)',
+      label: 'Normal MA Length (> 30m or Manual)',
       type: 'number',
       min: 1,
       max: 500,
@@ -135,6 +128,7 @@ export const smartEmaIndicator = {
     }
 
     const enableSmart = params.enableSmartMode !== false;
+    const maType = params.maType || 'EMA';
     const normalLen = Math.max(1, Math.min(500, Math.floor(Number(params.normalLength ?? 20))));
     const baseMinutes = Math.max(15, Math.min(600, Math.floor(Number(params.baseMinutes ?? 150))));
     const dynamicColor = params.dynamicColor !== false;
@@ -159,7 +153,13 @@ export const smartEmaIndicator = {
     }
 
     const closes = displayBars.map((b) => b.close);
-    const emaValues = computeEMA(closes, effectiveLength);
+    const volumes = displayBars.map((b) => b.volume || 0);
+    const needsHa =
+      maType === 'Heikin Ashi' ||
+      maType === 'Linear Regression Heikin Ashi' ||
+      maType === 'Smoothed Heikin Ashi';
+    const haClose = needsHa ? computeHeikinAshiArrays(displayBars).haClose : null;
+    const emaValues = kernelRegression(effectiveLength, maType, closes, volumes, haClose);
 
     const lines = [];
     const legendMap = new Map();
@@ -238,18 +238,6 @@ export const smartEmaIndicator = {
     const lastVal = emaValues.at(-1);
     const lastBar = displayBars.at(-1);
     const priceLines = [];
-
-    if (Number.isFinite(lastVal)) {
-      const isBull = lastBar ? lastBar.close >= lastVal : true;
-      priceLines.push({
-        price: lastVal,
-        color: dynamicColor ? (isBull ? bullColor : bearColor) : defaultColor,
-        lineWidth: 1,
-        lineStyle: 1, // Dotted
-        axisLabelVisible: true,
-        title: `${isSmartActive ? 'Smart EMA' : 'EMA'} (${effectiveLength})`,
-      });
-    }
 
     const latestSummary = Number.isFinite(lastVal)
       ? {

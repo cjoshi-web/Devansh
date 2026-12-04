@@ -10,6 +10,7 @@
 import { ICONS } from './icons.js';
 import { QUICK_SYMBOLS, searchSymbols } from './api.js';
 import { RENKO_AUTO_PRESETS } from './chartTypes.js';
+import { MA_TYPE_OPTIONS } from '../indicators/kisMath.js';
 import { AVAILABLE_INDICATORS, getIndicatorDefinition } from '../indicators/registry.js';
 import {
   THEME_OPTIONS,
@@ -101,6 +102,7 @@ export function createUIController(callbacks) {
     'menu-icon-ha': ICONS.heikinAshi,
     'menu-icon-hollow': ICONS.hollowCandles,
     'menu-icon-smoothed-ha': ICONS.smoothedHa,
+    'menu-icon-smoothed-chart': ICONS.smoothedHa,
     'menu-icon-ohlc': ICONS.ohlcBars,
     'menu-icon-area': ICONS.areaLine,
     'menu-icon-pnf': ICONS.pointAndFigure,
@@ -733,6 +735,7 @@ export function createUIController(callbacks) {
       heikin_ashi: 'Heikin Ashi',
       hollow_candles: 'Hollow',
       smoothed_ha: 'Smoothed HA',
+      smoothed_chart: 'Smoothing Chart',
       ohlc_bars: 'OHLC Bars',
       area_line: 'Area Glow',
       point_and_figure: 'P&F (X/O)',
@@ -749,6 +752,7 @@ export function createUIController(callbacks) {
       heikin_ashi: 'Heikin',
       hollow_candles: 'Hollow',
       smoothed_ha: 'Smooth HA',
+      smoothed_chart: 'Smooth',
       ohlc_bars: 'Bars',
       area_line: 'Area',
       point_and_figure: 'P&F',
@@ -765,6 +769,7 @@ export function createUIController(callbacks) {
       heikin_ashi: ICONS.heikinAshi,
       hollow_candles: ICONS.hollowCandles,
       smoothed_ha: ICONS.smoothedHa,
+      smoothed_chart: ICONS.smoothedHa,
       ohlc_bars: ICONS.ohlcBars,
       area_line: ICONS.areaLine,
       point_and_figure: ICONS.pointAndFigure,
@@ -1187,7 +1192,9 @@ export function createUIController(callbacks) {
       const currentVal = controller ? controller.value : params[cond.key];
       const baseMatch = Array.isArray(cond.in)
         ? cond.in.includes(currentVal)
-        : currentVal === cond.equals;
+        : cond.notEquals !== undefined
+          ? currentVal !== cond.notEquals
+          : currentVal === cond.equals;
       if (!baseMatch) return false;
       return cond.and ? evalShowWhen(cond.and) : true;
     }
@@ -1528,6 +1535,7 @@ export function createUIController(callbacks) {
     const allSettings = snapshot.chartSettings || {};
     const configurableTabs = [
       { id: 'renko', label: 'Renko' },
+      { id: 'smoothed_chart', label: 'Smoothing Chart' },
       { id: 'point_and_figure', label: 'P&F (X/O)' },
       { id: 'line_break', label: 'Line Break' },
       { id: 'kagi', label: 'Kagi' },
@@ -1605,6 +1613,12 @@ export function createUIController(callbacks) {
         tabsStrip.appendChild(btn);
       }
       settingsBodyEl.appendChild(tabsStrip);
+      requestAnimationFrame(() => {
+        tabsStrip.querySelector('.settings-tab-pill.active')?.scrollIntoView({
+          inline: 'center',
+          block: 'nearest',
+        });
+      });
 
       const card = document.createElement('div');
       card.className = 'setting-card';
@@ -1712,6 +1726,18 @@ export function createUIController(callbacks) {
         const devendraInput = makeNumberInput(renkoCfg.devendraDivisor ?? 12, { min: 1, max: 200, step: 'any' });
         const devendraField = makeField('6H 5-Day ATR Divisor (Default 12)', devendraInput);
 
+        const renkoMaTypeSel = makeSelect(
+          [
+            { value: 'None', label: 'None (Raw Price / Classic)' },
+            ...MA_TYPE_OPTIONS.map((v) => ({ value: v, label: v })),
+          ],
+          renkoCfg.sourceMaType || 'None'
+        );
+        const renkoMaTypeField = makeField('Source Smoothing (MA Type)', renkoMaTypeSel);
+
+        const renkoMaLenInput = makeNumberInput(renkoCfg.sourceMaLength ?? 5, { min: 1, max: 200, step: 1 });
+        const renkoMaLenField = makeField('Smoothing Length', renkoMaLenInput);
+
         const syncVisibility = () => {
           const mode = modeSelect.value;
           autoPresetField.classList.toggle('hidden', mode !== 'auto_vol');
@@ -1720,11 +1746,23 @@ export function createUIController(callbacks) {
           atrField.classList.toggle('hidden', mode !== 'atr');
           fixedField.classList.toggle('hidden', mode !== 'fixed');
           pctField.classList.toggle('hidden', mode !== 'pct_ltp' && mode !== 'pct_compounding');
+          renkoMaLenField.classList.toggle('hidden', renkoMaTypeSel.value === 'None');
         };
         modeSelect.addEventListener('change', syncVisibility);
+        renkoMaTypeSel.addEventListener('change', syncVisibility);
         syncVisibility();
 
-        grid.append(modeField, autoPresetField, bricksPerDayField, devendraField, atrField, fixedField, pctField);
+        grid.append(
+          modeField,
+          autoPresetField,
+          bricksPerDayField,
+          devendraField,
+          atrField,
+          fixedField,
+          pctField,
+          renkoMaTypeField,
+          renkoMaLenField
+        );
         card.appendChild(grid);
 
         const footer = document.createElement('div');
@@ -1742,6 +1780,8 @@ export function createUIController(callbacks) {
             autoPreset: 'intraday',
             autoBricksPerDay: 14,
             devendraDivisor: 12,
+            sourceMaType: 'None',
+            sourceMaLength: 5,
           });
           closeAllModals();
         });
@@ -1763,6 +1803,73 @@ export function createUIController(callbacks) {
             atrLength: Math.max(1, Math.min(100, Number(atrInput.value) || 5)),
             fixedBoxSize: Math.max(0.01, Number(fixedInput.value) || snapshot.currentAtrValue || 50),
             pctValue: Number.isFinite(rawPct) ? Math.max(0.02, Math.min(50, rawPct)) : 0.25,
+            sourceMaType: renkoMaTypeSel.value || 'None',
+            sourceMaLength: Math.max(1, Math.min(200, Math.round(Number(renkoMaLenInput.value) || 5))),
+          });
+          closeAllModals();
+        });
+        footer.append(resetBtn, saveBtn);
+        card.appendChild(footer);
+      } else if (activeTab === 'smoothed_chart') {
+        const cfg = allSettings.smoothed_chart || { length: 10, maType: 'EMA' };
+        const title = document.createElement('div');
+        title.className = 'setting-title';
+        title.textContent = 'Smoothing Chart Settings';
+        card.appendChild(title);
+
+        if (snapshot.chartType === 'smoothed_chart') {
+          const info = document.createElement('div');
+          info.className = 'info-banner';
+          info.textContent =
+            cfg.maType === 'None'
+              ? 'Active Smoothing: None (Raw Candles)'
+              : `Active Smoothing: ${cfg.maType || 'EMA'} (${cfg.length ?? 10} periods)`;
+          card.appendChild(info);
+        }
+
+        const desc = document.createElement('div');
+        desc.className = 'setting-desc';
+        desc.textContent = 'Configure the smoothing length and Moving Average type (EMA, SMA, WMA, HMA, KAMA, VIDYA, etc.) applied to Open, High, Low, and Close prices.';
+        card.appendChild(desc);
+
+        const grid = document.createElement('div');
+        grid.className = 'form-grid';
+        const lenInp = makeNumberInput(cfg.length ?? 10, { min: 1, max: 200, step: 1 });
+        const maTypeSel = makeSelect(
+          [
+            { value: 'None', label: 'None (Raw Candles)' },
+            ...MA_TYPE_OPTIONS.map((v) => ({ value: v, label: v })),
+          ],
+          cfg.maType || 'EMA'
+        );
+        const lenField = makeField('Smoothing Length', lenInp);
+        const maField = makeField('MA Type', maTypeSel);
+        const syncSmoothedVis = () => {
+          lenField.classList.toggle('hidden', maTypeSel.value === 'None');
+        };
+        maTypeSel.addEventListener('change', syncSmoothedVis);
+        syncSmoothedVis();
+        grid.append(maField, lenField);
+        card.appendChild(grid);
+
+        const footer = document.createElement('div');
+        footer.className = 'sheet-footer';
+        const resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.className = 'secondary-btn';
+        resetBtn.textContent = 'Reset Default';
+        resetBtn.addEventListener('click', () => {
+          callbacks.onUpdateChartSettings?.('smoothed_chart', null, { reset: true });
+          closeAllModals();
+        });
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'primary-btn';
+        saveBtn.textContent = 'Apply Settings';
+        saveBtn.addEventListener('click', () => {
+          callbacks.onUpdateChartSettings?.('smoothed_chart', {
+            length: Math.max(1, Math.min(200, Math.round(Number(lenInp.value) || 10))),
+            maType: maTypeSel.value || 'EMA',
           });
           closeAllModals();
         });
@@ -2345,6 +2452,13 @@ export function createUIController(callbacks) {
     } else if (chartType === 'smoothed_ha') {
       chartInfoEl.classList.remove('hidden');
       chartInfoEl.textContent = 'Smoothed Heikin Ashi (EMA 5)';
+    } else if (chartType === 'smoothed_chart') {
+      chartInfoEl.classList.remove('hidden');
+      const sc = chartSettings?.smoothed_chart;
+      chartInfoEl.textContent =
+        sc?.maType === 'None'
+          ? 'Smoothing Chart (None · Raw)'
+          : `Smoothing Chart (${sc?.maType || 'EMA'} ${sc?.length ?? 10})`;
     } else if (chartType === 'ohlc_bars') {
       chartInfoEl.classList.remove('hidden');
       chartInfoEl.textContent = 'OHLC Bars';

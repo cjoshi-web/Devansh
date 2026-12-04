@@ -1,8 +1,11 @@
+import { computeHeikinAshiArrays, kernelRegression } from '../indicators/kisMath.js';
+
 /**
  * Chart Type Converters:
  *   1. Renko (ATR-based default + Fixed box size option, TradingView 2-box reversal)
  *   2. Candlesticks (Standard OHLC)
  *   3. Heikin Ashi (Smoothed OHLC)
+ *   4. Smoothing Chart (Custom MA Smoothing)
  */
 
 function smartRound(value) {
@@ -203,6 +206,8 @@ export function buildRenko(candles, options = {}) {
     sixHourCandles = null,
     gmtOffsetSeconds = 0,
     stepSeconds = 86400,
+    sourceMaType = 'None',
+    sourceMaLength = 5,
   } = options;
 
   const safePctValue = Math.max(0.02, Math.min(50, Number(pctValue) || 0.25));
@@ -276,12 +281,41 @@ export function buildRenko(candles, options = {}) {
     boxSize = smartRound(minSafeBox);
   }
 
+  const hasSourceSmoothing = sourceMaType && sourceMaType !== 'None';
+  let brickSourceCandles = candles;
+  if (hasSourceSmoothing) {
+    const smLen = Math.max(1, Math.floor(Number(sourceMaLength) || 5));
+    const rawCloses = candles.map((c) => c.close);
+    const rawHighs = candles.map((c) => c.high);
+    const rawLows = candles.map((c) => c.low);
+    const rawVols = candles.map((c) => c.volume || 0);
+    const needsHa =
+      sourceMaType === 'Heikin Ashi' ||
+      sourceMaType === 'Linear Regression Heikin Ashi' ||
+      sourceMaType === 'Smoothed Heikin Ashi';
+    const haArrays = needsHa ? computeHeikinAshiArrays(candles) : null;
+    const smCloses = kernelRegression(smLen, sourceMaType, rawCloses, rawVols, haArrays?.haClose || null);
+    const smHighs = kernelRegression(smLen, sourceMaType, rawHighs, rawVols, haArrays?.haHigh || null);
+    const smLows = kernelRegression(smLen, sourceMaType, rawLows, rawVols, haArrays?.haLow || null);
+    brickSourceCandles = candles.map((c, idx) => {
+      const sc = Number.isFinite(smCloses[idx]) ? smCloses[idx] : c.close;
+      const sh = Number.isFinite(smHighs[idx]) ? smHighs[idx] : c.high;
+      const sl = Number.isFinite(smLows[idx]) ? smLows[idx] : c.low;
+      return {
+        ...c,
+        close: sc,
+        high: Math.max(sh, sc),
+        low: Math.min(sl, sc),
+      };
+    });
+  }
+
   const rawBricks = [];
-  const firstPrice = candles[0].close;
+  const firstPrice = brickSourceCandles[0].close;
   const MAX_BRICKS = 4500;
-  let pendingMaxHigh = candles[0].high;
-  let pendingMinLow = candles[0].low;
-  let prevBrickTime = candles[0].time;
+  let pendingMaxHigh = brickSourceCandles[0].high;
+  let pendingMinLow = brickSourceCandles[0].low;
+  let prevBrickTime = brickSourceCandles[0].time;
   let prevBrickCandleIdx = 0;
 
   if (boxMode === 'pct_compounding') {
@@ -289,8 +323,8 @@ export function buildRenko(candles, options = {}) {
     let brickHigh = firstPrice;
     let direction = 0;
 
-    for (let i = 0; i < candles.length; i++) {
-      const c = candles[i];
+    for (let i = 0; i < brickSourceCandles.length; i++) {
+      const c = brickSourceCandles[i];
       const price = c.close;
       const realTime = c.time;
       pendingMaxHigh = Math.max(pendingMaxHigh, c.high);
@@ -386,8 +420,8 @@ export function buildRenko(candles, options = {}) {
     let brickHigh = anchor;
     let direction = 0; // 0 = unset, 1 = up, -1 = down
 
-    for (let i = 0; i < candles.length; i++) {
-      const c = candles[i];
+    for (let i = 0; i < brickSourceCandles.length; i++) {
+      const c = brickSourceCandles[i];
       const price = c.close;
       const realTime = c.time;
       pendingMaxHigh = Math.max(pendingMaxHigh, c.high);
@@ -481,8 +515,8 @@ export function buildRenko(candles, options = {}) {
 
   // Fallback if total movement was smaller than 1 box
   if (rawBricks.length === 0) {
-    const first = candles[0];
-    const last = candles[candles.length - 1];
+    const first = brickSourceCandles[0];
+    const last = brickSourceCandles[brickSourceCandles.length - 1];
     rawBricks.push({
       realTime: last.time,
       startRealTime: first.time,
@@ -1611,6 +1645,61 @@ export function buildKagi(candles, options = {}) {
   };
 }
 
+export function buildSmoothedChart(candles, options = {}) {
+  const cfg = options?.smoothed_chart || options || {};
+  const len = Math.max(1, Math.floor(Number(cfg.length ?? 10)));
+  const maType = cfg.maType || 'EMA';
+
+  if (!Array.isArray(candles) || candles.length === 0) {
+    return { bars: [], realTimeMap: new Map(), isNonLinearTime: false };
+  }
+
+  if (maType === 'None') {
+    return buildCandlesticks(candles);
+  }
+
+  const opens = candles.map((c) => c.open);
+  const highs = candles.map((c) => c.high);
+  const lows = candles.map((c) => c.low);
+  const closes = candles.map((c) => c.close);
+  const volumes = candles.map((c) => c.volume || 0);
+
+  const needsHa =
+    maType === 'Heikin Ashi' ||
+    maType === 'Linear Regression Heikin Ashi' ||
+    maType === 'Smoothed Heikin Ashi';
+  const haArrays = needsHa ? computeHeikinAshiArrays(candles) : null;
+
+  const smOpens = kernelRegression(len, maType, opens, volumes, haArrays?.haOpen || null);
+  const smHighs = kernelRegression(len, maType, highs, volumes, haArrays?.haHigh || null);
+  const smLows = kernelRegression(len, maType, lows, volumes, haArrays?.haLow || null);
+  const smCloses = kernelRegression(len, maType, closes, volumes, haArrays?.haClose || null);
+
+  const realTimeMap = new Map();
+  const bars = new Array(candles.length);
+
+  for (let i = 0; i < candles.length; i++) {
+    const c = candles[i];
+    const t = c.time;
+    realTimeMap.set(t, c.realTime ?? t);
+    const o = Number.isFinite(smOpens[i]) ? smOpens[i] : c.open;
+    const cl = Number.isFinite(smCloses[i]) ? smCloses[i] : c.close;
+    const rawH = Number.isFinite(smHighs[i]) ? smHighs[i] : c.high;
+    const rawL = Number.isFinite(smLows[i]) ? smLows[i] : c.low;
+    bars[i] = {
+      time: t,
+      realTime: c.realTime ?? t,
+      open: o,
+      high: Math.max(rawH, o, cl),
+      low: Math.min(rawL, o, cl),
+      close: cl,
+      volume: c.volume || 0,
+    };
+  }
+
+  return { bars, realTimeMap, isNonLinearTime: false };
+}
+
 export function transformChartData(candles, chartType, options = {}) {
   if (chartType === 'renko') {
     return buildRenko(candles, options);
@@ -1650,6 +1739,9 @@ export function transformChartData(candles, chartType, options = {}) {
       gmtOffsetSeconds: options?.gmtOffsetSeconds || 0,
       ...(options?.tpo || options || {}),
     });
+  }
+  if (chartType === 'smoothed_chart') {
+    return buildSmoothedChart(candles, options?.smoothed_chart || options);
   }
   if (chartType === 'heikin_ashi') {
     return buildHeikinAshi(candles);
