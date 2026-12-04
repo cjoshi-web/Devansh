@@ -15,6 +15,7 @@ import { AVAILABLE_INDICATORS, getIndicatorDefinition } from '../indicators/regi
 import {
   THEME_OPTIONS,
   UI_STYLES,
+  ICON_PACKS,
   CHART_TYPES,
   CANDLE_STYLES,
   INDICATOR_STYLES,
@@ -91,6 +92,7 @@ export function createUIController(callbacks) {
     'icon-appearance': ICONS.palette,
     'icon-fullscreen': ICONS.fullscreen,
     'icon-exit-fullscreen': ICONS.fullscreenExit,
+    'icon-pwa-install': ICONS.download,
     'mob-icon-search': ICONS.search,
     'mob-icon-tf': ICONS.clock,
     'mob-icon-type': ICONS.renko,
@@ -102,7 +104,7 @@ export function createUIController(callbacks) {
     'menu-icon-ha': ICONS.heikinAshi,
     'menu-icon-hollow': ICONS.hollowCandles,
     'menu-icon-smoothed-ha': ICONS.smoothedHa,
-    'menu-icon-smoothed-chart': ICONS.smoothedHa,
+    'menu-icon-smoothed-chart': ICONS.smoothedChart,
     'menu-icon-ohlc': ICONS.ohlcBars,
     'menu-icon-area': ICONS.areaLine,
     'menu-icon-pnf': ICONS.pointAndFigure,
@@ -140,6 +142,7 @@ export function createUIController(callbacks) {
     modalAppearance?.classList.add('hidden');
     modalIndicatorSettings.classList.add('hidden');
     modalSettings.classList.add('hidden');
+    document.getElementById('modal-fib-settings')?.classList.add('hidden');
   }
 
   function openModal(targetModal) {
@@ -148,6 +151,7 @@ export function createUIController(callbacks) {
     modalAppearance?.classList.add('hidden');
     modalIndicatorSettings.classList.add('hidden');
     modalSettings.classList.add('hidden');
+    document.getElementById('modal-fib-settings')?.classList.add('hidden');
 
     modalBackdrop.classList.remove('hidden');
     modalBackdrop.setAttribute('aria-hidden', 'false');
@@ -769,7 +773,7 @@ export function createUIController(callbacks) {
       heikin_ashi: ICONS.heikinAshi,
       hollow_candles: ICONS.hollowCandles,
       smoothed_ha: ICONS.smoothedHa,
-      smoothed_chart: ICONS.smoothedHa,
+      smoothed_chart: ICONS.smoothedChart,
       ohlc_bars: ICONS.ohlcBars,
       area_line: ICONS.areaLine,
       point_and_figure: ICONS.pointAndFigure,
@@ -2940,6 +2944,77 @@ export function createUIController(callbacks) {
 
     themeSec.appendChild(themeGrid);
     appearanceBodyEl.appendChild(themeSec);
+
+    // 1B. Icon Styles Section (15)
+    const iconSec = document.createElement('div');
+    iconSec.className = 'appearance-section appearance-bento-card appearance-bento-full';
+    const iconHead = document.createElement('div');
+    iconHead.className = 'appearance-section-header';
+    const iconTitle = document.createElement('span');
+    iconTitle.className = 'appearance-section-title';
+    iconTitle.textContent = 'Icon Styles (15)';
+    iconHead.appendChild(iconTitle);
+    iconSec.appendChild(iconHead);
+
+    const iconGrid = document.createElement('div');
+    iconGrid.className = 'icon-pack-grid';
+    const curIconPack = cfg.iconPack || 'precision_pro';
+    const sampleSvgs = [
+      ICONS.search,
+      ICONS.candles,
+      ICONS.indicators,
+      ICONS.palette,
+      ICONS.drawLongPos,
+    ];
+
+    for (const pack of ICON_PACKS) {
+      const isPackActive = curIconPack === pack.id;
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `icon-pack-card ${isPackActive ? 'active' : ''}`;
+
+      const strip = document.createElement('div');
+      strip.className = 'icon-pack-preview-strip';
+      strip.setAttribute('data-preview-icon-pack', pack.id);
+      for (const svg of sampleSvgs) {
+        const slot = document.createElement('span');
+        slot.className = 'icon-pack-preview-slot';
+        slot.innerHTML = svg;
+        strip.appendChild(slot);
+      }
+
+      const meta = document.createElement('div');
+      meta.className = 'ui-style-meta';
+
+      const nameRow = document.createElement('div');
+      nameRow.className = 'theme-swatch-name';
+      const nameSpan = document.createElement('span');
+      nameSpan.textContent = pack.name;
+      nameRow.appendChild(nameSpan);
+      if (isPackActive) {
+        const chk = document.createElement('span');
+        chk.className = 'ui-style-check';
+        chk.innerHTML = ICONS.check;
+        nameRow.appendChild(chk);
+      }
+
+      const subLbl = document.createElement('div');
+      subLbl.className = 'theme-swatch-sub';
+      subLbl.textContent = pack.subtitle;
+
+      meta.appendChild(nameRow);
+      meta.appendChild(subLbl);
+
+      card.appendChild(strip);
+      card.appendChild(meta);
+      card.addEventListener('click', () => {
+        updateAndRefresh({ iconPack: pack.id });
+      });
+      iconGrid.appendChild(card);
+    }
+
+    iconSec.appendChild(iconGrid);
+    appearanceBodyEl.appendChild(iconSec);
 
     // 2. Candle & Indicator Finish + Chart Type + Color Palettes Section
     const candleSec = document.createElement('div');

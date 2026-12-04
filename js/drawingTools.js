@@ -16,16 +16,76 @@
 import { ICONS } from './icons.js';
 
 const STORAGE_DRAWINGS_KEY = 'devansh_drawings_v1';
+const STORAGE_FIB_SETTINGS_KEY = 'devansh_fib_settings_v1';
 
-const FIB_LEVELS = [
-  { ratio: 0, color: '#787b86' },
-  { ratio: 0.236, color: '#f23645' },
-  { ratio: 0.382, color: '#ff9800' },
-  { ratio: 0.5, color: '#4caf50' },
-  { ratio: 0.618, color: '#089981' },
-  { ratio: 0.786, color: '#00bcd4' },
-  { ratio: 1, color: '#2962ff' },
-];
+const DEFAULT_FIB_SETTINGS = {
+  levels: [
+    { ratio: 0, color: '#787b86', enabled: false },
+    { ratio: 0.236, color: '#f23645', enabled: false },
+    { ratio: 0.382, color: '#ff9800', enabled: false },
+    { ratio: 0.44, color: '#06b6d4', enabled: true },
+    { ratio: 0.5, color: '#10b981', enabled: true },
+    { ratio: 0.56, color: '#f59e0b', enabled: true },
+    { ratio: 0.618, color: '#089981', enabled: false },
+    { ratio: 0.786, color: '#00bcd4', enabled: false },
+    { ratio: 1, color: '#2962ff', enabled: false },
+    { ratio: 1.272, color: '#a855f7', enabled: false },
+    { ratio: 1.618, color: '#ec4899', enabled: false },
+  ],
+  showTrendLine: true,
+  showPrices: true,
+  showLabels: true,
+  extendLeft: false,
+  extendRight: false,
+  reverse: false,
+  bgOpacity: 0.11,
+  lineWidth: 1.5,
+};
+
+function cloneFibSettings(cfg) {
+  const base = cfg && typeof cfg === 'object' ? cfg : DEFAULT_FIB_SETTINGS;
+  const levels = Array.isArray(base.levels) && base.levels.length > 0
+    ? base.levels.map((l) => ({
+        ratio: Number.isFinite(Number(l?.ratio)) ? Number(l.ratio) : 0,
+        color: typeof l?.color === 'string' && l.color ? l.color : '#06b6d4',
+        enabled: l?.enabled !== false,
+      }))
+    : DEFAULT_FIB_SETTINGS.levels.map((l) => ({ ...l }));
+  return {
+    levels,
+    showTrendLine: base.showTrendLine !== false,
+    showPrices: base.showPrices !== false,
+    showLabels: base.showLabels !== false,
+    extendLeft: Boolean(base.extendLeft),
+    extendRight: Boolean(base.extendRight),
+    reverse: Boolean(base.reverse),
+    bgOpacity: Number.isFinite(Number(base.bgOpacity))
+      ? Math.max(0, Math.min(0.45, Number(base.bgOpacity)))
+      : 0.11,
+    lineWidth: Number.isFinite(Number(base.lineWidth))
+      ? Math.max(0.8, Math.min(4, Number(base.lineWidth)))
+      : 1.5,
+  };
+}
+
+function loadSavedFibSettings() {
+  try {
+    const raw = localStorage.getItem(STORAGE_FIB_SETTINGS_KEY);
+    if (!raw) return cloneFibSettings(DEFAULT_FIB_SETTINGS);
+    const parsed = JSON.parse(raw);
+    return cloneFibSettings({ ...DEFAULT_FIB_SETTINGS, ...(parsed || {}) });
+  } catch {
+    return cloneFibSettings(DEFAULT_FIB_SETTINGS);
+  }
+}
+
+function saveFibSettings(cfg) {
+  try {
+    localStorage.setItem(STORAGE_FIB_SETTINGS_KEY, JSON.stringify(cloneFibSettings(cfg)));
+  } catch {
+    // Ignore quota errors
+  }
+}
 
 const QUICK_DRAW_COLORS = [
   '#2962ff',
@@ -115,10 +175,10 @@ function drawHandle(ctx, x, y, isHovered = false) {
   if (!Number.isFinite(x) || !Number.isFinite(y)) return;
   ctx.save();
   ctx.beginPath();
-  ctx.arc(x, y, isHovered ? 6 : 4.6, 0, Math.PI * 2);
+  ctx.arc(x, y, isHovered ? 6.5 : 5.2, 0, Math.PI * 2);
   ctx.fillStyle = '#ffffff';
   ctx.fill();
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 2.2;
   ctx.strokeStyle = '#2962ff';
   ctx.stroke();
   ctx.restore();
@@ -376,6 +436,13 @@ class DrawingToolsPrimitive {
       ctx.fillStyle = 'rgba(255,255,255,0.92)';
       ctx.fillText(line2, cx + cardW / 2, cy + 29);
 
+      if (isSelected || isHovered || d._isPreview) {
+        drawHandle(ctx, p1.x, p1.y, isSelected);
+        drawHandle(ctx, p2.x, p1.y, isSelected);
+        drawHandle(ctx, p2.x, p2.y, isSelected);
+        drawHandle(ctx, p1.x, p2.y, isSelected);
+      }
+
       ctx.restore();
       return;
     }
@@ -393,7 +460,7 @@ class DrawingToolsPrimitive {
       }
 
       const leftX = Math.min(x1, x2Raw);
-      const rightX = Math.max(leftX + 54, Math.max(x1, x2Raw));
+      const rightX = Math.max(leftX + 18, Math.max(x1, x2Raw));
       const boxW = rightX - leftX;
       const midX = leftX + boxW / 2;
 
@@ -441,26 +508,30 @@ class DrawingToolsPrimitive {
       const slText = `Stop: ${formatNum(risk)} (${slPct.toFixed(2)}%)`;
       const rrText = `R:R ${rr.toFixed(2)}`;
 
-      drawPillLabel(ctx, tpText, midX, isLong ? yTp - 12 : yTp + 12, upColor, '#ffffff', 'center');
-      drawPillLabel(ctx, slText, midX, isLong ? ySl + 12 : ySl - 12, downColor, '#ffffff', 'center');
-      drawPillLabel(
-        ctx,
-        rrText,
-        midX,
-        yEntry,
-        isDark ? 'rgba(15,23,42,0.92)' : 'rgba(15,23,42,0.88)',
-        '#ffffff',
-        'center'
-      );
+      if (boxW >= 42) {
+        drawPillLabel(ctx, tpText, midX, isLong ? yTp - 12 : yTp + 12, upColor, '#ffffff', 'center');
+        drawPillLabel(ctx, slText, midX, isLong ? ySl + 12 : ySl - 12, downColor, '#ffffff', 'center');
+        drawPillLabel(
+          ctx,
+          rrText,
+          midX,
+          yEntry,
+          isDark ? 'rgba(15,23,42,0.92)' : 'rgba(15,23,42,0.88)',
+          '#ffffff',
+          'center'
+        );
+      }
 
-      if (isSelected || isHovered) {
+      if (isSelected || isHovered || d._isPreview) {
         drawPillLabel(ctx, formatNum(d.targetPrice), rightX + 6, yTp, upColor, '#ffffff', 'left');
         drawPillLabel(ctx, formatNum(entryP), rightX + 6, yEntry, '#475569', '#ffffff', 'left');
         drawPillLabel(ctx, formatNum(d.stopPrice), rightX + 6, ySl, downColor, '#ffffff', 'left');
-        drawHandle(ctx, midX, yTp);
-        drawHandle(ctx, midX, ySl);
-        drawHandle(ctx, leftX, yEntry);
-        drawHandle(ctx, rightX, yEntry);
+        drawHandle(ctx, midX, yTp, isSelected);
+        drawHandle(ctx, midX, ySl, isSelected);
+        drawHandle(ctx, leftX, yEntry, isSelected);
+        drawHandle(ctx, rightX, yEntry, isSelected);
+        drawHandle(ctx, rightX, yTp, isSelected);
+        drawHandle(ctx, rightX, ySl, isSelected);
       }
 
       ctx.restore();
@@ -475,49 +546,94 @@ class DrawingToolsPrimitive {
         return;
       }
 
+      const fibCfg = d.fibSettings || this._manager.getFibDefaults?.() || DEFAULT_FIB_SETTINGS;
       const leftX = Math.min(p1.x, p2.x);
-      const rightX = Math.max(leftX + 110, Math.max(p1.x, p2.x));
+      const rightX = Math.max(leftX + 36, Math.max(p1.x, p2.x));
+      const drawLeftX = fibCfg.extendLeft ? 0 : leftX;
+      const drawRightX = fibCfg.extendRight ? W : rightX;
       const priceRange = d.p2.price - d.p1.price;
 
       // Dashed diagonal trendline between A and B
-      ctx.save();
-      ctx.setLineDash([4, 4]);
-      ctx.strokeStyle = isDark ? 'rgba(226,232,240,0.45)' : 'rgba(15,23,42,0.45)';
-      ctx.lineWidth = 1.1;
-      ctx.beginPath();
-      ctx.moveTo(p1.x, p1.y);
-      ctx.lineTo(p2.x, p2.y);
-      ctx.stroke();
-      ctx.restore();
-
-      const levelCoords = FIB_LEVELS.map((lvl) => {
-        const lvlPrice = d.p2.price - priceRange * lvl.ratio;
-        const y = series.priceToCoordinate(lvlPrice);
-        return { ...lvl, price: lvlPrice, y };
-      }).filter((l) => l.y != null && Number.isFinite(l.y));
-
-      // Shaded bands between consecutive levels
-      for (let i = 0; i < levelCoords.length - 1; i++) {
-        const a = levelCoords[i];
-        const b = levelCoords[i + 1];
-        ctx.fillStyle = withAlpha(b.color, 0.09);
-        ctx.fillRect(leftX, Math.min(a.y, b.y), rightX - leftX, Math.abs(b.y - a.y));
+      if (fibCfg.showTrendLine !== false) {
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = isDark ? 'rgba(226,232,240,0.45)' : 'rgba(15,23,42,0.45)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+        ctx.restore();
       }
 
-      // Level lines & crisp labels
+      const activeLevels = (fibCfg.levels || [])
+        .filter((lvl) => lvl && lvl.enabled !== false && Number.isFinite(Number(lvl.ratio)))
+        .map((lvl) => ({
+          ratio: Number(lvl.ratio),
+          color: lvl.color || '#06b6d4',
+        }))
+        .sort((a, b) => a.ratio - b.ratio);
+
+      const levelCoords = activeLevels
+        .map((lvl) => {
+          const lvlPrice = fibCfg.reverse
+            ? d.p1.price + priceRange * lvl.ratio
+            : d.p2.price - priceRange * lvl.ratio;
+          const y = series.priceToCoordinate(lvlPrice);
+          return { ...lvl, price: lvlPrice, y };
+        })
+        .filter((l) => l.y != null && Number.isFinite(l.y));
+
+      // Shaded bands between consecutive enabled levels
+      const bgAlpha = Number.isFinite(Number(fibCfg.bgOpacity)) ? Number(fibCfg.bgOpacity) : 0.11;
+      if (bgAlpha > 0) {
+        for (let i = 0; i < levelCoords.length - 1; i++) {
+          const a = levelCoords[i];
+          const b = levelCoords[i + 1];
+          ctx.fillStyle = withAlpha(b.color, bgAlpha);
+          ctx.fillRect(drawLeftX, Math.min(a.y, b.y), drawRightX - drawLeftX, Math.abs(b.y - a.y));
+        }
+      }
+
+      // Level lines & crisp non-overlapping labels
+      const lineW = Number.isFinite(Number(fibCfg.lineWidth)) ? Number(fibCfg.lineWidth) : 1.5;
+      const showLabels = fibCfg.showLabels !== false;
+      const showPrices = fibCfg.showPrices !== false;
+      const placedLeftY = [];
+      const placedRightY = [];
+
       for (const lvl of levelCoords) {
         ctx.beginPath();
-        ctx.moveTo(leftX, lvl.y);
-        ctx.lineTo(rightX, lvl.y);
+        ctx.moveTo(drawLeftX, lvl.y);
+        ctx.lineTo(drawRightX, lvl.y);
         ctx.strokeStyle = lvl.color;
-        ctx.lineWidth = lvl.ratio === 0.5 || lvl.ratio === 0.618 ? 1.6 : 1.15;
+        ctx.lineWidth = lineW;
         ctx.stroke();
 
-        ctx.font = '600 10.5px "JetBrains Mono", monospace';
-        ctx.fillStyle = lvl.color;
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'bottom';
-        ctx.fillText(`${lvl.ratio} (${formatNum(lvl.price)})`, leftX + 4, lvl.y - 2);
+        if (showLabels || showPrices) {
+          const labelParts = [];
+          if (showLabels) labelParts.push(String(lvl.ratio));
+          if (showPrices) labelParts.push(`(${formatNum(lvl.price)})`);
+          const labelTxt = labelParts.join(' ');
+
+          ctx.font = '600 10.5px "JetBrains Mono", monospace';
+          ctx.fillStyle = lvl.color;
+          ctx.textBaseline = 'bottom';
+
+          const leftOverlap = placedLeftY.some((py) => Math.abs(py - lvl.y) < 13);
+          if (!leftOverlap || drawRightX - drawLeftX < 90) {
+            ctx.textAlign = 'left';
+            ctx.fillText(labelTxt, Math.max(4, drawLeftX + 5), lvl.y - 2);
+            placedLeftY.push(lvl.y);
+          } else if (!placedRightY.some((py) => Math.abs(py - lvl.y) < 13)) {
+            ctx.textAlign = 'right';
+            ctx.fillText(labelTxt, Math.min(W - 4, drawRightX - 5), lvl.y - 2);
+            placedRightY.push(lvl.y);
+          } else {
+            ctx.textAlign = 'left';
+            ctx.fillText(labelTxt, Math.max(4, drawLeftX + 5), lvl.y - 2);
+          }
+        }
       }
 
       if (isSelected || isHovered || d._isPreview) {
@@ -628,6 +744,7 @@ export function createDrawingManager({
   let draft = null; // In-progress multi-click drawing
   let dragState = null; // Active move/resize drag in cursor mode
   let scrollLocked = false;
+  let globalFibSettings = loadSavedFibSettings();
 
   const primitive = new DrawingToolsPrimitive({
     get drawingsVisible() {
@@ -638,6 +755,9 @@ export function createDrawingManager({
     },
     get hoveredId() {
       return hoveredId;
+    },
+    getFibDefaults() {
+      return globalFibSettings;
     },
     getRenderList() {
       const list = [...getCurrentDrawings()];
@@ -772,18 +892,107 @@ export function createDrawingManager({
     return Math.max(1, Math.abs(anchorPrice) * 0.008);
   }
 
+  // Hit-testing helper for handles of a single drawing
+  function hitTestHandlesForDrawing(d, x, y, handleThresh, timeScale, series) {
+    if (!d || d.visible === false) return null;
+
+    if (d.type === 'horizontal_ray') {
+      const ax = timeScale.logicalToCoordinate(d.p1.logical);
+      const ay = series.priceToCoordinate(d.p1.price);
+      if (ax != null && ay != null && Math.hypot(x - ax, y - ay) <= handleThresh) {
+        return { drawing: d, handle: 'p1' };
+      }
+    } else if (d.type === 'rectangle' || d.type === 'measure') {
+      const x1 = timeScale.logicalToCoordinate(d.p1.logical);
+      const y1 = series.priceToCoordinate(d.p1.price);
+      const x2 = timeScale.logicalToCoordinate(d.p2.logical);
+      const y2 = series.priceToCoordinate(d.p2.price);
+      if (x1 != null && y1 != null && x2 != null && y2 != null) {
+        if (Math.hypot(x - x1, y - y1) <= handleThresh) return { drawing: d, handle: 'p1' };
+        if (Math.hypot(x - x2, y - y2) <= handleThresh) return { drawing: d, handle: 'p2' };
+        if (Math.hypot(x - x2, y - y1) <= handleThresh) return { drawing: d, handle: 'tr' };
+        if (Math.hypot(x - x1, y - y2) <= handleThresh) return { drawing: d, handle: 'bl' };
+      }
+    } else if (d.type === 'long_position' || d.type === 'short_position') {
+      const x1 = timeScale.logicalToCoordinate(d.p1.logical);
+      const x2Raw = timeScale.logicalToCoordinate(d.p2.logical);
+      const yEntry = series.priceToCoordinate(d.p1.price);
+      const yTp = series.priceToCoordinate(d.targetPrice);
+      const ySl = series.priceToCoordinate(d.stopPrice);
+      if (x1 != null && x2Raw != null && yEntry != null && yTp != null && ySl != null) {
+        const leftX = Math.min(x1, x2Raw);
+        const rightX = Math.max(leftX + 18, Math.max(x1, x2Raw));
+        const midX = (leftX + rightX) / 2;
+        if (Math.hypot(x - rightX, y - yTp) <= handleThresh) return { drawing: d, handle: 'tp_width' };
+        if (Math.hypot(x - rightX, y - ySl) <= handleThresh) return { drawing: d, handle: 'sl_width' };
+        if (Math.hypot(x - midX, y - yTp) <= handleThresh) return { drawing: d, handle: 'tp' };
+        if (Math.hypot(x - midX, y - ySl) <= handleThresh) return { drawing: d, handle: 'sl' };
+        if (Math.hypot(x - leftX, y - yEntry) <= handleThresh) return { drawing: d, handle: 'entry' };
+        if (Math.hypot(x - rightX, y - yEntry) <= handleThresh) return { drawing: d, handle: 'width' };
+        // Also allow dragging anywhere along TP, SL, or Right border
+        if (x >= leftX && x <= rightX && Math.abs(y - yTp) <= Math.min(handleThresh, 12)) {
+          return { drawing: d, handle: 'tp' };
+        }
+        if (x >= leftX && x <= rightX && Math.abs(y - ySl) <= Math.min(handleThresh, 12)) {
+          return { drawing: d, handle: 'sl' };
+        }
+        const topY = Math.min(yTp, ySl, yEntry);
+        const botY = Math.max(yTp, ySl, yEntry);
+        if (y >= topY && y <= botY && Math.abs(x - rightX) <= Math.min(handleThresh, 12)) {
+          return { drawing: d, handle: 'width' };
+        }
+      }
+    } else if (d.type === 'fib_retracement') {
+      const x1 = timeScale.logicalToCoordinate(d.p1.logical);
+      const y1 = series.priceToCoordinate(d.p1.price);
+      const x2 = timeScale.logicalToCoordinate(d.p2.logical);
+      const y2 = series.priceToCoordinate(d.p2.price);
+      if (x1 != null && y1 != null && x2 != null && y2 != null) {
+        if (Math.hypot(x - x1, y - y1) <= handleThresh) return { drawing: d, handle: 'p1' };
+        if (Math.hypot(x - x2, y - y2) <= handleThresh) return { drawing: d, handle: 'p2' };
+      }
+    } else if (d.type === 'parallel_channel') {
+      const x1 = timeScale.logicalToCoordinate(d.p1.logical);
+      const y1 = series.priceToCoordinate(d.p1.price);
+      const x2 = timeScale.logicalToCoordinate(d.p2.logical);
+      const y2 = series.priceToCoordinate(d.p2.price);
+      const dPrice = Number(d.offsetPrice) || 0;
+      const y1b = series.priceToCoordinate(d.p1.price + dPrice);
+      const y2b = series.priceToCoordinate(d.p2.price + dPrice);
+      if (x1 != null && y1 != null && x2 != null && y2 != null && y1b != null && y2b != null) {
+        if (Math.hypot(x - x1, y - y1) <= handleThresh) return { drawing: d, handle: 'p1' };
+        if (Math.hypot(x - x2, y - y2) <= handleThresh) return { drawing: d, handle: 'p2' };
+        const midBx = (x1 + x2) / 2;
+        const midBy = (y1b + y2b) / 2;
+        if (Math.hypot(x - midBx, y - midBy) <= handleThresh) return { drawing: d, handle: 'offset' };
+      }
+    }
+    return null;
+  }
+
   // Hit-testing for selection, hover cursor, and handle dragging
-  function hitTest(x, y, threshold = 9) {
+  function hitTest(x, y, threshold = 9, isTouch = false) {
     const chart = getChart?.();
     const series = getSeries?.();
     if (!chart || !series || !drawingsVisible) return null;
     const timeScale = chart.timeScale();
     const list = getCurrentDrawings();
+    const handleThresh = isTouch ? Math.max(threshold, 26) : threshold + 4;
+
+    // Prioritize handles of currently selected drawing so small boxes/positions can be resized effortlessly
+    if (selectedId) {
+      const sel = list.find((item) => item.id === selectedId);
+      const selHandle = hitTestHandlesForDrawing(sel, x, y, handleThresh, timeScale, series);
+      if (selHandle) return selHandle;
+    }
 
     // Check from top-most (last drawn) to bottom
     for (let i = list.length - 1; i >= 0; i--) {
       const d = list[i];
       if (d.visible === false) continue;
+
+      const handleHit = hitTestHandlesForDrawing(d, x, y, handleThresh, timeScale, series);
+      if (handleHit) return handleHit;
 
       if (d.type === 'horizontal_line') {
         const ly = series.priceToCoordinate(d.p1.price);
@@ -793,27 +1002,20 @@ export function createDrawingManager({
       } else if (d.type === 'horizontal_ray') {
         const ax = timeScale.logicalToCoordinate(d.p1.logical);
         const ay = series.priceToCoordinate(d.p1.price);
-        if (ax != null && ay != null) {
-          if (Math.hypot(x - ax, y - ay) <= threshold + 2) return { drawing: d, handle: 'p1' };
-          if (x >= ax - threshold && Math.abs(y - ay) <= threshold) {
-            return { drawing: d, handle: 'body' };
-          }
+        if (ax != null && ay != null && x >= ax - threshold && Math.abs(y - ay) <= threshold) {
+          return { drawing: d, handle: 'body' };
         }
-      } else if (d.type === 'rectangle') {
+      } else if (d.type === 'rectangle' || d.type === 'measure') {
         const x1 = timeScale.logicalToCoordinate(d.p1.logical);
         const y1 = series.priceToCoordinate(d.p1.price);
         const x2 = timeScale.logicalToCoordinate(d.p2.logical);
         const y2 = series.priceToCoordinate(d.p2.price);
         if (x1 != null && y1 != null && x2 != null && y2 != null) {
-          if (Math.hypot(x - x1, y - y1) <= threshold + 2) return { drawing: d, handle: 'p1' };
-          if (Math.hypot(x - x2, y - y2) <= threshold + 2) return { drawing: d, handle: 'p2' };
-          if (Math.hypot(x - x2, y - y1) <= threshold + 2) return { drawing: d, handle: 'tr' };
-          if (Math.hypot(x - x1, y - y2) <= threshold + 2) return { drawing: d, handle: 'bl' };
           const rx = Math.min(x1, x2);
           const rw = Math.max(x1, x2);
           const ry = Math.min(y1, y2);
           const rh = Math.max(y1, y2);
-          if (x >= rx - 4 && x <= rw + 4 && y >= ry - 4 && y <= rh + 4) {
+          if (x >= rx - 6 && x <= rw + 6 && y >= ry - 6 && y <= rh + 6) {
             return { drawing: d, handle: 'body' };
           }
         }
@@ -825,15 +1027,10 @@ export function createDrawingManager({
         const ySl = series.priceToCoordinate(d.stopPrice);
         if (x1 != null && x2Raw != null && yEntry != null && yTp != null && ySl != null) {
           const leftX = Math.min(x1, x2Raw);
-          const rightX = Math.max(leftX + 54, Math.max(x1, x2Raw));
-          const midX = (leftX + rightX) / 2;
-          if (Math.hypot(x - midX, y - yTp) <= threshold + 3) return { drawing: d, handle: 'tp' };
-          if (Math.hypot(x - midX, y - ySl) <= threshold + 3) return { drawing: d, handle: 'sl' };
-          if (Math.hypot(x - leftX, y - yEntry) <= threshold + 3) return { drawing: d, handle: 'entry' };
-          if (Math.hypot(x - rightX, y - yEntry) <= threshold + 3) return { drawing: d, handle: 'width' };
+          const rightX = Math.max(leftX + 18, Math.max(x1, x2Raw));
           const topY = Math.min(yTp, ySl, yEntry);
           const botY = Math.max(yTp, ySl, yEntry);
-          if (x >= leftX && x <= rightX && y >= topY - 4 && y <= botY + 4) {
+          if (x >= leftX - 4 && x <= rightX + 4 && y >= topY - 4 && y <= botY + 4) {
             return { drawing: d, handle: 'body' };
           }
         }
@@ -843,14 +1040,31 @@ export function createDrawingManager({
         const x2 = timeScale.logicalToCoordinate(d.p2.logical);
         const y2 = series.priceToCoordinate(d.p2.price);
         if (x1 != null && y1 != null && x2 != null && y2 != null) {
-          if (Math.hypot(x - x1, y - y1) <= threshold + 3) return { drawing: d, handle: 'p1' };
-          if (Math.hypot(x - x2, y - y2) <= threshold + 3) return { drawing: d, handle: 'p2' };
+          const fibCfg = d.fibSettings || globalFibSettings;
           const leftX = Math.min(x1, x2);
-          const rightX = Math.max(leftX + 110, Math.max(x1, x2));
+          const rightX = Math.max(leftX + 36, Math.max(x1, x2));
+          const drawLeftX = fibCfg.extendLeft ? 0 : leftX;
+          const drawRightX = fibCfg.extendRight ? (container?.clientWidth || 2000) : rightX;
           const topY = Math.min(y1, y2);
           const botY = Math.max(y1, y2);
           if (x >= leftX && x <= rightX && y >= topY - 8 && y <= botY + 8) {
             return { drawing: d, handle: 'body' };
+          }
+          // Hit-test along individual active Fib lines (supports extended lines & out-of-range ratios)
+          if (x >= drawLeftX && x <= drawRightX) {
+            const priceRange = d.p2.price - d.p1.price;
+            for (const lvl of fibCfg.levels || []) {
+              if (!lvl || lvl.enabled === false) continue;
+              const ratio = Number(lvl.ratio);
+              if (!Number.isFinite(ratio)) continue;
+              const lvlPrice = fibCfg.reverse
+                ? d.p1.price + priceRange * ratio
+                : d.p2.price - priceRange * ratio;
+              const ly = series.priceToCoordinate(lvlPrice);
+              if (ly != null && Math.abs(y - ly) <= threshold) {
+                return { drawing: d, handle: 'body' };
+              }
+            }
           }
         }
       } else if (d.type === 'parallel_channel') {
@@ -862,18 +1076,12 @@ export function createDrawingManager({
         const y1b = series.priceToCoordinate(d.p1.price + dPrice);
         const y2b = series.priceToCoordinate(d.p2.price + dPrice);
         if (x1 != null && y1 != null && x2 != null && y2 != null && y1b != null && y2b != null) {
-          if (Math.hypot(x - x1, y - y1) <= threshold + 3) return { drawing: d, handle: 'p1' };
-          if (Math.hypot(x - x2, y - y2) <= threshold + 3) return { drawing: d, handle: 'p2' };
-          const midBx = (x1 + x2) / 2;
-          const midBy = (y1b + y2b) / 2;
-          if (Math.hypot(x - midBx, y - midBy) <= threshold + 3) return { drawing: d, handle: 'offset' };
           if (
             distToSegment(x, y, x1, y1, x2, y2) <= threshold ||
             distToSegment(x, y, x1, y1b, x2, y2b) <= threshold
           ) {
             return { drawing: d, handle: 'body' };
           }
-          // Inside channel body check
           const minX = Math.min(x1, x2);
           const maxX = Math.max(x1, x2);
           if (x >= minX && x <= maxX && Math.abs(maxX - minX) > 1) {
@@ -935,7 +1143,7 @@ export function createDrawingManager({
       else if (draft._step === 2) hint = 'Step 2/3: Click end of trendline';
       else if (draft._step === 3) hint = 'Step 3/3: Click channel width';
     } else if (activeTool === 'long_position' || activeTool === 'short_position') {
-      hint = 'Click entry price on chart';
+      hint = draft ? 'Drag to resize, release to place' : 'Tap to place or drag to size freely';
     } else if (activeTool === 'horizontal_ray' || activeTool === 'horizontal_line') {
       hint = 'Click price level on chart';
     }
@@ -945,16 +1153,344 @@ export function createDrawingManager({
     dot.className = 'draw-status-dot';
     const txt = document.createElement('span');
     txt.textContent = `${label} · ${hint}`;
+    statusPillEl.appendChild(dot);
+    statusPillEl.appendChild(txt);
+
+    if (activeTool === 'fib_retracement') {
+      const fibSetBtn = document.createElement('button');
+      fibSetBtn.type = 'button';
+      fibSetBtn.className = 'draw-status-settings';
+      fibSetBtn.innerHTML = `${ICONS.settings}<span>Fib Settings</span>`;
+      fibSetBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openFibSettingsModal(null);
+      });
+      statusPillEl.appendChild(fibSetBtn);
+    }
+
     const escBtn = document.createElement('button');
     escBtn.type = 'button';
     escBtn.className = 'draw-status-cancel';
     escBtn.textContent = 'Esc';
     escBtn.addEventListener('click', () => setActiveTool('cursor'));
 
-    statusPillEl.appendChild(dot);
-    statusPillEl.appendChild(txt);
     statusPillEl.appendChild(escBtn);
     statusPillEl.classList.remove('hidden');
+  }
+
+  // =========================================================================
+  // Fib Retracement Settings Modal
+  // =========================================================================
+  function closeFibSettingsModal() {
+    const backdrop = document.getElementById('modal-backdrop');
+    const modal = document.getElementById('modal-fib-settings');
+    modal?.classList.add('hidden');
+    if (backdrop) {
+      const anyOtherOpen = [...backdrop.querySelectorAll('.modal-sheet')].some(
+        (m) => m !== modal && !m.classList.contains('hidden')
+      );
+      if (!anyOtherOpen) {
+        backdrop.classList.add('hidden');
+        backdrop.setAttribute('aria-hidden', 'true');
+      }
+    }
+  }
+
+  function openFibSettingsModal(targetDrawing = null) {
+    const backdrop = document.getElementById('modal-backdrop');
+    const modal = document.getElementById('modal-fib-settings');
+    const bodyEl = document.getElementById('fib-settings-body');
+    const footerEl = document.getElementById('fib-settings-footer');
+    if (!backdrop || !modal || !bodyEl || !footerEl) return;
+
+    // Ensure other modals are hidden
+    backdrop.querySelectorAll('.modal-sheet').forEach((m) => m.classList.add('hidden'));
+    backdrop.classList.remove('hidden');
+    backdrop.setAttribute('aria-hidden', 'false');
+    modal.classList.remove('hidden');
+
+    if (targetDrawing && !targetDrawing.fibSettings) {
+      targetDrawing.fibSettings = cloneFibSettings(globalFibSettings);
+    }
+
+    let saveAsDefault = true;
+
+    const getWorkingConfig = () => {
+      if (targetDrawing) return targetDrawing.fibSettings;
+      return globalFibSettings;
+    };
+
+    const applyWorkingChanges = () => {
+      const working = getWorkingConfig();
+      if (!targetDrawing || saveAsDefault) {
+        globalFibSettings = cloneFibSettings(working);
+        saveFibSettings(globalFibSettings);
+      }
+      if (targetDrawing) {
+        persistDrawings();
+      }
+      primitive.requestRedraw();
+    };
+
+    const renderFibModal = () => {
+      const cfg = getWorkingConfig();
+      bodyEl.innerHTML = '';
+      footerEl.innerHTML = '';
+
+      // 1. Levels Section Header + Quick Add
+      const secTitle = document.createElement('div');
+      secTitle.className = 'fib-section-head';
+      const titleSpan = document.createElement('span');
+      titleSpan.className = 'fib-section-title';
+      titleSpan.textContent = 'Fibonacci Levels';
+
+      const addBtn = document.createElement('button');
+      addBtn.type = 'button';
+      addBtn.className = 'fib-add-btn';
+      addBtn.textContent = '+ Add Level';
+      addBtn.addEventListener('click', () => {
+        cfg.levels.push({ ratio: 0.705, color: '#38bdf8', enabled: true });
+        applyWorkingChanges();
+        renderFibModal();
+      });
+
+      secTitle.appendChild(titleSpan);
+      secTitle.appendChild(addBtn);
+      bodyEl.appendChild(secTitle);
+
+      // 2. Levels List
+      const listEl = document.createElement('div');
+      listEl.className = 'fib-levels-list';
+
+      cfg.levels.forEach((lvl, idx) => {
+        const row = document.createElement('div');
+        row.className = `fib-level-row ${lvl.enabled !== false ? 'is-enabled' : ''}`;
+
+        const chkWrap = document.createElement('label');
+        chkWrap.className = 'fib-check-wrap';
+        const chk = document.createElement('input');
+        chk.type = 'checkbox';
+        chk.className = 'fib-level-check';
+        chk.checked = lvl.enabled !== false;
+        chk.setAttribute('aria-label', `Enable level ${lvl.ratio}`);
+        chk.addEventListener('change', () => {
+          lvl.enabled = chk.checked;
+          row.classList.toggle('is-enabled', chk.checked);
+          applyWorkingChanges();
+        });
+        chkWrap.appendChild(chk);
+
+        const ratioInput = document.createElement('input');
+        ratioInput.type = 'number';
+        ratioInput.step = '0.001';
+        ratioInput.className = 'fib-ratio-input';
+        ratioInput.value = String(lvl.ratio);
+        ratioInput.setAttribute('aria-label', 'Fibonacci ratio');
+        ratioInput.addEventListener('input', () => {
+          const val = parseFloat(ratioInput.value);
+          if (Number.isFinite(val)) {
+            lvl.ratio = val;
+            applyWorkingChanges();
+          }
+        });
+
+        const colorInput = document.createElement('input');
+        colorInput.type = 'color';
+        colorInput.className = 'fib-color-input';
+        colorInput.value = lvl.color || '#06b6d4';
+        colorInput.setAttribute('aria-label', `Color for level ${lvl.ratio}`);
+        colorInput.addEventListener('input', () => {
+          lvl.color = colorInput.value;
+          applyWorkingChanges();
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'fib-del-btn';
+        delBtn.title = 'Remove level';
+        delBtn.setAttribute('aria-label', `Remove level ${lvl.ratio}`);
+        delBtn.innerHTML = ICONS.close;
+        delBtn.addEventListener('click', () => {
+          cfg.levels.splice(idx, 1);
+          applyWorkingChanges();
+          renderFibModal();
+        });
+
+        row.appendChild(chkWrap);
+        row.appendChild(ratioInput);
+        row.appendChild(colorInput);
+        row.appendChild(delBtn);
+        listEl.appendChild(row);
+      });
+
+      bodyEl.appendChild(listEl);
+
+      // 3. Display & Style Controls
+      const optsTitle = document.createElement('div');
+      optsTitle.className = 'fib-section-head fib-opts-head';
+      const optsSpan = document.createElement('span');
+      optsSpan.className = 'fib-section-title';
+      optsSpan.textContent = 'Display & Style';
+      optsTitle.appendChild(optsSpan);
+      bodyEl.appendChild(optsTitle);
+
+      const optsGrid = document.createElement('div');
+      optsGrid.className = 'fib-options-grid';
+
+      const makeToggle = (labelText, checked, onToggle) => {
+        const row = document.createElement('div');
+        row.className = 'fib-option-row';
+        const lbl = document.createElement('span');
+        lbl.className = 'fib-option-label';
+        lbl.textContent = labelText;
+        const sw = document.createElement('button');
+        sw.type = 'button';
+        sw.className = `toggle-switch ${checked ? 'on' : ''}`;
+        sw.setAttribute('role', 'switch');
+        sw.setAttribute('aria-checked', String(Boolean(checked)));
+        const knob = document.createElement('span');
+        knob.className = 'toggle-knob';
+        sw.appendChild(knob);
+        sw.addEventListener('click', () => {
+          const nextVal = !sw.classList.contains('on');
+          sw.classList.toggle('on', nextVal);
+          sw.setAttribute('aria-checked', String(nextVal));
+          onToggle(nextVal);
+        });
+        row.appendChild(lbl);
+        row.appendChild(sw);
+        return row;
+      };
+
+      optsGrid.appendChild(
+        makeToggle('Show Labels (0.5)', cfg.showLabels !== false, (v) => {
+          cfg.showLabels = v;
+          applyWorkingChanges();
+        })
+      );
+      optsGrid.appendChild(
+        makeToggle('Show Prices', cfg.showPrices !== false, (v) => {
+          cfg.showPrices = v;
+          applyWorkingChanges();
+        })
+      );
+      optsGrid.appendChild(
+        makeToggle('Trend Line (A-B)', cfg.showTrendLine !== false, (v) => {
+          cfg.showTrendLine = v;
+          applyWorkingChanges();
+        })
+      );
+      optsGrid.appendChild(
+        makeToggle('Reverse Levels', Boolean(cfg.reverse), (v) => {
+          cfg.reverse = v;
+          applyWorkingChanges();
+        })
+      );
+      optsGrid.appendChild(
+        makeToggle('Extend Left', Boolean(cfg.extendLeft), (v) => {
+          cfg.extendLeft = v;
+          applyWorkingChanges();
+        })
+      );
+      optsGrid.appendChild(
+        makeToggle('Extend Right', Boolean(cfg.extendRight), (v) => {
+          cfg.extendRight = v;
+          applyWorkingChanges();
+        })
+      );
+
+      // Background Opacity Slider
+      const opRow = document.createElement('div');
+      opRow.className = 'fib-option-row fib-option-full';
+      const opLbl = document.createElement('span');
+      opLbl.className = 'fib-option-label';
+      const curPct = Math.round((cfg.bgOpacity ?? 0.11) * 100);
+      opLbl.textContent = `Band Fill Opacity (${curPct}%)`;
+      const opSlider = document.createElement('input');
+      opSlider.type = 'range';
+      opSlider.min = '0';
+      opSlider.max = '35';
+      opSlider.step = '1';
+      opSlider.value = String(curPct);
+      opSlider.className = 'fib-range-input';
+      opSlider.addEventListener('input', () => {
+        const pct = Number(opSlider.value);
+        opLbl.textContent = `Band Fill Opacity (${pct}%)`;
+        cfg.bgOpacity = pct / 100;
+        applyWorkingChanges();
+      });
+      opRow.appendChild(opLbl);
+      opRow.appendChild(opSlider);
+      optsGrid.appendChild(opRow);
+
+      // Line Thickness Segmented Control
+      const lwRow = document.createElement('div');
+      lwRow.className = 'fib-option-row fib-option-full';
+      const lwLbl = document.createElement('span');
+      lwLbl.className = 'fib-option-label';
+      lwLbl.textContent = 'Line Width';
+      const lwGroup = document.createElement('div');
+      lwGroup.className = 'segmented-control';
+      for (const wOpt of [
+        { label: 'Thin', val: 1 },
+        { label: 'Med', val: 1.5 },
+        { label: 'Bold', val: 2.3 },
+      ]) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `segmented-btn ${Math.abs((cfg.lineWidth || 1.5) - wOpt.val) < 0.25 ? 'active' : ''}`;
+        b.textContent = wOpt.label;
+        b.addEventListener('click', () => {
+          cfg.lineWidth = wOpt.val;
+          lwGroup.querySelectorAll('.segmented-btn').forEach((btn) => btn.classList.remove('active'));
+          b.classList.add('active');
+          applyWorkingChanges();
+        });
+        lwGroup.appendChild(b);
+      }
+      lwRow.appendChild(lwLbl);
+      lwRow.appendChild(lwGroup);
+      optsGrid.appendChild(lwRow);
+
+      if (targetDrawing) {
+        const defRow = makeToggle('Use as Default for New Fibs', saveAsDefault, (v) => {
+          saveAsDefault = v;
+          if (v) applyWorkingChanges();
+        });
+        defRow.classList.add('fib-option-full');
+        optsGrid.appendChild(defRow);
+      }
+
+      bodyEl.appendChild(optsGrid);
+
+      // Footer Buttons
+      const resetBtn = document.createElement('button');
+      resetBtn.type = 'button';
+      resetBtn.className = 'secondary-btn';
+      resetBtn.textContent = 'Reset (0.44 / 0.5 / 0.56)';
+      resetBtn.addEventListener('click', () => {
+        const fresh = cloneFibSettings(DEFAULT_FIB_SETTINGS);
+        if (targetDrawing) {
+          targetDrawing.fibSettings = fresh;
+        } else {
+          globalFibSettings = fresh;
+        }
+        saveFibSettings(fresh);
+        applyWorkingChanges();
+        renderFibModal();
+      });
+
+      const doneBtn = document.createElement('button');
+      doneBtn.type = 'button';
+      doneBtn.className = 'primary-btn';
+      doneBtn.textContent = 'Done';
+      doneBtn.addEventListener('click', closeFibSettingsModal);
+
+      footerEl.appendChild(resetBtn);
+      footerEl.appendChild(doneBtn);
+    };
+
+    renderFibModal();
   }
 
   function updateSelectionBar() {
@@ -986,9 +1522,9 @@ export function createDrawingManager({
         btn.type = 'button';
         btn.className = 'draw-sel-chip';
         btn.textContent = `1:${ratio}`;
-        btn.title = `Set Risk:Reward to 1:${ratio}`;
+        btn.title = `Quick R:R 1:${ratio} (or drag handles freely)`;
         btn.addEventListener('click', () => {
-          const risk = Math.max(0.01, Math.abs(selected.p1.price - selected.stopPrice));
+          const risk = Math.max(1e-6, Math.abs(selected.p1.price - selected.stopPrice));
           if (selected.type === 'long_position') {
             selected.targetPrice = selected.p1.price + risk * ratio;
           } else {
@@ -1001,7 +1537,15 @@ export function createDrawingManager({
         rrWrap.appendChild(btn);
       }
       selectionBarEl.appendChild(rrWrap);
-    } else {
+    } else if (selected.type === 'fib_retracement') {
+      const fibSettingsBtn = document.createElement('button');
+      fibSettingsBtn.type = 'button';
+      fibSettingsBtn.className = 'draw-sel-chip draw-sel-settings-btn';
+      fibSettingsBtn.title = 'Fib Retracement Levels & Settings';
+      fibSettingsBtn.innerHTML = `${ICONS.settings}<span>Settings</span>`;
+      fibSettingsBtn.addEventListener('click', () => openFibSettingsModal(selected));
+      selectionBarEl.appendChild(fibSettingsBtn);
+    } else if (selected.type !== 'measure') {
       const swatchWrap = document.createElement('div');
       swatchWrap.className = 'draw-sel-colors';
       for (const col of QUICK_DRAW_COLORS) {
@@ -1229,14 +1773,9 @@ export function createDrawingManager({
   }
 
   // =========================================================================
-  // Pointer Interaction on Chart Container (Capture Phase)
+  // Pointer & Touch Interaction on Chart Container (Capture Phase)
   // =========================================================================
   function commitDrawing(item) {
-    if (item.type === 'measure') {
-      transientMeasure = item;
-      setActiveTool('cursor');
-      return;
-    }
     const list = getCurrentDrawings();
     list.push(item);
     persistDrawings();
@@ -1244,6 +1783,26 @@ export function createDrawingManager({
     setActiveTool('cursor');
     updateSelectionBar();
     primitive.requestRedraw();
+  }
+
+  function tryCapturePointer(pointerId) {
+    if (pointerId == null || !container?.setPointerCapture) return;
+    try {
+      container.setPointerCapture(pointerId);
+    } catch {
+      // Ignore synthetic or non-capturable pointers
+    }
+  }
+
+  function tryReleasePointer(pointerId) {
+    if (pointerId == null || !container?.releasePointerCapture) return;
+    try {
+      if (container.hasPointerCapture?.(pointerId)) {
+        container.releasePointerCapture(pointerId);
+      }
+    } catch {
+      // Ignore
+    }
   }
 
   function handlePointerDown(e) {
@@ -1262,6 +1821,8 @@ export function createDrawingManager({
     if (activeTool !== 'cursor') {
       e.stopPropagation();
       setChartScrollEnabled(false);
+      if (container) container.style.touchAction = 'none';
+      tryCapturePointer(e.pointerId);
 
       if (activeTool === 'horizontal_line') {
         commitDrawing({
@@ -1274,26 +1835,34 @@ export function createDrawingManager({
       }
 
       if (activeTool === 'horizontal_ray') {
-        commitDrawing({
+        draft = {
           id: uid(),
           type: 'horizontal_ray',
           p1: anchor,
           color: '#06b6d4',
-        });
+          _downX: x,
+          _downY: y,
+        };
+        primitive.requestRedraw();
         return;
       }
 
       if (activeTool === 'long_position' || activeTool === 'short_position') {
         const isLong = activeTool === 'long_position';
         const unit = getDefaultUnitPrice(anchor.price);
-        commitDrawing({
+        draft = {
           id: uid(),
           type: activeTool,
           p1: anchor,
-          p2: { logical: anchor.logical + 18, price: anchor.price },
+          p2: { logical: anchor.logical + 14, price: anchor.price },
           targetPrice: isLong ? anchor.price + unit * 2 : anchor.price - unit * 2,
           stopPrice: isLong ? anchor.price - unit : anchor.price + unit,
-        });
+          _downX: x,
+          _downY: y,
+          _hasDragged: false,
+        };
+        updateStatusPill();
+        primitive.requestRedraw();
         return;
       }
 
@@ -1310,6 +1879,9 @@ export function createDrawingManager({
             p1: anchor,
             p2: anchor,
             color: activeTool === 'rectangle' ? '#2962ff' : '#06b6d4',
+            ...(activeTool === 'fib_retracement'
+              ? { fibSettings: cloneFibSettings(globalFibSettings) }
+              : {}),
             _downX: x,
             _downY: y,
           };
@@ -1337,6 +1909,8 @@ export function createDrawingManager({
             offsetPrice: 0,
             color: '#2962ff',
             _step: 2,
+            _downX: x,
+            _downY: y,
           };
           updateStatusPill();
           primitive.requestRedraw();
@@ -1352,6 +1926,8 @@ export function createDrawingManager({
           draft.offsetPrice = anchor.price - linePrice;
           const finished = { ...draft };
           delete finished._step;
+          delete finished._downX;
+          delete finished._downY;
           delete finished._isPreview;
           draft = null;
           commitDrawing(finished);
@@ -1361,13 +1937,15 @@ export function createDrawingManager({
       return;
     }
 
-    // 2. Cursor Mode: Check if user clicked on an existing drawing or handle
-    const hitRadius = e.pointerType === 'touch' ? 18 : 9;
-    const hit = hitTest(x, y, hitRadius);
+    // 2. Cursor Mode: Check if user clicked/tapped on an existing drawing or handle
+    const isTouch = e.pointerType !== 'mouse';
+    const hitRadius = isTouch ? 20 : 10;
+    const hit = hitTest(x, y, hitRadius, isTouch);
     if (hit) {
       e.stopPropagation();
       setChartScrollEnabled(false);
       if (container) container.style.touchAction = 'none';
+      tryCapturePointer(e.pointerId);
       selectedId = hit.drawing.id;
       updateSelectionBar();
       dragState = {
@@ -1402,6 +1980,7 @@ export function createDrawingManager({
       const o = dragState.orig;
       const dL = anchor.logical - dragState.startAnchor.logical;
       const dP = anchor.price - dragState.startAnchor.price;
+      const minTick = Math.max(1e-6, Math.abs(d.p1?.price || 1) * 1e-6);
 
       if (d.type === 'horizontal_line') {
         d.p1.price = o.p1.price + dP;
@@ -1412,7 +1991,7 @@ export function createDrawingManager({
         } else {
           d.p1.price = o.p1.price + dP;
         }
-      } else if (d.type === 'rectangle' || d.type === 'fib_retracement') {
+      } else if (d.type === 'rectangle' || d.type === 'measure' || d.type === 'fib_retracement') {
         if (dragState.handle === 'p1') {
           d.p1 = anchor;
         } else if (dragState.handle === 'p2') {
@@ -1431,14 +2010,31 @@ export function createDrawingManager({
         const isLong = d.type === 'long_position';
         if (dragState.handle === 'tp') {
           d.targetPrice = isLong
-            ? Math.max(d.p1.price + 0.01, anchor.price)
-            : Math.min(d.p1.price - 0.01, anchor.price);
+            ? Math.max(d.p1.price + minTick, anchor.price)
+            : Math.min(d.p1.price - minTick, anchor.price);
         } else if (dragState.handle === 'sl') {
           d.stopPrice = isLong
-            ? Math.min(d.p1.price - 0.01, anchor.price)
-            : Math.max(d.p1.price + 0.01, anchor.price);
+            ? Math.min(d.p1.price - minTick, anchor.price)
+            : Math.max(d.p1.price + minTick, anchor.price);
+        } else if (dragState.handle === 'tp_width') {
+          d.targetPrice = isLong
+            ? Math.max(d.p1.price + minTick, anchor.price)
+            : Math.min(d.p1.price - minTick, anchor.price);
+          d.p2.logical = Math.max(d.p1.logical + 0.5, anchor.logical);
+        } else if (dragState.handle === 'sl_width') {
+          d.stopPrice = isLong
+            ? Math.min(d.p1.price - minTick, anchor.price)
+            : Math.max(d.p1.price + minTick, anchor.price);
+          d.p2.logical = Math.max(d.p1.logical + 0.5, anchor.logical);
         } else if (dragState.handle === 'width') {
-          d.p2.logical = Math.max(d.p1.logical + 4, anchor.logical);
+          d.p2.logical = Math.max(d.p1.logical + 0.5, anchor.logical);
+        } else if (dragState.handle === 'entry') {
+          const minEntry = isLong ? d.stopPrice + minTick : d.targetPrice + minTick;
+          const maxEntry = isLong ? d.targetPrice - minTick : d.stopPrice - minTick;
+          d.p1 = {
+            logical: Math.min(d.p2.logical - 0.5, anchor.logical),
+            price: Math.max(minEntry, Math.min(maxEntry, anchor.price)),
+          };
         } else {
           d.p1 = { logical: o.p1.logical + dL, price: o.p1.price + dP };
           d.p2 = { logical: o.p2.logical + dL, price: o.p2.price + dP };
@@ -1467,7 +2063,33 @@ export function createDrawingManager({
     }
 
     if (draft && anchor) {
-      if (draft.type === 'parallel_channel') {
+      if (draft.type === 'horizontal_ray') {
+        draft.p1 = anchor;
+      } else if (draft.type === 'long_position' || draft.type === 'short_position') {
+        const dragDist = Math.hypot(x - (draft._downX ?? x), y - (draft._downY ?? y));
+        if (dragDist > 8) {
+          draft._hasDragged = true;
+          const isLong = draft.type === 'long_position';
+          const minTick = Math.max(1e-6, Math.abs(draft.p1.price) * 1e-6);
+          draft.p2 = {
+            logical: Math.abs(anchor.logical - draft.p1.logical) >= 0.5 ? anchor.logical : draft.p1.logical + 6,
+            price: draft.p1.price,
+          };
+          if (isLong) {
+            if (anchor.price >= draft.p1.price) {
+              draft.targetPrice = Math.max(draft.p1.price + minTick, anchor.price);
+            } else {
+              draft.stopPrice = Math.min(draft.p1.price - minTick, anchor.price);
+            }
+          } else {
+            if (anchor.price <= draft.p1.price) {
+              draft.targetPrice = Math.min(draft.p1.price - minTick, anchor.price);
+            } else {
+              draft.stopPrice = Math.max(draft.p1.price + minTick, anchor.price);
+            }
+          }
+        }
+      } else if (draft.type === 'parallel_channel') {
         if (draft._step === 2) {
           draft.p2 = anchor;
         } else if (draft._step === 3) {
@@ -1483,8 +2105,8 @@ export function createDrawingManager({
       return;
     }
 
-    if (activeTool === 'cursor') {
-      const hit = hitTest(x, y);
+    if (activeTool === 'cursor' && e.pointerType === 'mouse') {
+      const hit = hitTest(x, y, 10, false);
       const nextHovered = hit ? hit.drawing.id : null;
       if (nextHovered !== hoveredId) {
         hoveredId = nextHovered;
@@ -1496,7 +2118,9 @@ export function createDrawingManager({
             ? 'ns-resize'
             : hit.handle === 'width'
               ? 'ew-resize'
-              : 'move';
+              : hit.handle === 'tp_width' || hit.handle === 'sl_width' || hit.handle === 'p1' || hit.handle === 'p2' || hit.handle === 'tr' || hit.handle === 'bl'
+                ? 'nwse-resize'
+                : 'move';
       } else {
         container.style.cursor = '';
       }
@@ -1504,6 +2128,8 @@ export function createDrawingManager({
   }
 
   function handlePointerUp(e) {
+    tryReleasePointer(e?.pointerId);
+
     if (dragState) {
       dragState = null;
       persistDrawings();
@@ -1512,15 +2138,46 @@ export function createDrawingManager({
       return;
     }
 
+    if (draft && draft.type === 'horizontal_ray') {
+      const finished = { ...draft };
+      delete finished._downX;
+      delete finished._downY;
+      delete finished._isPreview;
+      draft = null;
+      commitDrawing(finished);
+      setChartScrollEnabled(true);
+      return;
+    }
+
+    if (draft && (draft.type === 'long_position' || draft.type === 'short_position')) {
+      const finished = { ...draft };
+      // Normalize left->right logical points so p1 is always left anchor & p2 is right edge
+      if (finished.p2.logical < finished.p1.logical) {
+        const minL = finished.p2.logical;
+        const maxL = finished.p1.logical;
+        finished.p1 = { ...finished.p1, logical: minL };
+        finished.p2 = { ...finished.p2, logical: Math.max(minL + 2, maxL) };
+      }
+      delete finished._downX;
+      delete finished._downY;
+      delete finished._hasDragged;
+      delete finished._isPreview;
+      draft = null;
+      commitDrawing(finished);
+      setChartScrollEnabled(true);
+      return;
+    }
+
     // Support drag-to-draw in addition to 2-click placement
     if (
       draft &&
       (draft.type === 'measure' || draft.type === 'rectangle' || draft.type === 'fib_retracement') &&
-      draft._downX != null
+      draft._downX != null &&
+      e?.clientX != null
     ) {
       const { x, y } = getLocalCoords(e.clientX, e.clientY);
       const dragDist = Math.hypot(x - draft._downX, y - draft._downY);
-      if (dragDist > 12) {
+      if (dragDist > 10) {
         const anchor = pixelToAnchor(x, y);
         if (anchor) draft.p2 = anchor;
         const finished = { ...draft };
@@ -1529,6 +2186,8 @@ export function createDrawingManager({
         delete finished._isPreview;
         draft = null;
         commitDrawing(finished);
+        setChartScrollEnabled(true);
+        return;
       }
     }
 
@@ -1536,6 +2195,36 @@ export function createDrawingManager({
       container.style.touchAction = '';
     }
     setChartScrollEnabled(true);
+  }
+
+  // Prevent LightweightCharts' native touchstart/touchmove listeners from hijacking mobile drags
+  function handleTouchStartCapture(e) {
+    if (!getChart?.() || !getSeries?.()) return;
+    if (activeTool !== 'cursor') {
+      e.stopPropagation();
+      setChartScrollEnabled(false);
+      return;
+    }
+    const touch = e.touches?.[0];
+    if (!touch) return;
+    const { x, y } = getLocalCoords(touch.clientX, touch.clientY);
+    if (hitTest(x, y, 20, true)) {
+      e.stopPropagation();
+      setChartScrollEnabled(false);
+    }
+  }
+
+  function handleTouchMoveCapture(e) {
+    if (activeTool !== 'cursor' || dragState || draft) {
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation();
+    }
+  }
+
+  function handleTouchEndCapture(e) {
+    if (activeTool !== 'cursor' || dragState || draft) {
+      e.stopPropagation();
+    }
   }
 
   function handleKeyDown(e) {
@@ -1579,9 +2268,27 @@ export function createDrawingManager({
     }
   }
 
+  function handleDblClick(e) {
+    if (activeTool !== 'cursor') return;
+    if (!getChart?.() || !getSeries?.()) return;
+    const { x, y } = getLocalCoords(e.clientX, e.clientY);
+    const hit = hitTest(x, y, 12, false);
+    if (hit && hit.drawing?.type === 'fib_retracement') {
+      e.stopPropagation();
+      selectedId = hit.drawing.id;
+      updateSelectionBar();
+      openFibSettingsModal(hit.drawing);
+    }
+  }
+
   buildToolbarDOM();
+  container?.addEventListener('touchstart', handleTouchStartCapture, { capture: true, passive: true });
+  container?.addEventListener('touchmove', handleTouchMoveCapture, { capture: true, passive: false });
+  container?.addEventListener('touchend', handleTouchEndCapture, { capture: true, passive: true });
+  container?.addEventListener('touchcancel', handleTouchEndCapture, { capture: true, passive: true });
   container?.addEventListener('pointerdown', handlePointerDown, { capture: true });
   container?.addEventListener('pointermove', handlePointerMove, { capture: true });
+  container?.addEventListener('dblclick', handleDblClick, { capture: true });
   window.addEventListener('pointerup', handlePointerUp);
   window.addEventListener('pointercancel', handlePointerUp);
   document.addEventListener('keydown', handleKeyDown);

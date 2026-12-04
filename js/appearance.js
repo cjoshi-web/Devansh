@@ -361,9 +361,28 @@ export const CANDLE_PRESETS = [
   { id: 'monochrome', label: 'Minimal Slate', up: '#e2e8f0', down: '#64748b' },
 ];
 
+export const ICON_PACKS = [
+  { id: 'precision_pro', name: 'Precision Pro', subtitle: 'Crisp geometric vectors & soft duotone' },
+  { id: 'sf_hairline', name: 'SF Hairline', subtitle: 'Ultra-thin airy Apple-style lines' },
+  { id: 'bold_studio', name: 'Bold Studio', subtitle: 'Thick high-contrast strokes' },
+  { id: 'duotone_accent', name: 'Duotone Accent', subtitle: 'Accent-tinted fills & crisp outlines' },
+  { id: 'solid_glyph', name: 'Solid Glyph', subtitle: 'Rich filled shapes & solid contrast' },
+  { id: 'neon_cyber', name: 'Neon Cyber', subtitle: 'Luminous electric glow vectors' },
+  { id: 'gradient_prism', name: 'Gradient Prism', subtitle: 'Cyan-violet-emerald multi-hue strokes' },
+  { id: 'obsidian_gold', name: 'Obsidian Gold', subtitle: 'Champagne & warm gold metallic strokes' },
+  { id: 'glass_squircle', name: 'Liquid Glass Tile', subtitle: 'Frosted squircles with specular rim' },
+  { id: 'phosphor_soft', name: 'Phosphor Soft', subtitle: 'Rounded friendly strokes in soft pills' },
+  { id: 'swiss_sharp', name: 'Swiss Architectural', subtitle: 'Sharp 90° mitered drafting corners' },
+  { id: 'metallic_bevel', name: 'Metallic Bevel', subtitle: '3D brushed hardware keycap frames' },
+  { id: 'brutal_ink', name: 'Neo-Brutal Ink', subtitle: 'Heavy ink lines in hard-shadow tiles' },
+  { id: 'aurora_halo', name: 'Aurora Halo', subtitle: 'Ambient dual-tone glow around vectors' },
+  { id: 'blueprint_cad', name: 'Blueprint CAD', subtitle: 'Technical wireframe & dashed frames' },
+];
+
 export const DEFAULT_APPEARANCE = {
   theme: 'dark',
   uiStyle: 'aurora_mesh',
+  iconPack: 'precision_pro',
   candleStyle: 'classic',
   indicatorStyle: 'classic',
   candlePreset: 'cyan_orange',

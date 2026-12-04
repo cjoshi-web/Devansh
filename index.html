@@ -162,11 +162,7 @@
               title="Install Devansh Web App"
               aria-label="Install Devansh Web App"
             >
-              <svg class="tv-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                <polyline points="7 10 12 15 17 10"></polyline>
-                <line x1="12" y1="15" x2="12" y2="3"></line>
-              </svg>
+              <span class="tv-icon" id="icon-pwa-install"></span>
               <span class="pwa-install-text">Install App</span>
             </button>
             <button
@@ -582,6 +578,28 @@
           </button>
         </div>
         <div id="settings-modal-body" class="sheet-body"></div>
+      </section>
+
+      <!-- Fib Retracement Settings Dialog -->
+      <section
+        id="modal-fib-settings"
+        class="modal-sheet hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="fib-settings-title"
+      >
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-header">
+          <div class="sheet-title-group">
+            <h2 id="fib-settings-title" class="sheet-title">Fib Retracement Settings</h2>
+            <span class="sheet-subtitle">Toggle levels, custom ratios, colors &amp; visibility</span>
+          </div>
+          <button type="button" class="tv-btn tv-icon-only modal-close" aria-label="Close Fib settings">
+            <span class="tv-icon close-icon-slot"></span>
+          </button>
+        </div>
+        <div id="fib-settings-body" class="sheet-body"></div>
+        <div id="fib-settings-footer" class="tv-settings-footer"></div>
       </section>
     </div>
 

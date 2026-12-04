@@ -26,6 +26,7 @@ import {
   loadSavedAppearance,
   saveAppearance,
 } from './appearance.js';
+import { ensureIconGradientDefs } from './icons.js';
 import { createDrawingManager } from './drawingTools.js';
 import { createReplayController } from './replay.js';
 
@@ -836,8 +837,10 @@ function applyAppearance(partial = {}, { rerenderSeries = false } = {}) {
   state.theme = next.theme;
   saveAppearance(next);
 
+  ensureIconGradientDefs();
   document.documentElement.setAttribute('data-theme', next.theme);
   document.documentElement.setAttribute('data-ui-style', next.uiStyle || 'aurora_mesh');
+  document.documentElement.setAttribute('data-icon-pack', next.iconPack || 'precision_pro');
   const themeMeta = getThemeMeta(next.theme);
   localStorage.setItem(STORAGE_THEME_KEY, themeMeta.isDark ? 'dark' : 'light');
   ui.updateThemeIcon(next.theme);
