@@ -175,7 +175,7 @@ const state = {
 };
 
 const PANE_DEFAULTS = [
-  { symbol: '^NSEI', name: 'NIFTY 50', interval: '30m', chartType: 'renko' },
+  { symbol: '^NSEI', name: 'NIFTY 50', interval: '1m', chartType: 'candlesticks' },
   { symbol: '^NSEI', name: 'NIFTY 50', interval: '5m', chartType: 'renko' },
   { symbol: '^NSEBANK', name: 'NIFTY BANK', interval: '30m', chartType: 'renko' },
   { symbol: 'RELIANCE.NS', name: 'RELIANCE', interval: '15m', chartType: 'candlesticks' },
@@ -323,12 +323,14 @@ function formatRealTimestamp(unixSeconds, isIntraday, compact = false) {
   if (isIntraday) {
     if (compact) {
       return date.toLocaleTimeString('en-IN', {
+        timeZone: 'Asia/Kolkata',
         hour: '2-digit',
         minute: '2-digit',
         hour12: false,
       });
     }
     return date.toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata',
       day: '2-digit',
       month: 'short',
       hour: '2-digit',
@@ -337,6 +339,7 @@ function formatRealTimestamp(unixSeconds, isIntraday, compact = false) {
     });
   }
   return date.toLocaleDateString('en-IN', {
+    timeZone: 'Asia/Kolkata',
     day: '2-digit',
     month: 'short',
     year: compact ? '2-digit' : 'numeric',
@@ -705,7 +708,7 @@ function getSeriesStyleOptionsForPane(pane, isBoxChart) {
   const isArea = pane.chartType === 'area_line';
   const isBar = pane.chartType === 'ohlc_bars';
   const isPnF = pane.chartType === 'point_and_figure';
-  const showPriceLine = !isBoxChart && Boolean(appCfg.showPriceLine);
+  const showPriceLine = Boolean(appCfg.showPriceLine);
 
   if (isArea) {
     return {
@@ -1442,6 +1445,60 @@ async function updatePaneReplayFrame(pane, replayIdx) {
   }
 }
 
+let livePollTimer = null;
+
+function startLivePolling() {
+  if (livePollTimer) clearInterval(livePollTimer);
+  livePollTimer = setInterval(async () => {
+    if (replayController?.isReplayActive()) return;
+    const visiblePanes = getVisiblePanes();
+    for (const pane of visiblePanes) {
+      if (!pane || !pane.symbol || !pane.chart || !pane.mainSeries) continue;
+      try {
+        const data = await fetchChartData({
+          symbol: pane.symbol,
+          interval: pane.interval,
+        });
+        const candles = Array.isArray(data.candles) ? data.candles : [];
+        if (candles.length === 0) continue;
+        pane.meta.regularMarketPrice = data.regularMarketPrice || candles.at(-1).close;
+        pane.meta.previousClose = data.previousClose || pane.meta.previousClose;
+
+        pane.fullRawCandles = candles;
+        pane.rawCandles = candles;
+
+        computeTransformedDataForPane(pane);
+        pane.hasCustomBarColors = false;
+        pane.lastBarColors = null;
+        pane.mainSeries.setData(buildSeriesDataForPane(pane, null));
+        syncCandleStylePrimitiveForPane(pane);
+
+        if (pane.volumeSeries) {
+          const appCfg = state.appearance || DEFAULT_APPEARANCE;
+          const upCol = appCfg.upColor || '#06b6d4';
+          const downCol = appCfg.downColor || '#ea580c';
+          pane.volumeSeries.setData(
+            pane.renderedBars.map((b) => ({
+              time: b.time,
+              value: b.volume || 0,
+              color: b.close >= b.open ? hexToRgba(upCol, 0.25) : hexToRgba(downCol, 0.25),
+            }))
+          );
+        }
+
+        if (state.activeIndicators.length > 0) {
+          await applyActiveIndicatorsForPane(pane);
+        }
+        pane.hoveredBar = null;
+        if (pane.index === 0) refreshPrimaryLegend();
+        else updatePaneBadge(pane);
+      } catch {
+        // Ignore poll failures
+      }
+    }
+  }, 10000);
+}
+
 async function loadPaneMarketData(pane) {
   if (pane.index === activePaneIndex) {
     ui.setError(null);
@@ -1631,6 +1688,7 @@ function bootstrap() {
   initReplay();
   setupEventListeners();
   loadPaneMarketData(panes[0]);
+  startLivePolling();
   initPWA();
 }
 

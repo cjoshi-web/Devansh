@@ -1,17 +1,22 @@
 /**
- * Shared Timeframes & Custom Intervals Manager
- *
- * Used identically by both:
- *   - Top Toolbar Timeframe Dropdown
- *   - Indicator MTF Timeframe Dropdown (e.g. Supertrend)
+ * Shared Timeframes & Custom Intervals Manager (Including Seconds)
  */
 
 const CUSTOM_TF_STORAGE_KEY = 'chartview_custom_timeframes';
 const FAVORITE_TF_STORAGE_KEY = 'devansh_favorite_timeframes_v1';
 
-export const QUICK_TIMEFRAMES = ['1m', '5m', '15m', '30m', '1h', '1d', '1wk'];
+export const QUICK_TIMEFRAMES = ['5s', '15s', '30s', '1m', '5m', '15m', '30m', '1h', '1D', '1W'];
 
 export const STANDARD_TIMEFRAME_GROUPS = [
+  {
+    group: 'Seconds',
+    items: [
+      { value: '1s', label: '1 second', code: '1s' },
+      { value: '5s', label: '5 seconds', code: '5s' },
+      { value: '15s', label: '15 seconds', code: '15s' },
+      { value: '30s', label: '30 seconds', code: '30s' },
+    ],
+  },
   {
     group: 'Minutes',
     items: [
@@ -52,6 +57,7 @@ const STANDARD_VALUE_SET = new Set(
 );
 
 export const CUSTOM_UNITS = [
+  { value: 's', label: 'Seconds', max: 60 },
   { value: 'm', label: 'Minutes', max: 240 },
   { value: 'h', label: 'Hours', max: 24 },
   { value: 'd', label: 'Days', max: 30 },
@@ -63,10 +69,13 @@ export function formatTimeframeCode(tf) {
   if (!tf) return '';
   if (tf === 'chart') return 'Chart';
   if (tf === '12mo') return '1Y';
-  const match = /^(\d+)(m|h|d|wk|mo)$/i.exec(String(tf).trim());
+  const match = /^(\d+)(s|m|h|d|wk|mo)$/i.exec(String(tf).trim());
   if (!match) return tf;
   const count = match[1];
   const unit = match[2].toLowerCase();
+  if (unit === 's') return `${count}s`;
+  if (unit === 'm') return `${count}m`;
+  if (unit === 'h') return `${count}h`;
   if (unit === 'd') return `${count}D`;
   if (unit === 'wk') return `${count}W`;
   if (unit === 'mo') return `${count}M`;
@@ -78,11 +87,12 @@ export function formatTimeframeLabel(tf) {
     const found = g.items.find((i) => i.value === tf);
     if (found) return found.label;
   }
-  const match = /^(\d+)(m|h|d|wk|mo)$/i.exec(String(tf).trim());
+  const match = /^(\d+)(s|m|h|d|wk|mo)$/i.exec(String(tf).trim());
   if (!match) return tf;
   const n = Number(match[1]);
   const unit = match[2].toLowerCase();
   const names = {
+    s: n === 1 ? 'second' : 'seconds',
     m: n === 1 ? 'minute' : 'minutes',
     h: n === 1 ? 'hour' : 'hours',
     d: n === 1 ? 'day' : 'days',
@@ -93,14 +103,15 @@ export function formatTimeframeLabel(tf) {
 }
 
 export function isIntradayTimeframe(tf) {
-  return /^(\d+)(m|h)$/i.test(String(tf || '').trim());
+  return /^(\d+)(s|m|h)$/i.test(String(tf || '').trim());
 }
 
 export function getStepSeconds(tf) {
-  const match = /^(\d+)(m|h|d|wk|mo)$/i.exec(String(tf || '').trim());
+  const match = /^(\d+)(s|m|h|d|wk|mo)$/i.exec(String(tf || '').trim());
   if (!match) return 86400;
   const n = Number(match[1]);
   const unit = match[2].toLowerCase();
+  if (unit === 's') return n;
   if (unit === 'm') return n * 60;
   if (unit === 'h') return n * 3600;
   if (unit === 'd') return n * 86400;
@@ -114,7 +125,7 @@ export function getCustomTimeframes() {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter((tf) => typeof tf === 'string' && /^(\d{1,3})(m|h|d|wk|mo)$/.test(tf));
+    return parsed.filter((tf) => typeof tf === 'string' && /^(\d{1,3})(s|m|h|d|wk|mo)$/.test(tf));
   } catch {
     return [];
   }
