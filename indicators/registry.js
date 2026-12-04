@@ -84,10 +84,22 @@ function drawRoundedRectPath(ctx, x, y, w, h, r) {
   ctx.roundRect(x, y, w, h, radius);
 }
 
+function compactVolLabel(v) {
+  const abs = Math.abs(v || 0);
+  if (abs >= 1e6) return `${(v / 1e6).toFixed(1)}M`;
+  if (abs >= 1e3) return `${(v / 1e3).toFixed(1)}K`;
+  return String(Math.round(v || 0));
+}
+
+const TPO_PALETTE = [
+  '#38bdf8', '#34d399', '#a78bfa', '#fbbf24', '#fb7185',
+  '#22d3ee', '#4ade80', '#c084fc', '#f59e0b', '#f472b6',
+  '#60a5fa', '#2dd4bf', '#818cf8', '#facc15', '#f87171',
+];
+
 /**
- * Lightweight Charts v4 Series Primitive for rendering 9 stylized Candle/Brick
- * finishes (Glossy 3D, Gradient, Neon, Holographic, 3D Bevel, Liquid Pill,
- * Metallic, Neobrutal, Laser Rim) + Hollow Candles mode.
+ * Lightweight Charts v4 Series Primitive for rendering 14+ stylized Candle/Brick
+ * finishes + Point & Figure, Kagi, Volume Candle, Volume Footprint, Session VP, and TPO.
  */
 export class CandleStylePrimitive {
   constructor() {
@@ -100,6 +112,12 @@ export class CandleStylePrimitive {
       isRenko: true,
       isPointAndFigure: false,
       isHollowCandles: false,
+      isVolumeCandle: false,
+      isVolumeFootprint: false,
+      isSessionVolProfile: false,
+      isTPO: false,
+      isKagi: false,
+      chartMeta: null,
       upColor: '#06b6d4',
       downColor: '#ea580c',
       hollowUp: false,
@@ -126,8 +144,23 @@ export class CandleStylePrimitive {
 
   paneViews() {
     if (!this._chart || !this._series || this._bars.length === 0) return [];
-    const { candleStyle, isPointAndFigure } = this._options;
-    if (!isPointAndFigure && (!candleStyle || candleStyle === 'classic')) return [];
+    const {
+      candleStyle,
+      isPointAndFigure,
+      isVolumeCandle,
+      isVolumeFootprint,
+      isSessionVolProfile,
+      isTPO,
+      isKagi,
+    } = this._options;
+    const isSpecial =
+      isPointAndFigure ||
+      isVolumeCandle ||
+      isVolumeFootprint ||
+      isSessionVolProfile ||
+      isTPO ||
+      isKagi;
+    if (!isSpecial && (!candleStyle || candleStyle === 'classic')) return [];
 
     const chart = this._chart;
     const series = this._series;
@@ -277,8 +310,366 @@ export class CandleStylePrimitive {
                 return;
               }
 
+              // 0B. Kagi Chart (Thick Yang bullish & Thin Yin bearish step lines)
+              if (opts.isKagi) {
+                const isGlowKagi = isNeon || isOutlineGlow || isAuroraPrism || isHolo || isDualCore;
+                ctx.save();
+                ctx.lineJoin = 'round';
+                ctx.lineCap = 'round';
+
+                for (let i = 0; i < visible.length; i++) {
+                  const { bar, x, idx } = visible[i];
+                  const yOpen = series.priceToCoordinate(bar.open);
+                  const yClose = series.priceToCoordinate(bar.close);
+                  if (yOpen == null || yClose == null) continue;
+
+                  const overrideCol = barColors ? barColors.get(bar.time) : null;
+                  const col = overrideCol || (bar.isYang ? opts.upColor : opts.downColor);
+
+                  ctx.save();
+                  ctx.strokeStyle = isGlowKagi ? shiftColorRgb(col, 40, 0.98) : col;
+                  ctx.lineWidth = bar.isYang ? 3.2 : 1.5;
+                  if (isGlowKagi) {
+                    ctx.shadowColor = colorWithAlpha(col, 0.65);
+                    ctx.shadowBlur = bar.isYang ? 9 : 4;
+                  }
+
+                  // Horizontal inflection connector from previous column's X to current X at bar.open
+                  if (idx > 0) {
+                    const prevBar = bars[idx - 1];
+                    const prevX = timeScale.timeToCoordinate(prevBar.time);
+                    if (prevX != null) {
+                      ctx.beginPath();
+                      ctx.moveTo(prevX, yOpen);
+                      ctx.lineTo(x, yOpen);
+                      ctx.stroke();
+                    }
+                  }
+
+                  // Vertical swing stroke from bar.open to bar.close
+                  ctx.beginPath();
+                  ctx.moveTo(x, yOpen);
+                  ctx.lineTo(x, yClose);
+                  ctx.stroke();
+                  ctx.restore();
+                }
+
+                ctx.restore();
+                return;
+              }
+
+              // 0C. Volume Footprint (Bid / Ask intra-candle bars + POC + Delta)
+              if (opts.isVolumeFootprint) {
+                const fpMeta = opts.chartMeta || {};
+                const showPoc = fpMeta.showPoc !== false;
+                const showDelta = fpMeta.showDelta !== false;
+                const displayMode = fpMeta.displayMode || 'bid_ask';
+                const fpW = Math.max(4, Math.min(72, estSpacing * 0.86));
+                const spineW = Math.max(2, Math.min(6, fpW * 0.14));
+                const sideMaxW = Math.max(2, (fpW - spineW) / 2 - 1);
+                const maxH = mediaSize?.height || 800;
+
+                ctx.save();
+                for (let i = 0; i < visible.length; i++) {
+                  const { bar, x } = visible[i];
+                  const rows = bar.fpRows;
+                  const yOpen = series.priceToCoordinate(bar.open);
+                  const yClose = series.priceToCoordinate(bar.close);
+                  const yHigh = series.priceToCoordinate(bar.high);
+                  const yLow = series.priceToCoordinate(bar.low);
+                  if (yOpen == null || yClose == null || yHigh == null || yLow == null) continue;
+
+                  const isCandleUp = bar.close >= bar.open;
+                  const candleCol = isCandleUp ? opts.upColor : opts.downColor;
+
+                  // Wick line
+                  ctx.strokeStyle = colorWithAlpha(candleCol, 0.45);
+                  ctx.lineWidth = 1;
+                  ctx.beginPath();
+                  ctx.moveTo(x, yHigh);
+                  ctx.lineTo(x, yLow);
+                  ctx.stroke();
+
+                  // Center candle spine
+                  const sTop = Math.min(yOpen, yClose);
+                  const sBot = Math.max(yOpen, yClose);
+                  ctx.fillStyle = colorWithAlpha(candleCol, 0.85);
+                  ctx.fillRect(x - spineW / 2, sTop, spineW, Math.max(2, sBot - sTop));
+
+                  if (Array.isArray(rows) && rows.length > 0) {
+                    const maxRowVol = Math.max(1, bar.fpMaxVol || 1);
+                    const totalPxH = Math.max(6, Math.abs(yLow - yHigh));
+                    const rowPxH = totalPxH / rows.length;
+                    const showText = estSpacing >= 40 && rowPxH >= 10;
+
+                    for (let r = 0; r < rows.length; r++) {
+                      const row = rows[r];
+                      const yRowTop = series.priceToCoordinate(row.priceHigh);
+                      const yRowBot = series.priceToCoordinate(row.priceLow);
+                      if (yRowTop == null || yRowBot == null) continue;
+
+                      const ry = Math.min(yRowTop, yRowBot) + 0.5;
+                      const rh = Math.max(1.5, Math.abs(yRowBot - yRowTop) - 1);
+                      const isPoc = showPoc && Math.abs(row.priceMid - bar.fpPocPrice) < 1e-6;
+
+                      if (displayMode === 'delta') {
+                        const dRatio = Math.min(1, Math.abs(row.delta) / maxRowVol);
+                        const w = Math.max(2, dRatio * (fpW * 0.88));
+                        const dCol = row.delta >= 0 ? opts.upColor : opts.downColor;
+                        ctx.fillStyle = colorWithAlpha(dCol, row.isImbalanceBuy || row.isImbalanceSell ? 0.82 : 0.48);
+                        ctx.fillRect(x - w / 2, ry, w, rh);
+                      } else if (displayMode === 'total') {
+                        const tRatio = Math.min(1, row.totalVol / maxRowVol);
+                        const w = Math.max(2, tRatio * (fpW * 0.88));
+                        ctx.fillStyle = colorWithAlpha(candleCol, 0.52);
+                        ctx.fillRect(x - w / 2, ry, w, rh);
+                      } else {
+                        // Left Bid bar (sell) + Right Ask bar (buy)
+                        const bidW = Math.max(1, (row.bidVol / maxRowVol) * sideMaxW);
+                        const askW = Math.max(1, (row.askVol / maxRowVol) * sideMaxW);
+                        ctx.fillStyle = colorWithAlpha(opts.downColor, row.isImbalanceSell ? 0.92 : 0.58);
+                        ctx.fillRect(x - spineW / 2 - bidW - 0.5, ry, bidW, rh);
+                        ctx.fillStyle = colorWithAlpha(opts.upColor, row.isImbalanceBuy ? 0.92 : 0.58);
+                        ctx.fillRect(x + spineW / 2 + 0.5, ry, askW, rh);
+                      }
+
+                      if (isPoc && fpW >= 8) {
+                        ctx.strokeStyle = '#eab308';
+                        ctx.lineWidth = 1.2;
+                        ctx.strokeRect(x - fpW / 2, ry - 0.5, fpW, rh + 1);
+                      }
+
+                      if (showText) {
+                        ctx.font = '600 9px "JetBrains Mono", monospace';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillStyle = 'rgba(255,255,255,0.9)';
+                        if (displayMode === 'delta') {
+                          ctx.textAlign = 'center';
+                          ctx.fillText(compactVolLabel(row.delta), x, ry + rh / 2);
+                        } else {
+                          ctx.textAlign = 'right';
+                          ctx.fillText(compactVolLabel(row.bidVol), x - spineW / 2 - 2, ry + rh / 2);
+                          ctx.textAlign = 'left';
+                          ctx.fillText(compactVolLabel(row.askVol), x + spineW / 2 + 2, ry + rh / 2);
+                        }
+                      }
+                    }
+                  }
+
+                  // Delta badge below candle
+                  if (showDelta && estSpacing >= 24 && Number.isFinite(bar.fpDelta)) {
+                    const dy = Math.min(maxH - 12, yLow + 11);
+                    const dCol = bar.fpDelta >= 0 ? opts.upColor : opts.downColor;
+                    ctx.font = '700 9px "JetBrains Mono", monospace';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillStyle = dCol;
+                    const sign = bar.fpDelta > 0 ? '+' : '';
+                    ctx.fillText(`${sign}${compactVolLabel(bar.fpDelta)}`, x, dy);
+                  }
+                }
+
+                ctx.restore();
+                return;
+              }
+
+              // 0D. Session Volume Profile Backdrop (SVP)
+              if (opts.isSessionVolProfile && Array.isArray(opts.chartMeta?.svpSessions)) {
+                const svpMeta = opts.chartMeta;
+                const sessions = svpMeta.svpSessions;
+                const widthFrac = Math.max(0.15, Math.min(0.75, (Number(svpMeta.profileWidthPct) || 38) / 100));
+                const showPoc = svpMeta.showPoc !== false;
+                const showVA = svpMeta.showValueArea !== false;
+                const splitUD = svpMeta.splitUpDown !== false;
+
+                ctx.save();
+                for (let s = 0; s < sessions.length; s++) {
+                  const sess = sessions[s];
+                  const x1 = timeScale.timeToCoordinate(sess.startTime);
+                  const x2 = timeScale.timeToCoordinate(sess.endTime);
+                  if (x1 == null && x2 == null) continue;
+                  const sx = x1 != null ? x1 - estSpacing * 0.45 : -20;
+                  const ex = x2 != null ? x2 + estSpacing * 0.45 : maxW + 20;
+                  if (ex < -30 || sx > maxW + 30) continue;
+
+                  const sessW = Math.max(24, ex - sx);
+                  const profMaxW = Math.max(12, sessW * widthFrac);
+
+                  // Shaded Value Area box
+                  if (showVA) {
+                    const yVah = series.priceToCoordinate(sess.vahPrice);
+                    const yVal = series.priceToCoordinate(sess.valPrice);
+                    if (yVah != null && yVal != null) {
+                      const vaTop = Math.min(yVah, yVal);
+                      const vaH = Math.max(2, Math.abs(yVal - yVah));
+                      ctx.fillStyle = 'rgba(56, 189, 248, 0.06)';
+                      ctx.fillRect(sx, vaTop, sessW, vaH);
+                      ctx.save();
+                      ctx.setLineDash([4, 3]);
+                      ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+                      ctx.lineWidth = 1;
+                      ctx.beginPath();
+                      ctx.moveTo(sx, yVah);
+                      ctx.lineTo(ex, yVah);
+                      ctx.moveTo(sx, yVal);
+                      ctx.lineTo(ex, yVal);
+                      ctx.stroke();
+                      ctx.restore();
+                    }
+                  }
+
+                  // Volume Profile Horizontal Bars
+                  for (let r = 0; r < sess.rows.length; r++) {
+                    const row = sess.rows[r];
+                    if (row.totalVol <= 0) continue;
+                    const yT = series.priceToCoordinate(row.priceHigh);
+                    const yB = series.priceToCoordinate(row.priceLow);
+                    if (yT == null || yB == null) continue;
+
+                    const ry = Math.min(yT, yB) + 0.5;
+                    const rh = Math.max(1.5, Math.abs(yB - yT) - 1);
+                    const ratio = row.totalVol / Math.max(1, sess.maxRowVol);
+                    const barLen = Math.max(2, ratio * profMaxW);
+                    const inVA = sess.vaIndices?.has(r);
+                    const alpha = inVA ? 0.52 : 0.24;
+
+                    if (splitUD) {
+                      const upRatio = row.upVol / Math.max(0.0001, row.totalVol);
+                      const upLen = barLen * upRatio;
+                      const dnLen = barLen - upLen;
+                      ctx.fillStyle = colorWithAlpha(opts.upColor, alpha);
+                      ctx.fillRect(sx, ry, upLen, rh);
+                      ctx.fillStyle = colorWithAlpha(opts.downColor, alpha);
+                      ctx.fillRect(sx + upLen, ry, dnLen, rh);
+                    } else {
+                      ctx.fillStyle = colorWithAlpha('#38bdf8', alpha);
+                      ctx.fillRect(sx, ry, barLen, rh);
+                    }
+                  }
+
+                  // Point of Control (POC) horizontal gold highlight ray
+                  if (showPoc) {
+                    const yPoc = series.priceToCoordinate(sess.pocPrice);
+                    if (yPoc != null) {
+                      ctx.save();
+                      ctx.strokeStyle = '#eab308';
+                      ctx.lineWidth = 1.7;
+                      ctx.shadowColor = 'rgba(234, 179, 8, 0.55)';
+                      ctx.shadowBlur = 5;
+                      ctx.beginPath();
+                      ctx.moveTo(sx, yPoc);
+                      ctx.lineTo(ex, yPoc);
+                      ctx.stroke();
+                      ctx.restore();
+                    }
+                  }
+                }
+                ctx.restore();
+                // Continues below to draw price candles cleanly over session profile!
+              }
+
+              // 0E. Time Price Opportunity (TPO / Market Profile)
+              if (opts.isTPO && Array.isArray(opts.chartMeta?.tpoSessions)) {
+                const tpoMeta = opts.chartMeta;
+                const sessions = tpoMeta.tpoSessions;
+                const showPoc = tpoMeta.showPoc !== false;
+                const showLetters = tpoMeta.showLetters !== false;
+
+                ctx.save();
+                for (let s = 0; s < sessions.length; s++) {
+                  const sess = sessions[s];
+                  const x1 = timeScale.timeToCoordinate(sess.startTime);
+                  const x2 = timeScale.timeToCoordinate(sess.endTime);
+                  if (x1 == null && x2 == null) continue;
+                  const sx = x1 != null ? x1 - estSpacing * 0.45 : -20;
+                  const ex = x2 != null ? x2 + estSpacing * 0.45 : maxW + 20;
+                  if (ex < -30 || sx > maxW + 30) continue;
+
+                  const sessW = Math.max(24, ex - sx);
+                  const blockW = Math.max(4, Math.min(11, (sessW * 0.72) / Math.max(4, sess.maxCount)));
+
+                  // Value Area Background
+                  const yVah = series.priceToCoordinate(sess.vahPrice);
+                  const yVal = series.priceToCoordinate(sess.valPrice);
+                  if (yVah != null && yVal != null) {
+                    ctx.fillStyle = 'rgba(168, 85, 247, 0.06)';
+                    ctx.fillRect(sx, Math.min(yVah, yVal), sessW, Math.max(2, Math.abs(yVal - yVah)));
+                  }
+
+                  // Initial Balance (IB) vertical bar on left
+                  const yIbH = series.priceToCoordinate(sess.ibHigh);
+                  const yIbL = series.priceToCoordinate(sess.ibLow);
+                  if (yIbH != null && yIbL != null) {
+                    ctx.strokeStyle = '#38bdf8';
+                    ctx.lineWidth = 2.2;
+                    ctx.beginPath();
+                    ctx.moveTo(sx + 1, yIbH);
+                    ctx.lineTo(sx + 1, yIbL);
+                    ctx.stroke();
+                  }
+
+                  // TPO Stacked Period Blocks & Letters
+                  for (let r = 0; r < sess.rows.length; r++) {
+                    const row = sess.rows[r];
+                    if (!row.letters.length) continue;
+                    const yT = series.priceToCoordinate(row.priceHigh);
+                    const yB = series.priceToCoordinate(row.priceLow);
+                    if (yT == null || yB == null) continue;
+
+                    const ry = Math.min(yT, yB) + 0.5;
+                    const rh = Math.max(2, Math.abs(yB - yT) - 1);
+                    const inVA = sess.vaIndices?.has(r);
+                    const drawText = showLetters && blockW >= 7.5 && rh >= 8;
+
+                    for (let l = 0; l < row.letters.length; l++) {
+                      const ch = row.letters[l];
+                      const pCode = Math.max(0, ch.charCodeAt(0) - 65);
+                      const cellCol = TPO_PALETTE[pCode % TPO_PALETTE.length];
+                      const cx = sx + 5 + l * (blockW + 1);
+                      if (cx > ex + 4) break;
+
+                      ctx.fillStyle = colorWithAlpha(cellCol, inVA ? 0.62 : 0.34);
+                      drawRoundedRectPath(ctx, cx, ry, blockW, rh, 1.5);
+                      ctx.fill();
+
+                      if (drawText) {
+                        ctx.font = '700 8.5px "JetBrains Mono", monospace';
+                        ctx.fillStyle = '#ffffff';
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText(ch, cx + blockW / 2, ry + rh / 2 + 0.5);
+                      }
+                    }
+                  }
+
+                  // TPO POC Line
+                  if (showPoc) {
+                    const yPoc = series.priceToCoordinate(sess.pocPrice);
+                    if (yPoc != null) {
+                      ctx.strokeStyle = '#eab308';
+                      ctx.lineWidth = 1.8;
+                      ctx.beginPath();
+                      ctx.moveTo(sx, yPoc);
+                      ctx.lineTo(ex, yPoc);
+                      ctx.stroke();
+                    }
+                  }
+                }
+                ctx.restore();
+
+                if (tpoMeta.showCandles === false) {
+                  ctx.restore();
+                  return;
+                }
+                ctx.globalAlpha = 0.55;
+              }
+
               for (let i = 0; i < visible.length; i++) {
                 const { bar, x, idx } = visible[i];
+                const barWidth = opts.isVolumeCandle
+                  ? Math.max(2, Math.min(44, barW * (bar.volRatio ?? 1)))
+                  : barW;
+                const barHalfW = barWidth / 2;
                 const yOpen = series.priceToCoordinate(bar.open);
                 const yClose = series.priceToCoordinate(bar.close);
                 const yHigh = series.priceToCoordinate(bar.high);
@@ -300,9 +691,9 @@ export class CandleStylePrimitive {
                 const bodyTop = Math.min(yOpen, yClose);
                 const bodyBot = Math.max(yOpen, yClose);
                 const bodyH = Math.max(2, bodyBot - bodyTop);
-                const left = x - halfW;
+                const left = x - barHalfW;
 
-                // 1. Wicks (Candlesticks / Heikin Ashi / Hollow Candles)
+                // 1. Wicks (Candlesticks / Heikin Ashi / Hollow Candles / Volume Candle)
                 if (showWicks && yHigh != null && yLow != null) {
                   ctx.save();
                   ctx.strokeStyle = isBrutal
@@ -310,8 +701,8 @@ export class CandleStylePrimitive {
                     : isNeon || isOutlineGlow
                       ? shiftColorRgb(baseCol, 55, 0.96)
                       : shiftColorRgb(baseCol, 18, 0.9);
-                  ctx.lineWidth = Math.max(1, Math.min(2.2, barW * 0.16));
-                  if ((isNeon || isOutlineGlow) && barW >= 4) {
+                  ctx.lineWidth = Math.max(1, Math.min(2.2, barWidth * 0.16));
+                  if ((isNeon || isOutlineGlow) && barWidth >= 4) {
                     ctx.shadowColor = colorWithAlpha(baseCol, 0.65);
                     ctx.shadowBlur = 6;
                   }
@@ -331,10 +722,10 @@ export class CandleStylePrimitive {
                 }
 
                 // Neobrutal hard offset ink shadow
-                if (isBrutal && barW >= 3) {
+                if (isBrutal && barWidth >= 3) {
                   ctx.save();
                   ctx.fillStyle = 'rgba(10, 14, 23, 0.85)';
-                  ctx.fillRect(left + 2, bodyTop + 2, barW, bodyH);
+                  ctx.fillRect(left + 2, bodyTop + 2, barWidth, bodyH);
                   ctx.restore();
                 }
 
@@ -346,7 +737,7 @@ export class CandleStylePrimitive {
                 // 2. Body Gradient / Finish
                 const grad =
                   isAuroraPrism || isCrystal
-                    ? ctx.createLinearGradient(left, bodyTop, left + barW, bodyBot)
+                    ? ctx.createLinearGradient(left, bodyTop, left + barWidth, bodyBot)
                     : ctx.createLinearGradient(left, bodyTop, left, bodyBot);
 
                 if (isHolo) {
@@ -409,12 +800,12 @@ export class CandleStylePrimitive {
                 }
 
                 ctx.save();
-                if ((isNeon || isOutlineGlow || isAuroraPrism) && barW >= 3.5) {
+                if ((isNeon || isOutlineGlow || isAuroraPrism) && barWidth >= 3.5) {
                   ctx.shadowColor = colorWithAlpha(baseCol, isOutlineGlow ? 0.78 : 0.62);
-                  ctx.shadowBlur = Math.min(13, barW * 1.05);
+                  ctx.shadowBlur = Math.min(13, barWidth * 1.05);
                 }
 
-                drawRoundedRectPath(ctx, left, bodyTop, barW, bodyH, radius);
+                drawRoundedRectPath(ctx, left, bodyTop, barWidth, bodyH, radius);
                 if (isOutlineGlow) {
                   ctx.fillStyle = colorWithAlpha(baseCol, isHollow ? 0.06 : 0.18);
                   ctx.fill();
@@ -424,6 +815,9 @@ export class CandleStylePrimitive {
                 } else if (isBrutal) {
                   ctx.fillStyle = shiftColorRgb(baseCol, 14, 1);
                   ctx.fill();
+                } else if (style === 'classic') {
+                  ctx.fillStyle = baseCol;
+                  ctx.fill();
                 } else {
                   ctx.fillStyle = grad;
                   ctx.fill();
@@ -431,9 +825,9 @@ export class CandleStylePrimitive {
                 ctx.restore();
 
                 // 3. Glossy / Liquid Pill / Holographic / Aurora Top Specular Sheen
-                if ((isGlossy || isPill || isHolo || isAuroraPrism) && !isHollow && !isOutlineGlow && barW >= 4 && bodyH >= 5) {
+                if ((isGlossy || isPill || isHolo || isAuroraPrism) && !isHollow && !isOutlineGlow && barWidth >= 4 && bodyH >= 5) {
                   ctx.save();
-                  drawRoundedRectPath(ctx, left + 0.6, bodyTop + 0.6, barW - 1.2, bodyH - 1.2, Math.max(0, radius - 0.5));
+                  drawRoundedRectPath(ctx, left + 0.6, bodyTop + 0.6, barWidth - 1.2, bodyH - 1.2, Math.max(0, radius - 0.5));
                   ctx.clip();
 
                   const sheenH = Math.max(2, bodyH * 0.48);
@@ -442,13 +836,13 @@ export class CandleStylePrimitive {
                   sheenGrad.addColorStop(0.55, 'rgba(255, 255, 255, 0.14)');
                   sheenGrad.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
                   ctx.fillStyle = sheenGrad;
-                  ctx.fillRect(left, bodyTop, barW, sheenH);
+                  ctx.fillRect(left, bodyTop, barWidth, sheenH);
 
-                  if (barW >= 8) {
+                  if (barWidth >= 8) {
                     ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
                     ctx.beginPath();
                     ctx.moveTo(left + 1, bodyTop + 1);
-                    ctx.lineTo(left + barW * 0.55, bodyTop + 1);
+                    ctx.lineTo(left + barWidth * 0.55, bodyTop + 1);
                     ctx.lineTo(left + 1, bodyTop + Math.min(bodyH * 0.65, 14));
                     ctx.closePath();
                     ctx.fill();
@@ -457,25 +851,25 @@ export class CandleStylePrimitive {
                 }
 
                 // 3B. 3D Bevel Isometric Right Side & Top Facet
-                if (isBevel && !isHollow && barW >= 5 && bodyH >= 4) {
+                if (isBevel && !isHollow && barWidth >= 5 && bodyH >= 4) {
                   ctx.save();
-                  const extrudeW = Math.max(1.5, Math.min(4, barW * 0.24));
+                  const extrudeW = Math.max(1.5, Math.min(4, barWidth * 0.24));
                   const topFacetH = Math.max(1.5, Math.min(3.5, bodyH * 0.22));
                   ctx.fillStyle = shiftColorRgb(baseCol, 72, 0.85);
-                  ctx.fillRect(left, bodyTop, barW, topFacetH);
+                  ctx.fillRect(left, bodyTop, barWidth, topFacetH);
                   ctx.fillStyle = shiftColorRgb(baseCol, -68, 0.92);
-                  ctx.fillRect(left + barW - extrudeW, bodyTop, extrudeW, bodyH);
+                  ctx.fillRect(left + barWidth - extrudeW, bodyTop, extrudeW, bodyH);
                   ctx.restore();
                 }
 
                 // 3C. Crystal Facet Cut-Gem Diagonal Reflection
-                if (isCrystal && !isHollow && barW >= 5 && bodyH >= 6) {
+                if (isCrystal && !isHollow && barWidth >= 5 && bodyH >= 6) {
                   ctx.save();
                   ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
                   ctx.beginPath();
                   ctx.moveTo(left + 1, bodyTop + 1);
-                  ctx.lineTo(left + barW - 1, bodyTop + 1);
-                  ctx.lineTo(left + barW * 0.55, bodyTop + bodyH * 0.48);
+                  ctx.lineTo(left + barWidth - 1, bodyTop + 1);
+                  ctx.lineTo(left + barWidth * 0.55, bodyTop + bodyH * 0.48);
                   ctx.lineTo(left + 1, bodyTop + bodyH * 0.28);
                   ctx.closePath();
                   ctx.fill();
@@ -483,24 +877,24 @@ export class CandleStylePrimitive {
                 }
 
                 // 3D. Cyber Grid Scanlines + Top/Bottom Laser Caps
-                if (isCyberScan && !isHollow && barW >= 4) {
+                if (isCyberScan && !isHollow && barWidth >= 4) {
                   ctx.save();
                   ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
                   for (let sy = bodyTop + 2; sy < bodyBot - 2; sy += 3.5) {
-                    ctx.fillRect(left + 1, sy, barW - 2, 1);
+                    ctx.fillRect(left + 1, sy, barWidth - 2, 1);
                   }
                   ctx.fillStyle = shiftColorRgb(baseCol, 85, 0.98);
-                  ctx.fillRect(left, bodyTop, barW, 2);
-                  ctx.fillRect(left, bodyBot - 2, barW, 2);
+                  ctx.fillRect(left, bodyTop, barWidth, 2);
+                  ctx.fillRect(left, bodyBot - 2, barWidth, 2);
                   ctx.restore();
                 }
 
                 // 3E. Dual Plasma Glowing Inner Core
-                if (isDualCore && !isHollow && barW >= 5 && bodyH >= 6) {
+                if (isDualCore && !isHollow && barWidth >= 5 && bodyH >= 6) {
                   ctx.save();
-                  const padX = Math.max(1.5, barW * 0.24);
+                  const padX = Math.max(1.5, barWidth * 0.24);
                   const padY = Math.max(1.5, Math.min(4, bodyH * 0.16));
-                  const coreW = Math.max(1.5, barW - padX * 2);
+                  const coreW = Math.max(1.5, barWidth - padX * 2);
                   const coreH = Math.max(2, bodyH - padY * 2);
                   ctx.shadowColor = shiftColorRgb(baseCol, 70, 0.9);
                   ctx.shadowBlur = 6;
@@ -513,7 +907,7 @@ export class CandleStylePrimitive {
                 // 4. Crisp Rim / Specular Border
                 if (showBorders || isHollow) {
                   ctx.save();
-                  drawRoundedRectPath(ctx, left, bodyTop, barW, bodyH, radius);
+                  drawRoundedRectPath(ctx, left, bodyTop, barWidth, bodyH, radius);
                   ctx.lineWidth = isBrutal || isOutlineGlow || isHollow ? 1.5 : 1;
                   ctx.strokeStyle = isBrutal
                     ? '#0b0f18'

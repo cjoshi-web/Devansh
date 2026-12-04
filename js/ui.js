@@ -104,6 +104,12 @@ export function createUIController(callbacks) {
     'menu-icon-ohlc': ICONS.ohlcBars,
     'menu-icon-area': ICONS.areaLine,
     'menu-icon-pnf': ICONS.pointAndFigure,
+    'menu-icon-vol-candle': ICONS.volumeCandle,
+    'menu-icon-footprint': ICONS.volumeFootprint,
+    'menu-icon-svp': ICONS.sessionVolProfile,
+    'menu-icon-tpo': ICONS.tpoProfile,
+    'menu-icon-line-break': ICONS.lineBreak,
+    'menu-icon-kagi': ICONS.kagiChart,
   };
   for (const [id, svg] of Object.entries(railIcons)) {
     const el = document.getElementById(id);
@@ -175,12 +181,20 @@ export function createUIController(callbacks) {
     const isMobile = window.innerWidth <= 768;
 
     if (isMobile) {
-      const bottomOffset = Math.max(12, window.innerHeight - rect.top + 8);
+      const isBottomTrigger = rect.top > window.innerHeight * 0.55;
       menuEl.style.left = '';
       menuEl.style.right = '';
-      menuEl.style.top = 'auto';
-      menuEl.style.bottom = `${bottomOffset}px`;
-      menuEl.classList.add('popover-up');
+      if (isBottomTrigger) {
+        const bottomOffset = Math.max(12, window.innerHeight - rect.top + 8);
+        menuEl.style.top = 'auto';
+        menuEl.style.bottom = `${bottomOffset}px`;
+        menuEl.classList.add('popover-up');
+      } else {
+        const topOffset = Math.max(52, rect.bottom + 8);
+        menuEl.style.bottom = 'auto';
+        menuEl.style.top = `${topOffset}px`;
+        menuEl.classList.remove('popover-up');
+      }
       return;
     }
 
@@ -722,6 +736,12 @@ export function createUIController(callbacks) {
       ohlc_bars: 'OHLC Bars',
       area_line: 'Area Glow',
       point_and_figure: 'P&F (X/O)',
+      volume_candle: 'Vol Candle',
+      volume_footprint: 'Footprint',
+      session_volume_profile: 'Session VP',
+      tpo: 'TPO Profile',
+      line_break: 'Line Break',
+      kagi: 'Kagi',
     };
     const mobLabelMap = {
       renko: 'Renko',
@@ -732,6 +752,12 @@ export function createUIController(callbacks) {
       ohlc_bars: 'Bars',
       area_line: 'Area',
       point_and_figure: 'P&F',
+      volume_candle: 'Vol Cdl',
+      volume_footprint: 'Footprint',
+      session_volume_profile: 'SVP',
+      tpo: 'TPO',
+      line_break: 'LineBrk',
+      kagi: 'Kagi',
     };
     const iconMap = {
       renko: ICONS.renko,
@@ -742,6 +768,12 @@ export function createUIController(callbacks) {
       ohlc_bars: ICONS.ohlcBars,
       area_line: ICONS.areaLine,
       point_and_figure: ICONS.pointAndFigure,
+      volume_candle: ICONS.volumeCandle,
+      volume_footprint: ICONS.volumeFootprint,
+      session_volume_profile: ICONS.sessionVolProfile,
+      tpo: ICONS.tpoProfile,
+      line_break: ICONS.lineBreak,
+      kagi: ICONS.kagiChart,
     };
 
     document.getElementById('chart-type-label').textContent = labelMap[chartType] || 'Renko';
@@ -1489,268 +1521,743 @@ export function createUIController(callbacks) {
   }
 
   // =========================================================================
-  // Chart / Renko Settings Modal
+  // Tabbed Chart Type Settings Modal (Renko, P&F, Line Break, Kagi, Volume & Profiles)
   // =========================================================================
-  function openSettingsModal(state) {
+  function openSettingsModal(snapshot) {
     openModal(modalSettings);
-    settingsBodyEl.innerHTML = '';
+    const allSettings = snapshot.chartSettings || {};
+    const configurableTabs = [
+      { id: 'renko', label: 'Renko' },
+      { id: 'point_and_figure', label: 'P&F (X/O)' },
+      { id: 'line_break', label: 'Line Break' },
+      { id: 'kagi', label: 'Kagi' },
+      { id: 'volume_candle', label: 'Vol Candle' },
+      { id: 'volume_footprint', label: 'Footprint' },
+      { id: 'session_volume_profile', label: 'Session VP' },
+      { id: 'tpo', label: 'TPO Profile' },
+    ];
+    let activeTab = configurableTabs.some((t) => t.id === snapshot.chartType)
+      ? snapshot.chartType
+      : 'renko';
 
-    const card = document.createElement('div');
-    card.className = 'setting-card';
-
-    const title = document.createElement('div');
-    title.className = 'setting-title';
-    title.textContent = 'Renko Brick Size & Calculation';
-    card.appendChild(title);
-
-    const liveAtrInfo = document.createElement('div');
-    liveAtrInfo.className = 'info-banner';
-    const pctLabel = state.renko.pctValue ?? 0.25;
-    if (state.renko.boxMode === 'auto_vol') {
-      const bpd = state.renko.autoBricksPerDay ?? 14;
-      const pName =
-        state.renko.autoPreset === 'scalp'
-          ? 'Scalp'
-          : state.renko.autoPreset === 'swing'
-            ? 'Swing'
-            : state.renko.autoPreset === 'custom'
-              ? 'Custom'
-              : 'Intraday';
-      const volStr = state.currentDailyVol > 0 ? `  ·  Daily Vol: ${formatPrice(state.currentDailyVol)}` : '';
-      liveAtrInfo.textContent =
-        `Active Brick Value: ${formatPrice(state.currentBoxSize)} (Auto ${pName} · ${bpd} B/day)${volStr}`;
-    } else if (state.renko.boxMode === 'dr_devendra') {
-      const divVal = state.renko.devendraDivisor ?? 12;
-      const atr6hStr =
-        state.currentDevendraAtr > 0
-          ? `  ·  6H 5D ATR: ${formatPrice(state.currentDevendraAtr)}`
-          : '';
-      liveAtrInfo.textContent = `Active Brick Value: ${formatPrice(state.currentBoxSize)} (Dr. Devendra ÷${divVal})${atr6hStr}`;
-    } else if (state.renko.boxMode === 'pct_ltp') {
-      liveAtrInfo.textContent =
-        `Active Brick Value: ${formatPrice(state.currentBoxSize)} (${pctLabel}% of LTP)  ·  ATR(${state.renko.atrLength}): ${formatPrice(state.currentAtrValue)}`;
-    } else if (state.renko.boxMode === 'pct_compounding') {
-      liveAtrInfo.textContent =
-        `Active Mode: ${pctLabel}% Compounding (Latest step ~${formatPrice(state.currentBoxSize)})  ·  ATR(${state.renko.atrLength}): ${formatPrice(state.currentAtrValue)}`;
-    } else if (state.renko.boxMode === 'fixed') {
-      liveAtrInfo.textContent =
-        `Active Brick Value: ${formatPrice(state.currentBoxSize)} (Fixed)  ·  ATR(${state.renko.atrLength}): ${formatPrice(state.currentAtrValue)}`;
-    } else {
-      liveAtrInfo.textContent =
-        `Active Brick Value: ${formatPrice(state.currentBoxSize)}  ·  Current ATR(${state.renko.atrLength}): ${formatPrice(state.currentAtrValue)}`;
+    function makeField(labelText, controlEl) {
+      const wrap = document.createElement('div');
+      wrap.className = 'form-field';
+      const lbl = document.createElement('label');
+      lbl.className = 'form-label';
+      lbl.textContent = labelText;
+      wrap.appendChild(lbl);
+      wrap.appendChild(controlEl);
+      return wrap;
     }
-    card.appendChild(liveAtrInfo);
 
-    const explain = document.createElement('div');
-    explain.className = 'setting-desc';
-    explain.textContent =
-      'Auto Volatility & Dr. Devendra Brick Size (6H 5-Day ATR ÷ 12) automatically adapt brick size to any market. Or choose ATR, Fixed Size, or Percentage.';
-    card.appendChild(explain);
-
-    const grid = document.createElement('div');
-    grid.className = 'form-grid';
-
-    const modeField = document.createElement('div');
-    modeField.className = 'form-field';
-    const modeLabel = document.createElement('label');
-    modeLabel.className = 'form-label';
-    modeLabel.textContent = 'Box Size Method';
-    const modeSelect = document.createElement('select');
-    modeSelect.className = 'form-select';
-    modeSelect.innerHTML = `
-      <option value="auto_vol">Auto Volatility (Daily ATR Target)</option>
-      <option value="dr_devendra">Dr. Devendra Brick Size</option>
-      <option value="atr">ATR (Chart Timeframe)</option>
-      <option value="fixed">Traditional (Fixed Size)</option>
-      <option value="pct_ltp">Percentage (LTP)</option>
-      <option value="pct_compounding">Percentage (Compounding)</option>
-    `;
-    modeSelect.value = state.renko.boxMode;
-    modeField.appendChild(modeLabel);
-    modeField.appendChild(modeSelect);
-
-    const autoPresetField = document.createElement('div');
-    autoPresetField.className = 'form-field';
-    const autoPresetLabel = document.createElement('label');
-    autoPresetLabel.className = 'form-label';
-    autoPresetLabel.textContent = 'Auto Style Preset';
-    const autoPresetSelect = document.createElement('select');
-    autoPresetSelect.className = 'form-select';
-    autoPresetSelect.innerHTML = `
-      <option value="scalp">Scalp (Fast · 24 bricks/day)</option>
-      <option value="intraday">Intraday (Balanced · 14 bricks/day)</option>
-      <option value="swing">Swing (Trend · 6 bricks/day)</option>
-      <option value="custom">Custom Bricks / Day</option>
-    `;
-    autoPresetSelect.value = state.renko.autoPreset || 'intraday';
-    autoPresetField.appendChild(autoPresetLabel);
-    autoPresetField.appendChild(autoPresetSelect);
-
-    const bricksPerDayField = document.createElement('div');
-    bricksPerDayField.className = 'form-field';
-    const bricksPerDayLabel = document.createElement('label');
-    bricksPerDayLabel.className = 'form-label';
-    bricksPerDayLabel.textContent = 'Target Bricks / Day (Custom or Override)';
-    const bricksPerDayInput = document.createElement('input');
-    bricksPerDayInput.type = 'number';
-    bricksPerDayInput.className = 'form-input';
-    bricksPerDayInput.min = '2';
-    bricksPerDayInput.max = '120';
-    bricksPerDayInput.step = '1';
-    bricksPerDayInput.value = String(state.renko.autoBricksPerDay ?? 14);
-    bricksPerDayField.appendChild(bricksPerDayLabel);
-    bricksPerDayField.appendChild(bricksPerDayInput);
-
-    autoPresetSelect.addEventListener('change', () => {
-      const presetVal = RENKO_AUTO_PRESETS[autoPresetSelect.value];
-      if (presetVal) {
-        bricksPerDayInput.value = String(presetVal);
+    function makeSelect(options, value) {
+      const sel = document.createElement('select');
+      sel.className = 'form-select';
+      for (const opt of options) {
+        const o = document.createElement('option');
+        o.value = opt.value;
+        o.textContent = opt.label;
+        sel.appendChild(o);
       }
-    });
-
-    bricksPerDayInput.addEventListener('input', () => {
-      const n = Number(bricksPerDayInput.value);
-      const matched = Object.entries(RENKO_AUTO_PRESETS).find(([, v]) => v === n);
-      autoPresetSelect.value = matched ? matched[0] : 'custom';
-    });
-
-    const atrField = document.createElement('div');
-    atrField.className = 'form-field';
-    const atrLabel = document.createElement('label');
-    atrLabel.className = 'form-label';
-    atrLabel.textContent = 'ATR Length';
-    const atrInput = document.createElement('input');
-    atrInput.type = 'number';
-    atrInput.className = 'form-input';
-    atrInput.min = '1';
-    atrInput.max = '100';
-    atrInput.step = '1';
-    atrInput.value = String(state.renko.atrLength);
-    atrField.appendChild(atrLabel);
-    atrField.appendChild(atrInput);
-
-    const fixedField = document.createElement('div');
-    fixedField.className = 'form-field';
-    const fixedLabel = document.createElement('label');
-    fixedLabel.className = 'form-label';
-    fixedLabel.textContent = 'Fixed Brick Value';
-    const fixedInput = document.createElement('input');
-    fixedInput.type = 'number';
-    fixedInput.className = 'form-input';
-    fixedInput.min = '0.01';
-    fixedInput.step = 'any';
-    fixedInput.value = String(state.renko.fixedBoxSize || state.currentAtrValue || 50);
-    fixedField.appendChild(fixedLabel);
-    fixedField.appendChild(fixedInput);
-
-    const pctField = document.createElement('div');
-    pctField.className = 'form-field';
-    const pctLabelEl = document.createElement('label');
-    pctLabelEl.className = 'form-label';
-    pctLabelEl.textContent = 'Percentage (%)';
-    const pctInput = document.createElement('input');
-    pctInput.type = 'number';
-    pctInput.className = 'form-input';
-    pctInput.min = '0.02';
-    pctInput.max = '50';
-    pctInput.step = '0.05';
-    pctInput.value = String(state.renko.pctValue ?? 0.25);
-    pctField.appendChild(pctLabelEl);
-    pctField.appendChild(pctInput);
-
-    const devendraField = document.createElement('div');
-    devendraField.className = 'form-field';
-    const devendraLabel = document.createElement('label');
-    devendraLabel.className = 'form-label';
-    devendraLabel.textContent = '6H 5-Day ATR Divisor (Default 12)';
-    const devendraInput = document.createElement('input');
-    devendraInput.type = 'number';
-    devendraInput.className = 'form-input';
-    devendraInput.min = '1';
-    devendraInput.max = '200';
-    devendraInput.step = 'any';
-    devendraInput.value = String(state.renko.devendraDivisor ?? 12);
-    devendraField.appendChild(devendraLabel);
-    devendraField.appendChild(devendraInput);
-
-    function syncVisibility() {
-      const mode = modeSelect.value;
-      autoPresetField.classList.toggle('hidden', mode !== 'auto_vol');
-      bricksPerDayField.classList.toggle('hidden', mode !== 'auto_vol');
-      devendraField.classList.toggle('hidden', mode !== 'dr_devendra');
-      atrField.classList.toggle('hidden', mode !== 'atr');
-      fixedField.classList.toggle('hidden', mode !== 'fixed');
-      pctField.classList.toggle('hidden', mode !== 'pct_ltp' && mode !== 'pct_compounding');
+      sel.value = String(value);
+      return sel;
     }
-    modeSelect.addEventListener('change', syncVisibility);
-    syncVisibility();
 
-    grid.appendChild(modeField);
-    grid.appendChild(autoPresetField);
-    grid.appendChild(bricksPerDayField);
-    grid.appendChild(devendraField);
-    grid.appendChild(atrField);
-    grid.appendChild(fixedField);
-    grid.appendChild(pctField);
-    card.appendChild(grid);
+    function makeNumberInput(value, { min = 0, max = 100000, step = 'any' } = {}) {
+      const inp = document.createElement('input');
+      inp.type = 'number';
+      inp.className = 'form-input';
+      inp.min = String(min);
+      inp.max = String(max);
+      inp.step = String(step);
+      inp.value = String(value);
+      return inp;
+    }
 
-    const footer = document.createElement('div');
-    footer.className = 'sheet-footer';
+    function makeCheckbox(labelText, checked) {
+      const lbl = document.createElement('label');
+      lbl.className = 'checkbox-row';
+      const chk = document.createElement('input');
+      chk.type = 'checkbox';
+      chk.checked = Boolean(checked);
+      const span = document.createElement('span');
+      span.textContent = labelText;
+      lbl.appendChild(chk);
+      lbl.appendChild(span);
+      return { row: lbl, input: chk };
+    }
 
-    const resetBtn = document.createElement('button');
-    resetBtn.type = 'button';
-    resetBtn.className = 'secondary-btn';
-    resetBtn.textContent = 'Reset Default';
-    resetBtn.addEventListener('click', () => {
-      callbacks.onUpdateRenkoSettings({
-        boxMode: 'atr',
-        atrLength: 5,
-        fixedBoxSize: state.currentAtrValue || 50,
-        pctValue: 0.25,
-        autoPreset: 'intraday',
-        autoBricksPerDay: 14,
-        devendraDivisor: 12,
-      });
-      closeAllModals();
-    });
+    function renderSettingsTab() {
+      settingsBodyEl.innerHTML = '';
 
-    const saveBtn = document.createElement('button');
-    saveBtn.type = 'button';
-    saveBtn.className = 'primary-btn';
-    saveBtn.textContent = 'Apply Settings';
-    saveBtn.addEventListener('click', () => {
-      const validModes = new Set([
-        'atr',
-        'auto_vol',
-        'dr_devendra',
-        'fixed',
-        'pct_ltp',
-        'pct_compounding',
-      ]);
-      const selectedMode = validModes.has(modeSelect.value) ? modeSelect.value : 'atr';
-      const rawPct = Number(pctInput.value);
-      const clampedPct = Number.isFinite(rawPct) ? Math.max(0.02, Math.min(50, rawPct)) : 0.25;
-      const rawBpd = Number(bricksPerDayInput.value);
-      const clampedBpd = Number.isFinite(rawBpd) ? Math.max(2, Math.min(120, Math.round(rawBpd))) : 14;
-      const rawDiv = Number(devendraInput.value);
-      const clampedDiv = Number.isFinite(rawDiv) && rawDiv >= 1 ? Math.min(200, rawDiv) : 12;
-      callbacks.onUpdateRenkoSettings({
-        boxMode: selectedMode,
-        autoPreset: autoPresetSelect.value || 'intraday',
-        autoBricksPerDay: clampedBpd,
-        devendraDivisor: clampedDiv,
-        atrLength: Math.max(1, Math.min(100, Number(atrInput.value) || 5)),
-        fixedBoxSize: Math.max(0.01, Number(fixedInput.value) || state.currentAtrValue || 50),
-        pctValue: clampedPct,
-      });
-      closeAllModals();
-    });
+      const tabsStrip = document.createElement('div');
+      tabsStrip.className = 'settings-tabs-strip';
+      for (const t of configurableTabs) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `settings-tab-pill ${activeTab === t.id ? 'active' : ''}`;
+        btn.textContent = t.label;
+        btn.addEventListener('click', () => {
+          activeTab = t.id;
+          renderSettingsTab();
+        });
+        tabsStrip.appendChild(btn);
+      }
+      settingsBodyEl.appendChild(tabsStrip);
 
-    footer.appendChild(resetBtn);
-    footer.appendChild(saveBtn);
-    card.appendChild(footer);
+      const card = document.createElement('div');
+      card.className = 'setting-card';
 
-    settingsBodyEl.appendChild(card);
+      if (activeTab === 'renko') {
+        const renkoCfg = snapshot.renko;
+        const title = document.createElement('div');
+        title.className = 'setting-title';
+        title.textContent = 'Renko Brick Size & Calculation';
+        card.appendChild(title);
+
+        const liveAtrInfo = document.createElement('div');
+        liveAtrInfo.className = 'info-banner';
+        const pctLabel = renkoCfg.pctValue ?? 0.25;
+        if (renkoCfg.boxMode === 'auto_vol') {
+          const bpd = renkoCfg.autoBricksPerDay ?? 14;
+          const pName =
+            renkoCfg.autoPreset === 'scalp'
+              ? 'Scalp'
+              : renkoCfg.autoPreset === 'swing'
+                ? 'Swing'
+                : renkoCfg.autoPreset === 'custom'
+                  ? 'Custom'
+                  : 'Intraday';
+          const volStr = snapshot.currentDailyVol > 0 ? `  ·  Daily Vol: ${formatPrice(snapshot.currentDailyVol)}` : '';
+          liveAtrInfo.textContent =
+            `Active Brick Value: ${formatPrice(snapshot.currentBoxSize)} (Auto ${pName} · ${bpd} B/day)${volStr}`;
+        } else if (renkoCfg.boxMode === 'dr_devendra') {
+          const divVal = renkoCfg.devendraDivisor ?? 12;
+          const atr6hStr =
+            snapshot.currentDevendraAtr > 0
+              ? `  ·  6H 5D ATR: ${formatPrice(snapshot.currentDevendraAtr)}`
+              : '';
+          liveAtrInfo.textContent = `Active Brick Value: ${formatPrice(snapshot.currentBoxSize)} (Dr. Devendra ÷${divVal})${atr6hStr}`;
+        } else if (renkoCfg.boxMode === 'pct_ltp') {
+          liveAtrInfo.textContent =
+            `Active Brick Value: ${formatPrice(snapshot.currentBoxSize)} (${pctLabel}% of LTP)  ·  ATR(${renkoCfg.atrLength}): ${formatPrice(snapshot.currentAtrValue)}`;
+        } else if (renkoCfg.boxMode === 'pct_compounding') {
+          liveAtrInfo.textContent =
+            `Active Mode: ${pctLabel}% Compounding (Latest step ~${formatPrice(snapshot.currentBoxSize)})  ·  ATR(${renkoCfg.atrLength}): ${formatPrice(snapshot.currentAtrValue)}`;
+        } else if (renkoCfg.boxMode === 'fixed') {
+          liveAtrInfo.textContent =
+            `Active Brick Value: ${formatPrice(snapshot.currentBoxSize)} (Fixed)  ·  ATR(${renkoCfg.atrLength}): ${formatPrice(snapshot.currentAtrValue)}`;
+        } else {
+          liveAtrInfo.textContent =
+            `Active Brick Value: ${formatPrice(snapshot.currentBoxSize)}  ·  Current ATR(${renkoCfg.atrLength}): ${formatPrice(snapshot.currentAtrValue)}`;
+        }
+        card.appendChild(liveAtrInfo);
+
+        const explain = document.createElement('div');
+        explain.className = 'setting-desc';
+        explain.textContent =
+          'Auto Volatility & Dr. Devendra Brick Size (6H 5-Day ATR ÷ 12) automatically adapt brick size to any market. Or choose ATR, Fixed Size, or Percentage.';
+        card.appendChild(explain);
+
+        const grid = document.createElement('div');
+        grid.className = 'form-grid';
+
+        const modeSelect = makeSelect(
+          [
+            { value: 'auto_vol', label: 'Auto Volatility (Daily ATR Target)' },
+            { value: 'dr_devendra', label: 'Dr. Devendra Brick Size' },
+            { value: 'atr', label: 'ATR (Chart Timeframe)' },
+            { value: 'fixed', label: 'Traditional (Fixed Size)' },
+            { value: 'pct_ltp', label: 'Percentage (LTP)' },
+            { value: 'pct_compounding', label: 'Percentage (Compounding)' },
+          ],
+          renkoCfg.boxMode
+        );
+        const modeField = makeField('Box Size Method', modeSelect);
+
+        const autoPresetSelect = makeSelect(
+          [
+            { value: 'scalp', label: 'Scalp (Fast · 24 bricks/day)' },
+            { value: 'intraday', label: 'Intraday (Balanced · 14 bricks/day)' },
+            { value: 'swing', label: 'Swing (Trend · 6 bricks/day)' },
+            { value: 'custom', label: 'Custom Bricks / Day' },
+          ],
+          renkoCfg.autoPreset || 'intraday'
+        );
+        const autoPresetField = makeField('Auto Style Preset', autoPresetSelect);
+
+        const bricksPerDayInput = makeNumberInput(renkoCfg.autoBricksPerDay ?? 14, { min: 2, max: 120, step: 1 });
+        const bricksPerDayField = makeField('Target Bricks / Day', bricksPerDayInput);
+
+        autoPresetSelect.addEventListener('change', () => {
+          const presetVal = RENKO_AUTO_PRESETS[autoPresetSelect.value];
+          if (presetVal) bricksPerDayInput.value = String(presetVal);
+        });
+        bricksPerDayInput.addEventListener('input', () => {
+          const n = Number(bricksPerDayInput.value);
+          const matched = Object.entries(RENKO_AUTO_PRESETS).find(([, v]) => v === n);
+          autoPresetSelect.value = matched ? matched[0] : 'custom';
+        });
+
+        const atrInput = makeNumberInput(renkoCfg.atrLength, { min: 1, max: 100, step: 1 });
+        const atrField = makeField('ATR Length', atrInput);
+
+        const fixedInput = makeNumberInput(renkoCfg.fixedBoxSize || snapshot.currentAtrValue || 50, { min: 0.01, step: 'any' });
+        const fixedField = makeField('Fixed Brick Value', fixedInput);
+
+        const pctInput = makeNumberInput(renkoCfg.pctValue ?? 0.25, { min: 0.02, max: 50, step: 0.05 });
+        const pctField = makeField('Percentage (%)', pctInput);
+
+        const devendraInput = makeNumberInput(renkoCfg.devendraDivisor ?? 12, { min: 1, max: 200, step: 'any' });
+        const devendraField = makeField('6H 5-Day ATR Divisor (Default 12)', devendraInput);
+
+        const syncVisibility = () => {
+          const mode = modeSelect.value;
+          autoPresetField.classList.toggle('hidden', mode !== 'auto_vol');
+          bricksPerDayField.classList.toggle('hidden', mode !== 'auto_vol');
+          devendraField.classList.toggle('hidden', mode !== 'dr_devendra');
+          atrField.classList.toggle('hidden', mode !== 'atr');
+          fixedField.classList.toggle('hidden', mode !== 'fixed');
+          pctField.classList.toggle('hidden', mode !== 'pct_ltp' && mode !== 'pct_compounding');
+        };
+        modeSelect.addEventListener('change', syncVisibility);
+        syncVisibility();
+
+        grid.append(modeField, autoPresetField, bricksPerDayField, devendraField, atrField, fixedField, pctField);
+        card.appendChild(grid);
+
+        const footer = document.createElement('div');
+        footer.className = 'sheet-footer';
+        const resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.className = 'secondary-btn';
+        resetBtn.textContent = 'Reset Default';
+        resetBtn.addEventListener('click', () => {
+          callbacks.onUpdateRenkoSettings({
+            boxMode: 'dr_devendra',
+            atrLength: 5,
+            fixedBoxSize: snapshot.currentAtrValue || 50,
+            pctValue: 0.25,
+            autoPreset: 'intraday',
+            autoBricksPerDay: 14,
+            devendraDivisor: 12,
+          });
+          closeAllModals();
+        });
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'primary-btn';
+        saveBtn.textContent = 'Apply Settings';
+        saveBtn.addEventListener('click', () => {
+          const validModes = new Set(['atr', 'auto_vol', 'dr_devendra', 'fixed', 'pct_ltp', 'pct_compounding']);
+          const selectedMode = validModes.has(modeSelect.value) ? modeSelect.value : 'dr_devendra';
+          const rawPct = Number(pctInput.value);
+          const rawBpd = Number(bricksPerDayInput.value);
+          const rawDiv = Number(devendraInput.value);
+          callbacks.onUpdateRenkoSettings({
+            boxMode: selectedMode,
+            autoPreset: autoPresetSelect.value || 'intraday',
+            autoBricksPerDay: Number.isFinite(rawBpd) ? Math.max(2, Math.min(120, Math.round(rawBpd))) : 14,
+            devendraDivisor: Number.isFinite(rawDiv) && rawDiv >= 1 ? Math.min(200, rawDiv) : 12,
+            atrLength: Math.max(1, Math.min(100, Number(atrInput.value) || 5)),
+            fixedBoxSize: Math.max(0.01, Number(fixedInput.value) || snapshot.currentAtrValue || 50),
+            pctValue: Number.isFinite(rawPct) ? Math.max(0.02, Math.min(50, rawPct)) : 0.25,
+          });
+          closeAllModals();
+        });
+        footer.append(resetBtn, saveBtn);
+        card.appendChild(footer);
+      } else if (activeTab === 'point_and_figure') {
+        const cfg = allSettings.point_and_figure || {
+          boxMode: 'atr',
+          atrLength: 5,
+          fixedBoxSize: 50,
+          pctValue: 0.25,
+          autoPreset: 'intraday',
+          autoBricksPerDay: 14,
+          devendraDivisor: 12,
+          reversalBoxes: 3,
+        };
+        const title = document.createElement('div');
+        title.className = 'setting-title';
+        title.textContent = 'Point & Figure (X/O) Settings';
+        card.appendChild(title);
+
+        if (snapshot.chartType === 'point_and_figure' && snapshot.currentBoxSize > 0) {
+          const info = document.createElement('div');
+          info.className = 'info-banner';
+          info.textContent = `Active Box Size: ${formatPrice(snapshot.currentBoxSize)} · Reversal: ${cfg.reversalBoxes ?? 3} Boxes`;
+          card.appendChild(info);
+        }
+
+        const desc = document.createElement('div');
+        desc.className = 'setting-desc';
+        desc.textContent = 'Configure Point & Figure box sizing method and number of reversal boxes required to flip between X and O columns.';
+        card.appendChild(desc);
+
+        const grid = document.createElement('div');
+        grid.className = 'form-grid';
+
+        const modeSel = makeSelect(
+          [
+            { value: 'atr', label: 'ATR (Chart Timeframe)' },
+            { value: 'auto_vol', label: 'Auto Volatility (Daily ATR)' },
+            { value: 'dr_devendra', label: 'Dr. Devendra Brick Size' },
+            { value: 'fixed', label: 'Traditional (Fixed Size)' },
+            { value: 'pct_ltp', label: 'Percentage (LTP)' },
+          ],
+          cfg.boxMode || 'atr'
+        );
+        const revInp = makeNumberInput(cfg.reversalBoxes ?? 3, { min: 1, max: 10, step: 1 });
+        const atrInp = makeNumberInput(cfg.atrLength ?? 5, { min: 1, max: 100, step: 1 });
+        const fixedInp = makeNumberInput(cfg.fixedBoxSize ?? 50, { min: 0.01, step: 'any' });
+        const pctInp = makeNumberInput(cfg.pctValue ?? 0.25, { min: 0.02, max: 50, step: 0.05 });
+        const bpdInp = makeNumberInput(cfg.autoBricksPerDay ?? 14, { min: 2, max: 120, step: 1 });
+        const divInp = makeNumberInput(cfg.devendraDivisor ?? 12, { min: 1, max: 200, step: 'any' });
+
+        const fMode = makeField('Box Assignment Method', modeSel);
+        const fRev = makeField('Reversal Amount (Boxes)', revInp);
+        const fAtr = makeField('ATR Length', atrInp);
+        const fFixed = makeField('Fixed Box Size', fixedInp);
+        const fPct = makeField('Percentage (%)', pctInp);
+        const fBpd = makeField('Target Boxes / Day', bpdInp);
+        const fDiv = makeField('6H 5D ATR Divisor', divInp);
+
+        const syncPnf = () => {
+          const m = modeSel.value;
+          fAtr.classList.toggle('hidden', m !== 'atr');
+          fFixed.classList.toggle('hidden', m !== 'fixed');
+          fPct.classList.toggle('hidden', m !== 'pct_ltp');
+          fBpd.classList.toggle('hidden', m !== 'auto_vol');
+          fDiv.classList.toggle('hidden', m !== 'dr_devendra');
+        };
+        modeSel.addEventListener('change', syncPnf);
+        syncPnf();
+
+        grid.append(fMode, fRev, fAtr, fFixed, fPct, fBpd, fDiv);
+        card.appendChild(grid);
+
+        const footer = document.createElement('div');
+        footer.className = 'sheet-footer';
+        const resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.className = 'secondary-btn';
+        resetBtn.textContent = 'Reset Default';
+        resetBtn.addEventListener('click', () => {
+          callbacks.onUpdateChartSettings?.('point_and_figure', null, { reset: true });
+          closeAllModals();
+        });
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'primary-btn';
+        saveBtn.textContent = 'Apply Settings';
+        saveBtn.addEventListener('click', () => {
+          callbacks.onUpdateChartSettings?.('point_and_figure', {
+            boxMode: modeSel.value,
+            reversalBoxes: Math.max(1, Math.min(10, Math.round(Number(revInp.value) || 3))),
+            atrLength: Math.max(1, Math.min(100, Math.round(Number(atrInp.value) || 5))),
+            fixedBoxSize: Math.max(0.01, Number(fixedInp.value) || 50),
+            pctValue: Math.max(0.02, Math.min(50, Number(pctInp.value) || 0.25)),
+            autoBricksPerDay: Math.max(2, Math.min(120, Math.round(Number(bpdInp.value) || 14))),
+            devendraDivisor: Math.max(1, Math.min(200, Number(divInp.value) || 12)),
+          });
+          closeAllModals();
+        });
+        footer.append(resetBtn, saveBtn);
+        card.appendChild(footer);
+      } else if (activeTab === 'line_break') {
+        const cfg = allSettings.line_break || { lineCount: 3, source: 'close' };
+        const title = document.createElement('div');
+        title.className = 'setting-title';
+        title.textContent = 'Line Break Settings';
+        card.appendChild(title);
+
+        const desc = document.createElement('div');
+        desc.className = 'setting-desc';
+        desc.textContent = 'Controls how many prior lines price must exceed to trigger a trend reversal (classic default is 3-Line Break).';
+        card.appendChild(desc);
+
+        const grid = document.createElement('div');
+        grid.className = 'form-grid';
+        const linesInp = makeNumberInput(cfg.lineCount ?? 3, { min: 1, max: 10, step: 1 });
+        const srcSel = makeSelect(
+          [
+            { value: 'close', label: 'Close Price' },
+            { value: 'hl', label: 'High / Low Extremes' },
+          ],
+          cfg.source || 'close'
+        );
+        grid.append(makeField('Number of Lines', linesInp), makeField('Price Source', srcSel));
+        card.appendChild(grid);
+
+        const footer = document.createElement('div');
+        footer.className = 'sheet-footer';
+        const resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.className = 'secondary-btn';
+        resetBtn.textContent = 'Reset Default';
+        resetBtn.addEventListener('click', () => {
+          callbacks.onUpdateChartSettings?.('line_break', null, { reset: true });
+          closeAllModals();
+        });
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'primary-btn';
+        saveBtn.textContent = 'Apply Settings';
+        saveBtn.addEventListener('click', () => {
+          callbacks.onUpdateChartSettings?.('line_break', {
+            lineCount: Math.max(1, Math.min(10, Math.round(Number(linesInp.value) || 3))),
+            source: srcSel.value === 'hl' ? 'hl' : 'close',
+          });
+          closeAllModals();
+        });
+        footer.append(resetBtn, saveBtn);
+        card.appendChild(footer);
+      } else if (activeTab === 'kagi') {
+        const cfg = allSettings.kagi || { reversalMode: 'atr', atrLength: 14, pctValue: 1.0, fixedAmount: 50 };
+        const title = document.createElement('div');
+        title.className = 'setting-title';
+        title.textContent = 'Kagi Chart Settings';
+        card.appendChild(title);
+
+        const desc = document.createElement('div');
+        desc.className = 'setting-desc';
+        desc.textContent = 'Thick Yang lines appear when breaking above prior Shoulders; thin Yin lines form below prior Waists.';
+        card.appendChild(desc);
+
+        const grid = document.createElement('div');
+        grid.className = 'form-grid';
+        const modeSel = makeSelect(
+          [
+            { value: 'atr', label: 'ATR Reversal' },
+            { value: 'pct', label: 'Percentage Reversal (%)' },
+            { value: 'fixed', label: 'Fixed Amount Reversal' },
+          ],
+          cfg.reversalMode || 'atr'
+        );
+        const atrInp = makeNumberInput(cfg.atrLength ?? 14, { min: 2, max: 100, step: 1 });
+        const pctInp = makeNumberInput(cfg.pctValue ?? 1.0, { min: 0.05, max: 25, step: 0.05 });
+        const fixedInp = makeNumberInput(cfg.fixedAmount ?? 50, { min: 0.01, step: 'any' });
+
+        const fMode = makeField('Reversal Method', modeSel);
+        const fAtr = makeField('ATR Length', atrInp);
+        const fPct = makeField('Reversal Percentage (%)', pctInp);
+        const fFixed = makeField('Fixed Reversal Points', fixedInp);
+
+        const syncKagi = () => {
+          const m = modeSel.value;
+          fAtr.classList.toggle('hidden', m !== 'atr');
+          fPct.classList.toggle('hidden', m !== 'pct');
+          fFixed.classList.toggle('hidden', m !== 'fixed');
+        };
+        modeSel.addEventListener('change', syncKagi);
+        syncKagi();
+
+        grid.append(fMode, fAtr, fPct, fFixed);
+        card.appendChild(grid);
+
+        const footer = document.createElement('div');
+        footer.className = 'sheet-footer';
+        const resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.className = 'secondary-btn';
+        resetBtn.textContent = 'Reset Default';
+        resetBtn.addEventListener('click', () => {
+          callbacks.onUpdateChartSettings?.('kagi', null, { reset: true });
+          closeAllModals();
+        });
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'primary-btn';
+        saveBtn.textContent = 'Apply Settings';
+        saveBtn.addEventListener('click', () => {
+          callbacks.onUpdateChartSettings?.('kagi', {
+            reversalMode: modeSel.value,
+            atrLength: Math.max(2, Math.min(100, Math.round(Number(atrInp.value) || 14))),
+            pctValue: Math.max(0.05, Math.min(25, Number(pctInp.value) || 1.0)),
+            fixedAmount: Math.max(0.01, Number(fixedInp.value) || 50),
+          });
+          closeAllModals();
+        });
+        footer.append(resetBtn, saveBtn);
+        card.appendChild(footer);
+      } else if (activeTab === 'volume_candle') {
+        const cfg = allSettings.volume_candle || { lookback: 50, scaleMode: 'relative', minWidthRatio: 0.28, maxWidthRatio: 1.9 };
+        const title = document.createElement('div');
+        title.className = 'setting-title';
+        title.textContent = 'Volume Candle Settings';
+        card.appendChild(title);
+
+        const desc = document.createElement('div');
+        desc.className = 'setting-desc';
+        desc.textContent = 'Candle body width dynamically expands or narrows based on traded volume relative to its moving average.';
+        card.appendChild(desc);
+
+        const grid = document.createElement('div');
+        grid.className = 'form-grid';
+        const lbInp = makeNumberInput(cfg.lookback ?? 50, { min: 5, max: 200, step: 1 });
+        const modeSel = makeSelect(
+          [
+            { value: 'relative', label: 'Linear Relative Volume' },
+            { value: 'log', label: 'Logarithmic Dampened' },
+          ],
+          cfg.scaleMode || 'relative'
+        );
+        const minWInp = makeNumberInput(cfg.minWidthRatio ?? 0.28, { min: 0.15, max: 1.0, step: 0.05 });
+        const maxWInp = makeNumberInput(cfg.maxWidthRatio ?? 1.9, { min: 1.1, max: 2.6, step: 0.1 });
+        grid.append(
+          makeField('Volume Lookback Bars', lbInp),
+          makeField('Width Scaling Mode', modeSel),
+          makeField('Min Width Ratio', minWInp),
+          makeField('Max Width Ratio', maxWInp)
+        );
+        card.appendChild(grid);
+
+        const footer = document.createElement('div');
+        footer.className = 'sheet-footer';
+        const resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.className = 'secondary-btn';
+        resetBtn.textContent = 'Reset Default';
+        resetBtn.addEventListener('click', () => {
+          callbacks.onUpdateChartSettings?.('volume_candle', null, { reset: true });
+          closeAllModals();
+        });
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'primary-btn';
+        saveBtn.textContent = 'Apply Settings';
+        saveBtn.addEventListener('click', () => {
+          callbacks.onUpdateChartSettings?.('volume_candle', {
+            lookback: Math.max(5, Math.min(200, Math.round(Number(lbInp.value) || 50))),
+            scaleMode: modeSel.value === 'log' ? 'log' : 'relative',
+            minWidthRatio: Math.max(0.15, Math.min(1.0, Number(minWInp.value) || 0.28)),
+            maxWidthRatio: Math.max(1.1, Math.min(2.6, Number(maxWInp.value) || 1.9)),
+          });
+          closeAllModals();
+        });
+        footer.append(resetBtn, saveBtn);
+        card.appendChild(footer);
+      } else if (activeTab === 'volume_footprint') {
+        const cfg = allSettings.volume_footprint || { rowsPerBar: 8, imbalanceRatio: 3.0, displayMode: 'bid_ask', showPoc: true, showDelta: true };
+        const title = document.createElement('div');
+        title.className = 'setting-title';
+        title.textContent = 'Volume Footprint Settings';
+        card.appendChild(title);
+
+        const desc = document.createElement('div');
+        desc.className = 'setting-desc';
+        desc.textContent = 'Customize intra-candle Bid/Ask rows, imbalance highlights, Point of Control (POC) box, and bar Delta readout.';
+        card.appendChild(desc);
+
+        const grid = document.createElement('div');
+        grid.className = 'form-grid';
+        const rowsInp = makeNumberInput(cfg.rowsPerBar ?? 8, { min: 4, max: 18, step: 1 });
+        const imbInp = makeNumberInput(cfg.imbalanceRatio ?? 3.0, { min: 1.5, max: 10, step: 0.25 });
+        const modeSel = makeSelect(
+          [
+            { value: 'bid_ask', label: 'Bid / Ask Split' },
+            { value: 'delta', label: 'Net Delta Profile' },
+            { value: 'total', label: 'Total Volume Rows' },
+          ],
+          cfg.displayMode || 'bid_ask'
+        );
+        grid.append(
+          makeField('Rows Per Candle', rowsInp),
+          makeField('Imbalance Ratio (x)', imbInp),
+          makeField('Footprint Display Mode', modeSel)
+        );
+        card.appendChild(grid);
+
+        const chkPoc = makeCheckbox('Highlight Point of Control (POC)', cfg.showPoc !== false);
+        const chkDelta = makeCheckbox('Show Bar Delta Below Candle', cfg.showDelta !== false);
+        card.append(chkPoc.row, chkDelta.row);
+
+        const footer = document.createElement('div');
+        footer.className = 'sheet-footer';
+        const resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.className = 'secondary-btn';
+        resetBtn.textContent = 'Reset Default';
+        resetBtn.addEventListener('click', () => {
+          callbacks.onUpdateChartSettings?.('volume_footprint', null, { reset: true });
+          closeAllModals();
+        });
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'primary-btn';
+        saveBtn.textContent = 'Apply Settings';
+        saveBtn.addEventListener('click', () => {
+          callbacks.onUpdateChartSettings?.('volume_footprint', {
+            rowsPerBar: Math.max(4, Math.min(18, Math.round(Number(rowsInp.value) || 8))),
+            imbalanceRatio: Math.max(1.5, Math.min(10, Number(imbInp.value) || 3.0)),
+            displayMode: modeSel.value,
+            showPoc: chkPoc.input.checked,
+            showDelta: chkDelta.input.checked,
+          });
+          closeAllModals();
+        });
+        footer.append(resetBtn, saveBtn);
+        card.appendChild(footer);
+      } else if (activeTab === 'session_volume_profile') {
+        const cfg = allSettings.session_volume_profile || {
+          rowCount: 24,
+          valueAreaPct: 70,
+          profileWidthPct: 38,
+          sessionGrouping: 'auto',
+          showPoc: true,
+          showValueArea: true,
+          splitUpDown: true,
+        };
+        const title = document.createElement('div');
+        title.className = 'setting-title';
+        title.textContent = 'Session Volume Profile (SVP) Settings';
+        card.appendChild(title);
+
+        const desc = document.createElement('div');
+        desc.className = 'setting-desc';
+        desc.textContent = 'Horizontal volume distribution histogram anchored to each trading session with Value Area (VAH/VAL) and POC.';
+        card.appendChild(desc);
+
+        const grid = document.createElement('div');
+        grid.className = 'form-grid';
+        const rowsInp = makeNumberInput(cfg.rowCount ?? 24, { min: 8, max: 60, step: 1 });
+        const vaInp = makeNumberInput(cfg.valueAreaPct ?? 70, { min: 10, max: 95, step: 5 });
+        const widthInp = makeNumberInput(cfg.profileWidthPct ?? 38, { min: 15, max: 80, step: 2 });
+        const sessSel = makeSelect(
+          [
+            { value: 'auto', label: 'Auto (Based on Timeframe)' },
+            { value: 'daily', label: 'Daily Sessions' },
+            { value: 'weekly', label: 'Weekly Sessions' },
+          ],
+          cfg.sessionGrouping || 'auto'
+        );
+        grid.append(
+          makeField('Price Row Bins', rowsInp),
+          makeField('Value Area (%)', vaInp),
+          makeField('Histogram Width (% of Session)', widthInp),
+          makeField('Session Grouping', sessSel)
+        );
+        card.appendChild(grid);
+
+        const chkPoc = makeCheckbox('Show Point of Control (POC) Line', cfg.showPoc !== false);
+        const chkVa = makeCheckbox('Shade Value Area (VAH / VAL)', cfg.showValueArea !== false);
+        const chkSplit = makeCheckbox('Split Bullish / Bearish Volume', cfg.splitUpDown !== false);
+        card.append(chkPoc.row, chkVa.row, chkSplit.row);
+
+        const footer = document.createElement('div');
+        footer.className = 'sheet-footer';
+        const resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.className = 'secondary-btn';
+        resetBtn.textContent = 'Reset Default';
+        resetBtn.addEventListener('click', () => {
+          callbacks.onUpdateChartSettings?.('session_volume_profile', null, { reset: true });
+          closeAllModals();
+        });
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'primary-btn';
+        saveBtn.textContent = 'Apply Settings';
+        saveBtn.addEventListener('click', () => {
+          callbacks.onUpdateChartSettings?.('session_volume_profile', {
+            rowCount: Math.max(8, Math.min(60, Math.round(Number(rowsInp.value) || 24))),
+            valueAreaPct: Math.max(10, Math.min(95, Number(vaInp.value) || 70)),
+            profileWidthPct: Math.max(15, Math.min(80, Number(widthInp.value) || 38)),
+            sessionGrouping: sessSel.value,
+            showPoc: chkPoc.input.checked,
+            showValueArea: chkVa.input.checked,
+            splitUpDown: chkSplit.input.checked,
+          });
+          closeAllModals();
+        });
+        footer.append(resetBtn, saveBtn);
+        card.appendChild(footer);
+      } else if (activeTab === 'tpo') {
+        const cfg = allSettings.tpo || {
+          rowsCount: 22,
+          periodMinutes: 30,
+          valueAreaPct: 70,
+          ibPeriods: 2,
+          sessionGrouping: 'auto',
+          showCandles: true,
+          showLetters: true,
+          showPoc: true,
+        };
+        const title = document.createElement('div');
+        title.className = 'setting-title';
+        title.textContent = 'Time Price Opportunity (TPO / Market Profile)';
+        card.appendChild(title);
+
+        const desc = document.createElement('div');
+        desc.className = 'setting-desc';
+        desc.textContent = 'Plots lettered Market Profile periods (A, B, C...) with Initial Balance (IB), Value Area, and POC per session.';
+        card.appendChild(desc);
+
+        const grid = document.createElement('div');
+        grid.className = 'form-grid';
+        const rowsInp = makeNumberInput(cfg.rowsCount ?? 22, { min: 8, max: 48, step: 1 });
+        const periodInp = makeNumberInput(cfg.periodMinutes ?? 30, { min: 5, max: 240, step: 5 });
+        const vaInp = makeNumberInput(cfg.valueAreaPct ?? 70, { min: 10, max: 95, step: 5 });
+        const ibInp = makeNumberInput(cfg.ibPeriods ?? 2, { min: 1, max: 6, step: 1 });
+        const sessSel = makeSelect(
+          [
+            { value: 'auto', label: 'Auto (Based on Timeframe)' },
+            { value: 'daily', label: 'Daily Sessions' },
+            { value: 'weekly', label: 'Weekly Sessions' },
+          ],
+          cfg.sessionGrouping || 'auto'
+        );
+        grid.append(
+          makeField('TPO Price Rows', rowsInp),
+          makeField('Period Block Size (Minutes)', periodInp),
+          makeField('Value Area (%)', vaInp),
+          makeField('Initial Balance Periods', ibInp),
+          makeField('Session Grouping', sessSel)
+        );
+        card.appendChild(grid);
+
+        const chkLetters = makeCheckbox('Show Period Letters (A, B, C...)', cfg.showLetters !== false);
+        const chkCandles = makeCheckbox('Overlay Price Candles', cfg.showCandles !== false);
+        const chkPoc = makeCheckbox('Show TPO POC Line', cfg.showPoc !== false);
+        card.append(chkLetters.row, chkCandles.row, chkPoc.row);
+
+        const footer = document.createElement('div');
+        footer.className = 'sheet-footer';
+        const resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.className = 'secondary-btn';
+        resetBtn.textContent = 'Reset Default';
+        resetBtn.addEventListener('click', () => {
+          callbacks.onUpdateChartSettings?.('tpo', null, { reset: true });
+          closeAllModals();
+        });
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'primary-btn';
+        saveBtn.textContent = 'Apply Settings';
+        saveBtn.addEventListener('click', () => {
+          callbacks.onUpdateChartSettings?.('tpo', {
+            rowsCount: Math.max(8, Math.min(48, Math.round(Number(rowsInp.value) || 22))),
+            periodMinutes: Math.max(5, Math.min(240, Math.round(Number(periodInp.value) || 30))),
+            valueAreaPct: Math.max(10, Math.min(95, Number(vaInp.value) || 70)),
+            ibPeriods: Math.max(1, Math.min(6, Math.round(Number(ibInp.value) || 2))),
+            sessionGrouping: sessSel.value,
+            showLetters: chkLetters.input.checked,
+            showCandles: chkCandles.input.checked,
+            showPoc: chkPoc.input.checked,
+          });
+          closeAllModals();
+        });
+        footer.append(resetBtn, saveBtn);
+        card.appendChild(footer);
+      }
+
+      settingsBodyEl.appendChild(card);
+    }
+
+    renderSettingsTab();
   }
 
   // =========================================================================
@@ -1762,6 +2269,7 @@ export function createUIController(callbacks) {
     chartType,
     renkoInfo,
     chartRenko,
+    chartSettings,
     bar,
     activeIndicators,
     indicatorManager,
@@ -1799,10 +2307,35 @@ export function createUIController(callbacks) {
     } else if (chartType === 'point_and_figure') {
       chartInfoEl.classList.remove('hidden');
       const boxVal = renkoInfo?.boxSize || chartRenko?.boxSize || 0;
+      const revCount = chartSettings?.point_and_figure?.reversalBoxes ?? 3;
       chartInfoEl.textContent =
         boxVal > 0
-          ? `Point & Figure · Box Size: ${formatPrice(boxVal)} (3-Box Rev)`
-          : 'Point & Figure (X/O)';
+          ? `Point & Figure · Box: ${formatPrice(boxVal)} (${revCount}-Box Rev)`
+          : `Point & Figure (${revCount}-Box Rev)`;
+    } else if (chartType === 'line_break') {
+      chartInfoEl.classList.remove('hidden');
+      const linesN = chartSettings?.line_break?.lineCount ?? 3;
+      chartInfoEl.textContent = `Line Break (${linesN}-Line · Tap for Settings)`;
+    } else if (chartType === 'kagi') {
+      chartInfoEl.classList.remove('hidden');
+      const kCfg = chartSettings?.kagi;
+      const modeLbl = kCfg?.reversalMode === 'pct' ? `${kCfg.pctValue ?? 1}%` : kCfg?.reversalMode === 'fixed' ? `Fixed ${kCfg.fixedAmount ?? 50}` : `ATR ${kCfg?.atrLength ?? 14}`;
+      chartInfoEl.textContent = `Kagi (${modeLbl} Reversal · Yang/Yin)`;
+    } else if (chartType === 'volume_candle') {
+      chartInfoEl.classList.remove('hidden');
+      chartInfoEl.textContent = `Volume Candles (${chartSettings?.volume_candle?.scaleMode === 'log' ? 'Log' : 'Relative'} Width)`;
+    } else if (chartType === 'volume_footprint') {
+      chartInfoEl.classList.remove('hidden');
+      const rows = chartSettings?.volume_footprint?.rowsPerBar ?? 8;
+      chartInfoEl.textContent = `Volume Footprint (${rows} Rows · POC & Delta)`;
+    } else if (chartType === 'session_volume_profile') {
+      chartInfoEl.classList.remove('hidden');
+      const bins = chartSettings?.session_volume_profile?.rowCount ?? 24;
+      chartInfoEl.textContent = `Session Volume Profile (${bins} Bins · VA ${chartSettings?.session_volume_profile?.valueAreaPct ?? 70}%)`;
+    } else if (chartType === 'tpo') {
+      chartInfoEl.classList.remove('hidden');
+      const pm = chartSettings?.tpo?.periodMinutes ?? 30;
+      chartInfoEl.textContent = `TPO Market Profile (${pm}m Periods · IB/VA/POC)`;
     } else if (chartType === 'heikin_ashi') {
       chartInfoEl.classList.remove('hidden');
       chartInfoEl.textContent = 'Heikin Ashi';
@@ -2301,14 +2834,14 @@ export function createUIController(callbacks) {
     candleHead.className = 'appearance-section-header';
     const candleTitle = document.createElement('span');
     candleTitle.className = 'appearance-section-title';
-    candleTitle.textContent = 'Chart Types (8), Candle Styles (15), Indicator (15) & Legend (8)';
+    candleTitle.textContent = 'Chart Types (14), Candle Styles (15), Indicator (15) & Legend (8)';
     candleHead.appendChild(candleTitle);
     candleSec.appendChild(candleHead);
 
-    // 2A. Chart / Candle Type Quick Switcher (8 types)
+    // 2A. Chart / Candle Type Quick Switcher (14 types)
     const chartTypeLbl = document.createElement('div');
     chartTypeLbl.className = 'studio-sub-label';
-    chartTypeLbl.textContent = 'Chart & Candle Type (8)';
+    chartTypeLbl.textContent = 'Chart & Candle Type (14)';
     candleSec.appendChild(chartTypeLbl);
 
     const activeChartType =

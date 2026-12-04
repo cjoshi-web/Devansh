@@ -287,6 +287,12 @@ export const CHART_TYPES = [
   { id: 'ohlc_bars', label: 'OHLC Bars' },
   { id: 'area_line', label: 'Gradient Area' },
   { id: 'point_and_figure', label: 'Point & Figure' },
+  { id: 'volume_candle', label: 'Volume Candle' },
+  { id: 'volume_footprint', label: 'Volume Footprint' },
+  { id: 'session_volume_profile', label: 'Session Vol Profile' },
+  { id: 'tpo', label: 'TPO (Market Profile)' },
+  { id: 'line_break', label: 'Line Break' },
+  { id: 'kagi', label: 'Kagi' },
 ];
 
 export const CANDLE_STYLES = [

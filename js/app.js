@@ -30,7 +30,125 @@ import { createDrawingManager } from './drawingTools.js';
 import { createReplayController } from './replay.js';
 
 const STORAGE_THEME_KEY = 'chartview_theme';
+const STORAGE_CHART_SETTINGS_KEY = 'devansh_chart_settings_v1';
 const initialAppearance = loadSavedAppearance();
+
+const DEFAULT_CHART_SETTINGS = {
+  point_and_figure: {
+    boxMode: 'atr',
+    atrLength: 5,
+    fixedBoxSize: 50,
+    pctValue: 0.25,
+    autoPreset: 'intraday',
+    autoBricksPerDay: 14,
+    devendraDivisor: 12,
+    reversalBoxes: 3,
+  },
+  line_break: {
+    lineCount: 3,
+    source: 'close',
+  },
+  kagi: {
+    reversalMode: 'atr',
+    atrLength: 14,
+    pctValue: 1.0,
+    fixedAmount: 50,
+  },
+  volume_candle: {
+    lookback: 50,
+    scaleMode: 'relative',
+    minWidthRatio: 0.28,
+    maxWidthRatio: 1.9,
+  },
+  volume_footprint: {
+    rowsPerBar: 8,
+    imbalanceRatio: 3.0,
+    displayMode: 'bid_ask',
+    showPoc: true,
+    showDelta: true,
+  },
+  session_volume_profile: {
+    rowCount: 24,
+    valueAreaPct: 70,
+    profileWidthPct: 38,
+    sessionGrouping: 'auto',
+    showPoc: true,
+    showValueArea: true,
+    splitUpDown: true,
+  },
+  tpo: {
+    rowsCount: 22,
+    periodMinutes: 30,
+    valueAreaPct: 70,
+    ibPeriods: 2,
+    sessionGrouping: 'auto',
+    showCandles: true,
+    showLetters: true,
+    showPoc: true,
+  },
+};
+
+function cloneDefaultChartSettings() {
+  return JSON.parse(JSON.stringify(DEFAULT_CHART_SETTINGS));
+}
+
+function loadSavedChartSettings() {
+  const base = cloneDefaultChartSettings();
+  try {
+    const raw = localStorage.getItem(STORAGE_CHART_SETTINGS_KEY);
+    if (!raw) return base;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') {
+      for (const k of Object.keys(base)) {
+        if (parsed[k] && typeof parsed[k] === 'object') {
+          base[k] = { ...base[k], ...parsed[k] };
+        }
+      }
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return base;
+}
+
+function saveChartSettings(cfg) {
+  try {
+    localStorage.setItem(STORAGE_CHART_SETTINGS_KEY, JSON.stringify(cfg));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+const CONFIGURABLE_CHART_TYPES = new Set([
+  'renko',
+  'point_and_figure',
+  'line_break',
+  'kagi',
+  'volume_candle',
+  'volume_footprint',
+  'session_volume_profile',
+  'tpo',
+]);
+
+function isSpecialPrimitiveType(chartType) {
+  return (
+    chartType === 'point_and_figure' ||
+    chartType === 'volume_candle' ||
+    chartType === 'volume_footprint' ||
+    chartType === 'session_volume_profile' ||
+    chartType === 'tpo' ||
+    chartType === 'kagi'
+  );
+}
+
+function isNonLinearBoxType(chartType) {
+  return (
+    chartType === 'renko' ||
+    chartType === 'point_and_figure' ||
+    chartType === 'line_break' ||
+    chartType === 'kagi'
+  );
+}
 
 const state = {
   theme: initialAppearance.theme || 'dark',
@@ -51,6 +169,7 @@ const state = {
     autoBricksPerDay: 14,
     devendraDivisor: 12,
   },
+  chartSettings: loadSavedChartSettings(),
   activeIndicators: [],
   mtfCandlesCache: new Map(), // key: `${symbol}::${tf}` -> candles[]
 };
@@ -87,6 +206,7 @@ function createPaneState(index) {
     rawCandles: [],
     renkoBars: [],
     renderedBars: [],
+    chartMeta: null,
     realTimeMap: new Map(),
     isNonLinearTime: true,
     meta: {
@@ -310,16 +430,23 @@ function updatePaneBadge(pane) {
   const isUp = diff >= 0;
   const sym = (pane.meta?.name || pane.symbol || '').replace(/^\^/, '');
   const tf = formatTimeframeCode(pane.interval);
-  const typeShort =
-    pane.chartType === 'renko'
-      ? 'Renko'
-      : pane.chartType === 'point_and_figure'
-        ? 'P&F'
-        : pane.chartType === 'heikin_ashi'
-          ? 'HA'
-          : pane.chartType === 'area_line'
-            ? 'Area'
-            : 'Candles';
+  const badgeTypeMap = {
+    renko: 'Renko',
+    point_and_figure: 'P&F',
+    line_break: 'LineBrk',
+    kagi: 'Kagi',
+    volume_candle: 'VolCdl',
+    volume_footprint: 'Footprint',
+    session_volume_profile: 'SVP',
+    tpo: 'TPO',
+    heikin_ashi: 'HA',
+    hollow_candles: 'Hollow',
+    smoothed_ha: 'SmHA',
+    ohlc_bars: 'OHLC',
+    area_line: 'Area',
+    candlesticks: 'Candles',
+  };
+  const typeShort = badgeTypeMap[pane.chartType] || 'Candles';
 
   const priceStr = Number.isFinite(price)
     ? price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -371,7 +498,9 @@ function handleTimeframeChange(nextTf) {
 function getActiveSettingsSnapshot() {
   const pane = getActivePane();
   return {
+    chartType: pane.chartType,
     renko: state.renko,
+    chartSettings: state.chartSettings,
     currentBoxSize: pane.currentBoxSize,
     currentAtrValue: pane.currentAtrValue,
     currentDailyVol: pane.currentDailyVol,
@@ -451,6 +580,19 @@ const ui = createUIController({
   },
   async onUpdateRenkoSettings(nextRenko) {
     state.renko = { ...state.renko, ...nextRenko };
+    for (const p of getVisiblePanes()) {
+      await ensureRenkoAuxCandlesIfNeeded(p);
+      await renderPaneChartSeries(p);
+    }
+  },
+  async onUpdateChartSettings(category, nextCfg, opts = {}) {
+    if (!category || !DEFAULT_CHART_SETTINGS[category]) return;
+    if (opts.reset) {
+      state.chartSettings[category] = { ...DEFAULT_CHART_SETTINGS[category] };
+    } else if (nextCfg && typeof nextCfg === 'object') {
+      state.chartSettings[category] = { ...state.chartSettings[category], ...nextCfg };
+    }
+    saveChartSettings(state.chartSettings);
     for (const p of getVisiblePanes()) {
       await ensureRenkoAuxCandlesIfNeeded(p);
       await renderPaneChartSeries(p);
@@ -587,7 +729,9 @@ function getSeriesStyleOptionsForPane(pane, isBoxChart) {
     };
   }
 
-  const isCustomCandleStyle = isPnF || (appCfg.candleStyle && appCfg.candleStyle !== 'classic');
+  const isCustomCandleStyle =
+    isSpecialPrimitiveType(pane.chartType) ||
+    (appCfg.candleStyle && appCfg.candleStyle !== 'classic');
   const showBorders = isBoxChart ? Boolean(appCfg.hollowUp) : Boolean(appCfg.showBorders);
   const showWicks = !isBoxChart && Boolean(appCfg.showWicks);
 
@@ -625,6 +769,11 @@ function syncCandleStylePrimitiveForPane(pane) {
   const appCfg = state.appearance || DEFAULT_APPEARANCE;
   const isRenko = pane.chartType === 'renko';
   const isPnF = pane.chartType === 'point_and_figure';
+  const isVolumeCandle = pane.chartType === 'volume_candle';
+  const isVolumeFootprint = pane.chartType === 'volume_footprint';
+  const isSessionVolProfile = pane.chartType === 'session_volume_profile';
+  const isTPO = pane.chartType === 'tpo';
+  const isKagi = pane.chartType === 'kagi';
   const isNonCandleSeries = pane.chartType === 'ohlc_bars' || pane.chartType === 'area_line';
 
   if (pane.candleStylePrimitive) {
@@ -637,7 +786,8 @@ function syncCandleStylePrimitiveForPane(pane) {
   }
 
   const shouldAttach =
-    isPnF || (!isNonCandleSeries && appCfg.candleStyle && appCfg.candleStyle !== 'classic');
+    isSpecialPrimitiveType(pane.chartType) ||
+    (!isNonCandleSeries && appCfg.candleStyle && appCfg.candleStyle !== 'classic');
 
   if (shouldAttach && pane.renderedBars.length > 0) {
     pane.candleStylePrimitive = new CandleStylePrimitive();
@@ -647,6 +797,12 @@ function syncCandleStylePrimitiveForPane(pane) {
         candleStyle: appCfg.candleStyle || 'neon',
         isRenko,
         isPointAndFigure: isPnF,
+        isVolumeCandle,
+        isVolumeFootprint,
+        isSessionVolProfile,
+        isTPO,
+        isKagi,
+        chartMeta: pane.chartMeta,
         isHollowCandles: pane.chartType === 'hollow_candles',
         upColor: appCfg.upColor || '#06b6d4',
         downColor: appCfg.downColor || '#ea580c',
@@ -711,7 +867,7 @@ function applyAppearance(partial = {}, { rerenderSeries = false } = {}) {
     }
 
     if (pane.mainSeries) {
-      const isBoxChart = pane.chartType === 'renko' || pane.chartType === 'point_and_figure';
+      const isBoxChart = isNonLinearBoxType(pane.chartType);
       pane.mainSeries.applyOptions(getSeriesStyleOptionsForPane(pane, isBoxChart));
       if (pane.chartType === 'hollow_candles' && next.candleStyle === 'classic') {
         applyBarColorsToPaneSeries(pane, pane.lastBarColors, true);
@@ -776,6 +932,7 @@ function setLayout(nextLayout) {
   }
   ui.updateLayoutUI(nextLayout);
   requestAnimationFrame(() => resizeAllVisibleCharts());
+  setTimeout(resizeAllVisibleCharts, 90);
 }
 
 function setFullscreen(nextFullscreen) {
@@ -824,6 +981,7 @@ function refreshPrimaryLegend() {
     chartType: pane.chartType,
     renkoInfo: showBoxInfo ? chartRenko : null,
     chartRenko,
+    chartSettings: state.chartSettings,
     bar: displayBar,
     activeIndicators: state.activeIndicators,
     indicatorManager: pane.indicatorManager,
@@ -842,12 +1000,13 @@ function getCachedSixHourCandlesForPane(pane) {
 
 async function ensureRenkoAuxCandlesIfNeeded(pane) {
   const fetchPromises = [];
-  const mainNeedsDaily = state.renko.boxMode === 'auto_vol';
+  const pnfMode = pane.chartType === 'point_and_figure' ? state.chartSettings?.point_and_figure?.boxMode : null;
+  const mainNeedsDaily = state.renko.boxMode === 'auto_vol' || pnfMode === 'auto_vol';
   const indNeedsDaily = state.activeIndicators.some(
     (ind) =>
       ind.visible &&
       (ind.params?.renkoBoxMode === 'auto_vol' ||
-        ((!ind.params?.renkoBoxMode || ind.params?.renkoBoxMode === 'chart') && mainNeedsDaily))
+        ((!ind.params?.renkoBoxMode || ind.params?.renkoBoxMode === 'chart') && state.renko.boxMode === 'auto_vol'))
   );
   if ((mainNeedsDaily || indNeedsDaily) && pane.interval !== '1d') {
     const cacheKey = `${pane.symbol}::1d`;
@@ -862,12 +1021,12 @@ async function ensureRenkoAuxCandlesIfNeeded(pane) {
     }
   }
 
-  const mainNeeds6h = state.renko.boxMode === 'dr_devendra';
+  const mainNeeds6h = state.renko.boxMode === 'dr_devendra' || pnfMode === 'dr_devendra';
   const indNeeds6h = state.activeIndicators.some(
     (ind) =>
       ind.visible &&
       (ind.params?.renkoBoxMode === 'dr_devendra' ||
-        ((!ind.params?.renkoBoxMode || ind.params?.renkoBoxMode === 'chart') && mainNeeds6h))
+        ((!ind.params?.renkoBoxMode || ind.params?.renkoBoxMode === 'chart') && state.renko.boxMode === 'dr_devendra'))
   );
   if ((mainNeeds6h || indNeeds6h) && pane.interval !== '6h') {
     const cacheKey = `${pane.symbol}::6h`;
@@ -979,7 +1138,7 @@ function applyBarColorsToPaneSeries(pane, barColors, forceReset = false) {
 
   const isNonCandleSeries = pane.chartType === 'ohlc_bars' || pane.chartType === 'area_line';
   const isCustomCandleStyle =
-    pane.chartType === 'point_and_figure' ||
+    isSpecialPrimitiveType(pane.chartType) ||
     (!isNonCandleSeries && state.appearance?.candleStyle && state.appearance.candleStyle !== 'classic');
 
   if (isCustomCandleStyle) {
@@ -1100,9 +1259,13 @@ function computeTransformedDataForPane(pane) {
   const transformed =
     pane.chartType === 'renko'
       ? renkoResult
-      : transformChartData(pane.rawCandles, pane.chartType, renkoBuildOpts);
+      : transformChartData(pane.rawCandles, pane.chartType, {
+          ...renkoBuildOpts,
+          ...state.chartSettings,
+        });
 
   pane.renderedBars = transformed.bars;
+  pane.chartMeta = pane.chartType === 'renko' ? null : transformed;
   pane.realTimeMap = transformed.realTimeMap;
   pane.isNonLinearTime = transformed.isNonLinearTime;
   if (pane.chartType === 'point_and_figure' && transformed.boxSize > 0) {
@@ -1152,8 +1315,12 @@ async function renderPaneChartSeries(pane) {
     },
   });
 
-  const isRenko = pane.chartType === 'renko';
-  const isBoxChart = isRenko || pane.chartType === 'point_and_figure';
+  const isBoxChart = isNonLinearBoxType(pane.chartType);
+  const hideBottomVolume =
+    isBoxChart ||
+    pane.chartType === 'volume_footprint' ||
+    pane.chartType === 'session_volume_profile' ||
+    pane.chartType === 'tpo';
   const isArea = pane.chartType === 'area_line';
   const isBar = pane.chartType === 'ohlc_bars';
   const appCfg = state.appearance || DEFAULT_APPEARANCE;
@@ -1188,7 +1355,7 @@ async function renderPaneChartSeries(pane) {
     });
   }
 
-  if (!isBoxChart && appCfg.showVolume) {
+  if (!hideBottomVolume && appCfg.showVolume) {
     const hasVolume = pane.renderedBars.some((b) => b.volume > 0);
     if (hasVolume) {
       pane.volumeSeries = pane.chart.addHistogramSeries({
@@ -1339,7 +1506,7 @@ function setupEventListeners() {
 
   document.getElementById('legend-chart-info').addEventListener('click', () => {
     const pane = panes[0];
-    if (pane.chartType === 'renko' || pane.chartType === 'point_and_figure') {
+    if (CONFIGURABLE_CHART_TYPES.has(pane.chartType)) {
       setActivePane(0);
       ui.openSettingsModal(getActiveSettingsSnapshot());
     }

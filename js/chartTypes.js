@@ -846,16 +846,810 @@ export function buildPointAndFigure(candles, options = {}) {
     pctValue: safePctValue,
     autoPreset,
     autoBricksPerDay: safeBricksPerDay,
+    reversalBoxes: Math.max(1, Number(reversalBoxes) || 3),
     isNonLinearTime: true,
   };
 }
 
-export function transformChartData(candles, chartType, renkoSettings) {
+function getSessionKey(unixSec, gmtOffsetSeconds = 0, candles = [], grouping = 'auto') {
+  const local = unixSec + gmtOffsetSeconds;
+  if (grouping === 'daily') return `D:${Math.floor(local / 86400)}`;
+  if (grouping === 'weekly') return `W:${Math.floor((local + 3 * 86400) / (7 * 86400))}`;
+
+  // Auto grouping based on average bar step
+  let avgStep = 1800;
+  if (candles.length >= 2) {
+    avgStep = Math.max(60, (candles[candles.length - 1].time - candles[0].time) / Math.max(1, candles.length - 1));
+  }
+  if (avgStep >= 86400) {
+    const d = new Date(local * 1000);
+    return `M:${d.getUTCFullYear()}-${d.getUTCMonth()}`;
+  }
+  if (avgStep >= 14400) {
+    return `W:${Math.floor((local + 3 * 86400) / (7 * 86400))}`;
+  }
+  return `D:${Math.floor(local / 86400)}`;
+}
+
+function splitIntoSessions(candles, gmtOffsetSeconds = 0, grouping = 'auto') {
+  const sessions = [];
+  let cur = null;
+  for (let i = 0; i < candles.length; i++) {
+    const c = candles[i];
+    const key = getSessionKey(c.time, gmtOffsetSeconds, candles, grouping);
+    if (!cur || cur.key !== key) {
+      if (cur) sessions.push(cur);
+      cur = {
+        key,
+        startIdx: i,
+        endIdx: i,
+        startTime: c.time,
+        endTime: c.time,
+        low: c.low,
+        high: c.high,
+        candles: [c],
+      };
+    } else {
+      cur.endIdx = i;
+      cur.endTime = c.time;
+      cur.low = Math.min(cur.low, c.low);
+      cur.high = Math.max(cur.high, c.high);
+      cur.candles.push(c);
+    }
+  }
+  if (cur) sessions.push(cur);
+  return sessions;
+}
+
+function computeValueArea(rows, pocIdx, totalMetric, valueAreaPct = 70, metricKey = 'totalVol') {
+  if (!rows.length || totalMetric <= 0) {
+    return { vahPrice: rows.at(-1)?.priceHigh || 0, valPrice: rows[0]?.priceLow || 0, vaSet: new Set([pocIdx]) };
+  }
+  const target = (Math.max(10, Math.min(95, valueAreaPct)) / 100) * totalMetric;
+  let acc = rows[pocIdx][metricKey] || 0;
+  let lo = pocIdx;
+  let hi = pocIdx;
+  const vaSet = new Set([pocIdx]);
+
+  while (acc < target && (lo > 0 || hi < rows.length - 1)) {
+    const upVal = hi + 1 < rows.length ? rows[hi + 1][metricKey] || 0 : -1;
+    const dnVal = lo - 1 >= 0 ? rows[lo - 1][metricKey] || 0 : -1;
+    if (upVal >= dnVal && hi + 1 < rows.length) {
+      hi++;
+      acc += upVal;
+      vaSet.add(hi);
+    } else if (lo - 1 >= 0) {
+      lo--;
+      acc += dnVal;
+      vaSet.add(lo);
+    } else {
+      break;
+    }
+  }
+
+  return {
+    vahPrice: smartRound(rows[hi].priceHigh),
+    valPrice: smartRound(rows[lo].priceLow),
+    vaSet,
+  };
+}
+
+/**
+ * 1. Volume Candle: bar width scales dynamically with volume
+ */
+export function buildVolumeCandles(candles, options = {}) {
+  const {
+    lookback = 50,
+    scaleMode = 'relative',
+    minWidthRatio = 0.28,
+    maxWidthRatio = 1.9,
+  } = options;
+
+  const realTimeMap = new Map();
+  if (!Array.isArray(candles) || candles.length === 0) {
+    return { bars: [], realTimeMap, isNonLinearTime: false };
+  }
+
+  const lb = Math.max(5, Math.min(200, Number(lookback) || 50));
+  const minW = Math.max(0.15, Math.min(1, Number(minWidthRatio) || 0.28));
+  const maxW = Math.max(1.1, Math.min(2.6, Number(maxWidthRatio) || 1.9));
+
+  const bars = candles.map((c, idx) => {
+    realTimeMap.set(c.time, c.time);
+    const start = Math.max(0, idx - lb + 1);
+    let sumVol = 0;
+    let cnt = 0;
+    for (let k = start; k <= idx; k++) {
+      const v = Number(candles[k].volume) || 0;
+      if (v > 0) {
+        sumVol += v;
+        cnt++;
+      }
+    }
+    const vol = Number(c.volume) || 0;
+    const avgVol = cnt > 0 ? sumVol / cnt : 0;
+    let ratio = 1;
+    if (avgVol > 0 && vol > 0) {
+      const raw = vol / avgVol;
+      ratio = scaleMode === 'log' ? Math.log1p(raw) / Math.log1p(1) : raw;
+    } else {
+      const range = Math.max(0.0001, c.high - c.low);
+      ratio = Math.max(0.5, Math.min(1.4, (range / Math.max(0.0001, c.close)) * 120));
+    }
+    const clampedRatio = Math.max(minW, Math.min(maxW, ratio));
+    return {
+      time: c.time,
+      realTime: c.time,
+      open: c.open,
+      high: c.high,
+      low: c.low,
+      close: c.close,
+      volume: vol,
+      volRatio: clampedRatio,
+    };
+  });
+
+  return { bars, realTimeMap, isNonLinearTime: false, scaleMode, lookback: lb };
+}
+
+/**
+ * 2. Volume Footprint: intra-candle Bid/Ask volume distribution, POC & Delta
+ */
+export function buildVolumeFootprint(candles, options = {}) {
+  const {
+    rowsPerBar = 8,
+    imbalanceRatio = 3.0,
+    displayMode = 'bid_ask',
+    showPoc = true,
+    showDelta = true,
+  } = options;
+
+  const realTimeMap = new Map();
+  if (!Array.isArray(candles) || candles.length === 0) {
+    return { bars: [], realTimeMap, isNonLinearTime: false };
+  }
+
+  const rowsN = Math.max(4, Math.min(18, Math.round(Number(rowsPerBar) || 8)));
+  const imbRatio = Math.max(1.5, Math.min(10, Number(imbalanceRatio) || 3.0));
+
+  const bars = candles.map((c) => {
+    realTimeMap.set(c.time, c.time);
+    const totalVol = Math.max(100, Number(c.volume) || Math.round((c.high - c.low) * 1200 + 250));
+    const span = Math.max(0.0001, c.high - c.low);
+    const step = span / rowsN;
+    const isUp = c.close >= c.open;
+    const bodyLow = Math.min(c.open, c.close);
+    const bodyHigh = Math.max(c.open, c.close);
+    const seed = Math.abs(Math.sin((c.time || 1) * 0.00137));
+
+    const weights = [];
+    let wSum = 0;
+    for (let r = 0; r < rowsN; r++) {
+      const pLow = c.low + r * step;
+      const pHigh = pLow + step;
+      const pMid = (pLow + pHigh) / 2;
+      const inBody = pMid >= bodyLow && pMid <= bodyHigh;
+      const distClose = 1 - Math.min(1, Math.abs(pMid - c.close) / span);
+      const jitter = 0.75 + ((seed * (r + 3) * 1.73) % 0.55);
+      const w = (inBody ? 1.55 : 0.65) * (0.65 + distClose * 0.85) * jitter;
+      weights.push({ pLow, pHigh, pMid, w, inBody });
+      wSum += w;
+    }
+
+    const fpRows = [];
+    let pocPrice = c.close;
+    let maxRowVol = -1;
+    let totalAsk = 0;
+    let totalBid = 0;
+
+    for (let r = 0; r < weights.length; r++) {
+      const row = weights[r];
+      const rowTotal = Math.max(1, Math.round((totalVol * row.w) / Math.max(0.0001, wSum)));
+      const relPos = r / Math.max(1, rowsN - 1); // 0=low, 1=high
+      const closeBias = isUp ? 0.54 + relPos * 0.24 : 0.44 - (1 - relPos) * 0.22;
+      const jitterSplit = (((r + 1) * seed * 3.17) % 0.16) - 0.08;
+      const askShare = Math.max(0.14, Math.min(0.86, closeBias + jitterSplit));
+      const askVol = Math.round(rowTotal * askShare);
+      const bidVol = Math.max(0, rowTotal - askVol);
+
+      totalAsk += askVol;
+      totalBid += bidVol;
+
+      if (rowTotal > maxRowVol) {
+        maxRowVol = rowTotal;
+        pocPrice = row.pMid;
+      }
+
+      fpRows.push({
+        priceLow: smartRound(row.pLow),
+        priceHigh: smartRound(row.pHigh),
+        priceMid: smartRound(row.pMid),
+        bidVol,
+        askVol,
+        totalVol: rowTotal,
+        delta: askVol - bidVol,
+        isImbalanceBuy: bidVol > 0 ? askVol >= bidVol * imbRatio : askVol > 10,
+        isImbalanceSell: askVol > 0 ? bidVol >= askVol * imbRatio : bidVol > 10,
+      });
+    }
+
+    return {
+      time: c.time,
+      realTime: c.time,
+      open: c.open,
+      high: c.high,
+      low: c.low,
+      close: c.close,
+      volume: c.volume,
+      fpRows,
+      fpMaxVol: Math.max(1, maxRowVol),
+      fpPocPrice: smartRound(pocPrice),
+      fpDelta: totalAsk - totalBid,
+      fpTotalAsk: totalAsk,
+      fpTotalBid: totalBid,
+    };
+  });
+
+  return {
+    bars,
+    realTimeMap,
+    isNonLinearTime: false,
+    rowsPerBar: rowsN,
+    imbalanceRatio: imbRatio,
+    displayMode,
+    showPoc,
+    showDelta,
+  };
+}
+
+/**
+ * 3. Session Volume Profile (SVP): horizontal volume histogram + POC + VAH/VAL per session
+ */
+export function buildSessionVolumeProfile(candles, options = {}) {
+  const {
+    rowCount = 24,
+    valueAreaPct = 70,
+    profileWidthPct = 38,
+    sessionGrouping = 'auto',
+    showPoc = true,
+    showValueArea = true,
+    splitUpDown = true,
+    gmtOffsetSeconds = 0,
+  } = options;
+
+  const realTimeMap = new Map();
+  if (!Array.isArray(candles) || candles.length === 0) {
+    return { bars: [], svpSessions: [], realTimeMap, isNonLinearTime: false };
+  }
+
+  const rowsN = Math.max(8, Math.min(60, Math.round(Number(rowCount) || 24)));
+  const vaPct = Math.max(10, Math.min(95, Number(valueAreaPct) || 70));
+  const rawSessions = splitIntoSessions(candles, gmtOffsetSeconds, sessionGrouping);
+
+  const svpSessions = rawSessions.map((sess) => {
+    const low = sess.low;
+    const high = Math.max(sess.low + 0.01, sess.high);
+    const step = (high - low) / rowsN;
+    const rows = Array.from({ length: rowsN }, (_, idx) => ({
+      priceLow: low + idx * step,
+      priceHigh: low + (idx + 1) * step,
+      priceMid: low + (idx + 0.5) * step,
+      upVol: 0,
+      downVol: 0,
+      totalVol: 0,
+    }));
+
+    let totalSessionVol = 0;
+    for (const c of sess.candles) {
+      const vol = Math.max(1, Number(c.volume) || Math.round((c.high - c.low) * 500 + 50));
+      const isUp = c.close >= c.open;
+      const startBin = Math.max(0, Math.min(rowsN - 1, Math.floor((c.low - low) / step)));
+      const endBin = Math.max(startBin, Math.min(rowsN - 1, Math.floor((c.high - low) / step)));
+      const touched = endBin - startBin + 1;
+      const perBin = vol / touched;
+      for (let b = startBin; b <= endBin; b++) {
+        if (isUp) rows[b].upVol += perBin;
+        else rows[b].downVol += perBin;
+        rows[b].totalVol += perBin;
+      }
+      totalSessionVol += vol;
+    }
+
+    let pocIdx = 0;
+    let maxRowVol = 0;
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i].totalVol > maxRowVol) {
+        maxRowVol = rows[i].totalVol;
+        pocIdx = i;
+      }
+    }
+
+    const { vahPrice, valPrice, vaSet } = computeValueArea(rows, pocIdx, totalSessionVol, vaPct, 'totalVol');
+
+    return {
+      key: sess.key,
+      startTime: sess.startTime,
+      endTime: sess.endTime,
+      low: smartRound(low),
+      high: smartRound(high),
+      pocPrice: smartRound(rows[pocIdx].priceMid),
+      pocIdx,
+      vahPrice,
+      valPrice,
+      maxRowVol: Math.max(1, maxRowVol),
+      totalVol: totalSessionVol,
+      vaIndices: vaSet,
+      rows,
+    };
+  });
+
+  const bars = candles.map((c) => {
+    realTimeMap.set(c.time, c.time);
+    return {
+      time: c.time,
+      realTime: c.time,
+      open: c.open,
+      high: c.high,
+      low: c.low,
+      close: c.close,
+      volume: c.volume,
+    };
+  });
+
+  return {
+    bars,
+    svpSessions,
+    realTimeMap,
+    isNonLinearTime: false,
+    rowCount: rowsN,
+    valueAreaPct: vaPct,
+    profileWidthPct: Math.max(15, Math.min(80, Number(profileWidthPct) || 38)),
+    sessionGrouping,
+    showPoc,
+    showValueArea,
+    splitUpDown,
+  };
+}
+
+/**
+ * 4. Time Price Opportunity (TPO / Market Profile)
+ */
+const TPO_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+
+export function buildTPO(candles, options = {}) {
+  const {
+    rowsCount = 22,
+    periodMinutes = 30,
+    valueAreaPct = 70,
+    ibPeriods = 2,
+    sessionGrouping = 'auto',
+    showCandles = true,
+    showLetters = true,
+    showPoc = true,
+    gmtOffsetSeconds = 0,
+  } = options;
+
+  const realTimeMap = new Map();
+  if (!Array.isArray(candles) || candles.length === 0) {
+    return { bars: [], tpoSessions: [], realTimeMap, isNonLinearTime: false };
+  }
+
+  const rowsN = Math.max(8, Math.min(48, Math.round(Number(rowsCount) || 22)));
+  const periodSec = Math.max(60, (Number(periodMinutes) || 30) * 60);
+  const ibCount = Math.max(1, Math.min(6, Math.round(Number(ibPeriods) || 2)));
+  const vaPct = Math.max(10, Math.min(95, Number(valueAreaPct) || 70));
+
+  const rawSessions = splitIntoSessions(candles, gmtOffsetSeconds, sessionGrouping);
+
+  const tpoSessions = rawSessions.map((sess) => {
+    const low = sess.low;
+    const high = Math.max(sess.low + 0.01, sess.high);
+    const step = (high - low) / rowsN;
+    const rows = Array.from({ length: rowsN }, (_, idx) => ({
+      priceLow: low + idx * step,
+      priceHigh: low + (idx + 1) * step,
+      priceMid: low + (idx + 0.5) * step,
+      letters: [],
+      count: 0,
+    }));
+
+    // Choose adaptive period divisor if session has very few or too many bars
+    const sessSpan = Math.max(periodSec, sess.endTime - sess.startTime + periodSec);
+    const estPeriods = sessSpan / periodSec;
+    const effectivePeriodSec =
+      estPeriods > 36
+        ? Math.ceil(sessSpan / 28)
+        : sess.candles.length >= 4 && estPeriods <= 2
+          ? Math.max(60, Math.floor(sessSpan / Math.min(16, sess.candles.length)))
+          : periodSec;
+
+    let ibHigh = -Infinity;
+    let ibLow = Infinity;
+    let totalTpos = 0;
+
+    for (let i = 0; i < sess.candles.length; i++) {
+      const c = sess.candles[i];
+      const pIdx = Math.min(
+        TPO_LETTERS.length - 1,
+        Math.max(0, Math.floor((c.time - sess.startTime) / effectivePeriodSec))
+      );
+      const letter = TPO_LETTERS[pIdx];
+
+      if (pIdx < ibCount) {
+        ibHigh = Math.max(ibHigh, c.high);
+        ibLow = Math.min(ibLow, c.low);
+      }
+
+      const startBin = Math.max(0, Math.min(rowsN - 1, Math.floor((c.low - low) / step)));
+      const endBin = Math.max(startBin, Math.min(rowsN - 1, Math.floor((c.high - low) / step)));
+      for (let b = startBin; b <= endBin; b++) {
+        // One letter per period per price level (authentic Market Profile rule)
+        if (!rows[b].letters.includes(letter)) {
+          rows[b].letters.push(letter);
+          rows[b].count++;
+          totalTpos++;
+        }
+      }
+    }
+
+    let pocIdx = 0;
+    let maxCount = 0;
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i].count > maxCount) {
+        maxCount = rows[i].count;
+        pocIdx = i;
+      }
+    }
+
+    const { vahPrice, valPrice, vaSet } = computeValueArea(rows, pocIdx, totalTpos, vaPct, 'count');
+
+    return {
+      key: sess.key,
+      startTime: sess.startTime,
+      endTime: sess.endTime,
+      low: smartRound(low),
+      high: smartRound(high),
+      pocPrice: smartRound(rows[pocIdx].priceMid),
+      pocIdx,
+      vahPrice,
+      valPrice,
+      ibHigh: Number.isFinite(ibHigh) ? smartRound(ibHigh) : smartRound(high),
+      ibLow: Number.isFinite(ibLow) ? smartRound(ibLow) : smartRound(low),
+      maxCount: Math.max(1, maxCount),
+      vaIndices: vaSet,
+      rows,
+    };
+  });
+
+  const bars = candles.map((c) => {
+    realTimeMap.set(c.time, c.time);
+    return {
+      time: c.time,
+      realTime: c.time,
+      open: c.open,
+      high: c.high,
+      low: c.low,
+      close: c.close,
+      volume: c.volume,
+    };
+  });
+
+  return {
+    bars,
+    tpoSessions,
+    realTimeMap,
+    isNonLinearTime: false,
+    rowsCount: rowsN,
+    periodMinutes,
+    valueAreaPct: vaPct,
+    ibPeriods: ibCount,
+    showCandles,
+    showLetters,
+    showPoc,
+  };
+}
+
+/**
+ * 5. Line Break (3-Line Break default): Japanese trend-reversal block chart
+ */
+export function buildLineBreak(candles, options = {}) {
+  const { lineCount = 3, source = 'close', stepSeconds = 86400 } = options;
+  const N = Math.max(1, Math.min(10, Math.round(Number(lineCount) || 3)));
+
+  if (!Array.isArray(candles) || candles.length === 0) {
+    return { bars: [], realTimeMap: new Map(), lineCount: N, isNonLinearTime: true };
+  }
+
+  const lines = [];
+  const c0 = candles[0];
+  let initOpen = c0.open;
+  let initClose = c0.close;
+  if (Math.abs(initClose - initOpen) < 1e-8) {
+    initClose = c0.high !== c0.open ? c0.high : c0.open + 0.01;
+  }
+  let dir = initClose >= initOpen ? 1 : -1;
+  lines.push({
+    open: initOpen,
+    close: initClose,
+    high: Math.max(initOpen, initClose),
+    low: Math.min(initOpen, initClose),
+    realTime: c0.time,
+    dir,
+  });
+
+  for (let i = 1; i < candles.length; i++) {
+    const c = candles[i];
+    const upCheck = source === 'hl' ? Math.max(c.high, c.close) : c.close;
+    const dnCheck = source === 'hl' ? Math.min(c.low, c.close) : c.close;
+    const last = lines[lines.length - 1];
+
+    const windowStart = Math.max(0, lines.length - N);
+    let minLowN = Infinity;
+    let maxHighN = -Infinity;
+    for (let k = windowStart; k < lines.length; k++) {
+      minLowN = Math.min(minLowN, lines[k].low);
+      maxHighN = Math.max(maxHighN, lines[k].high);
+    }
+
+    if (dir === 1) {
+      if (upCheck > last.high) {
+        const open = last.close;
+        const close = upCheck;
+        lines.push({
+          open,
+          close,
+          high: Math.max(open, close),
+          low: Math.min(open, close),
+          realTime: c.time,
+          dir: 1,
+        });
+      } else if (dnCheck < minLowN) {
+        const open = last.open;
+        const close = dnCheck;
+        dir = -1;
+        lines.push({
+          open,
+          close,
+          high: Math.max(open, close),
+          low: Math.min(open, close),
+          realTime: c.time,
+          dir: -1,
+        });
+      }
+    } else {
+      if (dnCheck < last.low) {
+        const open = last.close;
+        const close = dnCheck;
+        lines.push({
+          open,
+          close,
+          high: Math.max(open, close),
+          low: Math.min(open, close),
+          realTime: c.time,
+          dir: -1,
+        });
+      } else if (upCheck > maxHighN) {
+        const open = last.open;
+        const close = upCheck;
+        dir = 1;
+        lines.push({
+          open,
+          close,
+          high: Math.max(open, close),
+          low: Math.min(open, close),
+          realTime: c.time,
+          dir: 1,
+        });
+      }
+    }
+  }
+
+  const baseTime = candles[0].time;
+  const realTimeMap = new Map();
+  const bars = lines.map((ln, idx) => {
+    const syntheticTime = baseTime + idx * stepSeconds;
+    realTimeMap.set(syntheticTime, ln.realTime);
+    return {
+      time: syntheticTime,
+      realTime: ln.realTime,
+      open: smartRound(ln.open),
+      high: smartRound(ln.high),
+      low: smartRound(ln.low),
+      close: smartRound(ln.close),
+      lineDir: ln.dir,
+    };
+  });
+
+  return { bars, realTimeMap, lineCount: N, source, isNonLinearTime: true };
+}
+
+/**
+ * 6. Kagi Chart: Japanese trend/swing chart with thick Yang & thin Yin lines
+ */
+export function buildKagi(candles, options = {}) {
+  const {
+    reversalMode = 'atr', // 'atr' | 'pct' | 'fixed'
+    atrLength = 14,
+    pctValue = 1.0,
+    fixedAmount = 50,
+    stepSeconds = 86400,
+  } = options;
+
+  if (!Array.isArray(candles) || candles.length === 0) {
+    return { bars: [], realTimeMap: new Map(), reversalValue: 0, isNonLinearTime: true };
+  }
+
+  const latestClose = candles[candles.length - 1].close || 1;
+  const atrVal = calculateLatestATR(candles, Math.max(2, Number(atrLength) || 14));
+  const safePct = Math.max(0.05, Math.min(25, Number(pctValue) || 1.0));
+  let revAmount = atrVal;
+  if (reversalMode === 'fixed' && Number(fixedAmount) > 0) {
+    revAmount = Number(fixedAmount);
+  } else if (reversalMode === 'pct') {
+    revAmount = smartRound(Math.max(latestClose * (safePct / 100), latestClose * 0.0005));
+  }
+  revAmount = Math.max(revAmount, latestClose * 0.0003, 0.01);
+
+  const cols = [];
+  let dir = 0;
+  let colStart = candles[0].close;
+  let colEnd = candles[0].close;
+  let colTime = candles[0].time;
+  let lastShoulder = null; // Previous swing high
+  let lastWaist = null;    // Previous swing low
+  let isYang = candles[candles.length - 1].close >= candles[0].open;
+
+  for (let i = 1; i < candles.length; i++) {
+    const c = candles[i];
+    const p = c.close;
+
+    if (dir === 0) {
+      if (p >= colStart + revAmount) {
+        dir = 1;
+        colEnd = p;
+        colTime = c.time;
+        isYang = true;
+      } else if (p <= colStart - revAmount) {
+        dir = -1;
+        colEnd = p;
+        colTime = c.time;
+        isYang = false;
+      }
+      continue;
+    }
+
+    if (dir === 1) {
+      if (p > colEnd) {
+        colEnd = p;
+        colTime = c.time;
+        if (lastShoulder != null && p > lastShoulder) isYang = true;
+      } else if (p <= colEnd - revAmount) {
+        cols.push({
+          open: colStart,
+          close: colEnd,
+          high: Math.max(colStart, colEnd),
+          low: Math.min(colStart, colEnd),
+          realTime: colTime,
+          kagiDir: 1,
+          isYang,
+          shoulder: colEnd,
+        });
+        lastShoulder = colEnd;
+        dir = -1;
+        colStart = colEnd;
+        colEnd = p;
+        colTime = c.time;
+        if (lastWaist != null && p < lastWaist) isYang = false;
+      }
+    } else {
+      if (p < colEnd) {
+        colEnd = p;
+        colTime = c.time;
+        if (lastWaist != null && p < lastWaist) isYang = false;
+      } else if (p >= colEnd + revAmount) {
+        cols.push({
+          open: colStart,
+          close: colEnd,
+          high: Math.max(colStart, colEnd),
+          low: Math.min(colStart, colEnd),
+          realTime: colTime,
+          kagiDir: -1,
+          isYang,
+          waist: colEnd,
+        });
+        lastWaist = colEnd;
+        dir = 1;
+        colStart = colEnd;
+        colEnd = p;
+        colTime = c.time;
+        if (lastShoulder != null && p > lastShoulder) isYang = true;
+      }
+    }
+  }
+
+  if (dir === 0) {
+    dir = candles.at(-1).close >= candles[0].open ? 1 : -1;
+    colEnd = candles.at(-1).close;
+    colTime = candles.at(-1).time;
+  }
+  cols.push({
+    open: colStart,
+    close: colEnd,
+    high: Math.max(colStart, colEnd),
+    low: Math.min(colStart, colEnd),
+    realTime: colTime,
+    kagiDir: dir,
+    isYang,
+  });
+
+  const baseTime = candles[0].time;
+  const realTimeMap = new Map();
+  const bars = cols.map((col, idx) => {
+    const syntheticTime = baseTime + idx * stepSeconds;
+    realTimeMap.set(syntheticTime, col.realTime);
+    return {
+      time: syntheticTime,
+      realTime: col.realTime,
+      open: smartRound(col.open),
+      high: smartRound(col.high),
+      low: smartRound(col.low),
+      close: smartRound(col.close),
+      kagiDir: col.kagiDir,
+      isYang: col.isYang,
+      prevColClose: idx > 0 ? smartRound(cols[idx - 1].close) : smartRound(col.open),
+    };
+  });
+
+  return {
+    bars,
+    realTimeMap,
+    reversalValue: smartRound(revAmount),
+    reversalMode,
+    atrLength,
+    pctValue: safePct,
+    isNonLinearTime: true,
+  };
+}
+
+export function transformChartData(candles, chartType, options = {}) {
   if (chartType === 'renko') {
-    return buildRenko(candles, renkoSettings);
+    return buildRenko(candles, options);
   }
   if (chartType === 'point_and_figure') {
-    return buildPointAndFigure(candles, renkoSettings);
+    return buildPointAndFigure(candles, {
+      ...options,
+      ...(options?.point_and_figure || {}),
+    });
+  }
+  if (chartType === 'line_break') {
+    return buildLineBreak(candles, {
+      stepSeconds: options?.stepSeconds,
+      ...(options?.line_break || options || {}),
+    });
+  }
+  if (chartType === 'kagi') {
+    return buildKagi(candles, {
+      stepSeconds: options?.stepSeconds,
+      ...(options?.kagi || options || {}),
+    });
+  }
+  if (chartType === 'volume_candle') {
+    return buildVolumeCandles(candles, options?.volume_candle || options);
+  }
+  if (chartType === 'volume_footprint') {
+    return buildVolumeFootprint(candles, options?.volume_footprint || options);
+  }
+  if (chartType === 'session_volume_profile') {
+    return buildSessionVolumeProfile(candles, {
+      gmtOffsetSeconds: options?.gmtOffsetSeconds || 0,
+      ...(options?.session_volume_profile || options || {}),
+    });
+  }
+  if (chartType === 'tpo') {
+    return buildTPO(candles, {
+      gmtOffsetSeconds: options?.gmtOffsetSeconds || 0,
+      ...(options?.tpo || options || {}),
+    });
   }
   if (chartType === 'heikin_ashi') {
     return buildHeikinAshi(candles);

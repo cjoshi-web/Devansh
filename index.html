@@ -35,9 +35,9 @@
   </head>
   <body>
     <div id="app" class="app-shell">
-      <!-- Modern Frosted Command Header -->
+      <!-- Modern Frosted Command Header: Pinned Brand + Symbol Left, Scrollable Toolbar Right -->
       <header class="topbar" role="banner">
-        <div class="topbar-group">
+        <div class="topbar-pinned">
           <div class="brand-mark" aria-label="Devansh">
             <img class="brand-icon-img" src="/devansh-logo.jpg" alt="Devansh Logo" width="40" height="40" />
             <span class="brand-wordmark">Devansh</span>
@@ -56,7 +56,9 @@
             <span class="kbd-hint" aria-hidden="true">/</span>
             <span class="tv-icon tv-chevron" id="icon-symbol-chevron"></span>
           </button>
+        </div>
 
+        <div class="topbar-scroll-tools">
           <span id="mobile-topbar-price" class="mobile-topbar-price" aria-live="polite"></span>
 
           <div class="topbar-divider desktop-only-flex" aria-hidden="true"></div>
@@ -111,92 +113,92 @@
             <span class="tv-icon" id="icon-replay"></span>
             <span class="btn-label desktop-only-inline">Replay</span>
           </button>
-        </div>
 
-        <div class="topbar-actions">
-          <button
-            id="btn-layout"
-            class="tv-btn tv-tool-btn"
-            type="button"
-            title="Multi-Chart Split Layout"
-            aria-label="Multi-Chart Split Layout"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >
-            <span class="tv-icon" id="icon-layout"></span>
-            <span id="layout-label" class="btn-label desktop-only-inline">1x</span>
-            <span class="tv-icon tv-chevron desktop-only-inline" id="icon-layout-chevron"></span>
-          </button>
-          <button
-            id="btn-chart-settings"
-            class="tv-btn tv-icon-only desktop-only-flex"
-            type="button"
-            title="Chart & Renko Settings"
-            aria-label="Chart and Renko Settings"
-          >
-            <span class="tv-icon" id="icon-settings"></span>
-          </button>
-          <button
-            id="btn-fit-chart"
-            class="tv-btn tv-icon-only"
-            type="button"
-            title="Reset Chart View"
-            aria-label="Reset Chart View"
-          >
-            <span class="tv-icon" id="icon-fit"></span>
-          </button>
-          <button
-            id="btn-refresh"
-            class="tv-btn tv-icon-only"
-            type="button"
-            title="Refresh Market Data"
-            aria-label="Refresh Market Data"
-          >
-            <span class="tv-icon" id="icon-refresh"></span>
-          </button>
-          <button
-            id="btn-pwa-install"
-            class="tv-btn tv-btn-accent pwa-install-btn hidden"
-            type="button"
-            title="Install Devansh Web App"
-            aria-label="Install Devansh Web App"
-          >
-            <svg class="tv-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="7 10 12 15 17 10"></polyline>
-              <line x1="12" y1="15" x2="12" y2="3"></line>
-            </svg>
-            <span class="pwa-install-text">Install App</span>
-          </button>
-          <button
-            id="btn-appearance"
-            class="tv-btn tv-appearance-btn"
-            type="button"
-            title="Theme & Appearance Studio"
-            aria-label="Theme and Appearance Studio"
-          >
-            <span class="tv-icon" id="icon-appearance"></span>
-            <span class="btn-label desktop-only-inline">Themes</span>
-          </button>
-          <button
-            id="btn-fullscreen"
-            class="tv-btn tv-appearance-btn"
-            type="button"
-            title="Fullscreen Chart (F)"
-            aria-label="Toggle Fullscreen Chart"
-          >
-            <span class="tv-icon" id="icon-fullscreen"></span>
-            <span class="btn-label desktop-only-inline">Fullscreen</span>
-          </button>
-          <button
-            id="btn-theme-toggle"
-            class="tv-btn tv-icon-only"
-            type="button"
-            title="Toggle Light/Dark Theme"
-            aria-label="Toggle Light or Dark Theme"
-          >
-            <span class="tv-icon" id="icon-theme"></span>
-          </button>
+          <div class="topbar-actions">
+            <button
+              id="btn-layout"
+              class="tv-btn tv-tool-btn"
+              type="button"
+              title="Multi-Chart Split Layout"
+              aria-label="Multi-Chart Split Layout"
+              aria-haspopup="true"
+              aria-expanded="false"
+            >
+              <span class="tv-icon" id="icon-layout"></span>
+              <span id="layout-label" class="btn-label desktop-only-inline">1x</span>
+              <span class="tv-icon tv-chevron desktop-only-inline" id="icon-layout-chevron"></span>
+            </button>
+            <button
+              id="btn-chart-settings"
+              class="tv-btn tv-icon-only desktop-only-flex"
+              type="button"
+              title="Chart Type Settings"
+              aria-label="Chart Type Settings"
+            >
+              <span class="tv-icon" id="icon-settings"></span>
+            </button>
+            <button
+              id="btn-fit-chart"
+              class="tv-btn tv-icon-only"
+              type="button"
+              title="Reset Chart View"
+              aria-label="Reset Chart View"
+            >
+              <span class="tv-icon" id="icon-fit"></span>
+            </button>
+            <button
+              id="btn-refresh"
+              class="tv-btn tv-icon-only"
+              type="button"
+              title="Refresh Market Data"
+              aria-label="Refresh Market Data"
+            >
+              <span class="tv-icon" id="icon-refresh"></span>
+            </button>
+            <button
+              id="btn-pwa-install"
+              class="tv-btn tv-btn-accent pwa-install-btn hidden"
+              type="button"
+              title="Install Devansh Web App"
+              aria-label="Install Devansh Web App"
+            >
+              <svg class="tv-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span class="pwa-install-text">Install App</span>
+            </button>
+            <button
+              id="btn-appearance"
+              class="tv-btn tv-appearance-btn"
+              type="button"
+              title="Theme & Appearance Studio"
+              aria-label="Theme and Appearance Studio"
+            >
+              <span class="tv-icon" id="icon-appearance"></span>
+              <span class="btn-label desktop-only-inline">Themes</span>
+            </button>
+            <button
+              id="btn-fullscreen"
+              class="tv-btn tv-appearance-btn"
+              type="button"
+              title="Fullscreen Chart (F)"
+              aria-label="Toggle Fullscreen Chart"
+            >
+              <span class="tv-icon" id="icon-fullscreen"></span>
+              <span class="btn-label desktop-only-inline">Fullscreen</span>
+            </button>
+            <button
+              id="btn-theme-toggle"
+              class="tv-btn tv-icon-only"
+              type="button"
+              title="Toggle Light/Dark Theme"
+              aria-label="Toggle Light or Dark Theme"
+            >
+              <span class="tv-icon" id="icon-theme"></span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -332,7 +334,7 @@
         </button>
         <button type="button" id="mob-btn-settings" class="mobile-dock-btn">
           <span class="mobile-dock-icon" id="mob-icon-settings"></span>
-          <span class="mobile-dock-label">Brick Size</span>
+          <span class="mobile-dock-label">Settings</span>
         </button>
         <button type="button" id="mob-btn-appearance" class="mobile-dock-btn">
           <span class="mobile-dock-icon" id="mob-icon-appearance"></span>
@@ -398,6 +400,50 @@
           <span class="menu-left">
             <span class="tv-icon" id="menu-icon-pnf"></span>
             <span>Point &amp; Figure (X/O)</span>
+          </span>
+          <span class="menu-check" aria-hidden="true"></span>
+        </button>
+        <div class="menu-divider"></div>
+        <button type="button" class="menu-item" data-type="volume_candle" role="menuitem">
+          <span class="menu-left">
+            <span class="tv-icon" id="menu-icon-vol-candle"></span>
+            <span>Volume Candle</span>
+          </span>
+          <span class="menu-check" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="menu-item" data-type="volume_footprint" role="menuitem">
+          <span class="menu-left">
+            <span class="tv-icon" id="menu-icon-footprint"></span>
+            <span>Volume Footprint</span>
+          </span>
+          <span class="menu-check" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="menu-item" data-type="session_volume_profile" role="menuitem">
+          <span class="menu-left">
+            <span class="tv-icon" id="menu-icon-svp"></span>
+            <span>Session Volume Profile</span>
+          </span>
+          <span class="menu-check" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="menu-item" data-type="tpo" role="menuitem">
+          <span class="menu-left">
+            <span class="tv-icon" id="menu-icon-tpo"></span>
+            <span>Time Price Opportunity (TPO)</span>
+          </span>
+          <span class="menu-check" aria-hidden="true"></span>
+        </button>
+        <div class="menu-divider"></div>
+        <button type="button" class="menu-item" data-type="line_break" role="menuitem">
+          <span class="menu-left">
+            <span class="tv-icon" id="menu-icon-line-break"></span>
+            <span>Line Break</span>
+          </span>
+          <span class="menu-check" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="menu-item" data-type="kagi" role="menuitem">
+          <span class="menu-left">
+            <span class="tv-icon" id="menu-icon-kagi"></span>
+            <span>Kagi</span>
           </span>
           <span class="menu-check" aria-hidden="true"></span>
         </button>
@@ -523,7 +569,7 @@
       >
         <div class="sheet-handle" aria-hidden="true"></div>
         <div class="sheet-header">
-          <h2 id="settings-modal-title" class="sheet-title">Chart &amp; Renko Settings</h2>
+          <h2 id="settings-modal-title" class="sheet-title">Chart Type Settings</h2>
           <button type="button" class="tv-btn tv-icon-only modal-close" aria-label="Close settings">
             <span class="tv-icon close-icon-slot"></span>
           </button>

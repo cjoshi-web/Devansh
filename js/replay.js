@@ -129,6 +129,26 @@ export function createReplayController({
   let speedIdx = 1; // 1x default
   let replayIndex = 0; // Index inside activePane.fullRawCandles
   let playTimer = null;
+  let cutPointerDown = null;
+  let lastTouchCutTime = 0;
+  let replayScrollLocked = false;
+
+  function setReplayScrollEnabled(enabled) {
+    const pane = getActivePane?.();
+    const chart = pane?.chart;
+    if (!chart) return;
+    if (enabled && !replayScrollLocked) return;
+    if (!enabled && replayScrollLocked) return;
+    replayScrollLocked = !enabled;
+    chart.applyOptions({
+      handleScroll: {
+        mouseWheel: true,
+        pressedMouseMove: enabled,
+        horzTouchDrag: enabled,
+        vertTouchDrag: enabled,
+      },
+    });
+  }
 
   // Cache DOM refs inside #replay-bar
   function buildReplayBarDOM() {
@@ -242,7 +262,7 @@ export function createReplayController({
     jumpBtn?.classList.toggle('active', isSelectingCut);
 
     if (isSelectingCut) {
-      if (infoEl) infoEl.textContent = 'Click any bar on chart to cut';
+      if (infoEl) infoEl.textContent = 'Tap or click any bar to cut';
       if (scrubber && total > 15) {
         scrubber.min = '12';
         scrubber.max = String(total - 1);
@@ -283,12 +303,16 @@ export function createReplayController({
 
     if (boundContainer !== pane.containerEl) {
       if (boundContainer) {
+        boundContainer.removeEventListener('pointerdown', onContainerDown, { capture: true });
         boundContainer.removeEventListener('pointermove', onContainerMove);
+        boundContainer.removeEventListener('pointerup', onContainerUp, { capture: true });
         boundContainer.removeEventListener('click', onContainerClick, { capture: true });
       }
       boundContainer = pane.containerEl;
       if (boundContainer) {
+        boundContainer.addEventListener('pointerdown', onContainerDown, { capture: true });
         boundContainer.addEventListener('pointermove', onContainerMove);
+        boundContainer.addEventListener('pointerup', onContainerUp, { capture: true });
         boundContainer.addEventListener('click', onContainerClick, { capture: true });
       }
     }
@@ -311,15 +335,9 @@ export function createReplayController({
     cutPrimitive.setHover(true, x, label);
   }
 
-  function onContainerClick(e) {
-    if (!isSelectingCut) return;
+  function finishCutSelectionAtX(x) {
     const pane = getActivePane?.();
     if (!pane?.chart || !pane?.containerEl || !pane?.fullRawCandles?.length) return;
-    e.stopPropagation();
-    e.preventDefault();
-
-    const rect = pane.containerEl.getBoundingClientRect();
-    const x = e.clientX - rect.left;
     const logical = pane.chart.timeScale().coordinateToLogical(x);
     if (logical == null || !pane.renderedBars?.length) return;
 
@@ -335,9 +353,52 @@ export function createReplayController({
 
     isSelectingCut = false;
     isActive = true;
+    cutPointerDown = null;
     cutPrimitive.setHover(false);
-    if (boundContainer) boundContainer.style.cursor = '';
+    if (boundContainer) {
+      boundContainer.style.cursor = '';
+      boundContainer.style.touchAction = '';
+    }
+    setReplayScrollEnabled(true);
     applyCurrentCut();
+  }
+
+  function onContainerDown(e) {
+    if (!isSelectingCut) return;
+    cutPointerDown = { x: e.clientX, y: e.clientY, pointerType: e.pointerType };
+    onContainerMove(e);
+  }
+
+  function onContainerUp(e) {
+    if (!isSelectingCut || !cutPointerDown) return;
+    const dist = Math.hypot(e.clientX - cutPointerDown.x, e.clientY - cutPointerDown.y);
+    const pType = e.pointerType || cutPointerDown.pointerType;
+    cutPointerDown = null;
+    if (pType !== 'mouse' && dist < 18) {
+      const pane = getActivePane?.();
+      if (!pane?.containerEl) return;
+      e.stopPropagation();
+      e.preventDefault();
+      lastTouchCutTime = Date.now();
+      const rect = pane.containerEl.getBoundingClientRect();
+      finishCutSelectionAtX(e.clientX - rect.left);
+    }
+  }
+
+  function onContainerClick(e) {
+    if (Date.now() - lastTouchCutTime < 450) {
+      e.stopPropagation();
+      e.preventDefault();
+      return;
+    }
+    if (!isSelectingCut) return;
+    const pane = getActivePane?.();
+    if (!pane?.chart || !pane?.containerEl || !pane?.fullRawCandles?.length) return;
+    e.stopPropagation();
+    e.preventDefault();
+
+    const rect = pane.containerEl.getBoundingClientRect();
+    finishCutSelectionAtX(e.clientX - rect.left);
   }
 
   function enterCutSelection() {
@@ -351,7 +412,11 @@ export function createReplayController({
     isSelectingCut = true;
     isActive = true;
     attachCutPrimitive();
-    if (boundContainer) boundContainer.style.cursor = 'col-resize';
+    if (boundContainer) {
+      boundContainer.style.cursor = 'col-resize';
+      boundContainer.style.touchAction = 'none';
+    }
+    setReplayScrollEnabled(false);
     updateBarUI();
   }
 
@@ -371,14 +436,18 @@ export function createReplayController({
       return;
     }
 
-    const isBox = pane.chartType === 'renko' || pane.chartType === 'point_and_figure';
+    const isBox =
+      pane.chartType === 'renko' ||
+      pane.chartType === 'point_and_figure' ||
+      pane.chartType === 'line_break' ||
+      pane.chartType === 'kagi';
     if (!isBox) {
       replayIndex = Math.min(full.length - 1, replayIndex + 1);
       applyCurrentCut();
       return;
     }
 
-    // On Renko / P&F, step raw candles until a new brick forms (max 20 candles per tick)
+    // On Renko / P&F / Line Break / Kagi, step raw candles until a new brick forms (max 20 candles per tick)
     const prevLast = pane.renderedBars.at(-1);
     const prevCount = pane.renderedBars.length;
     const prevKey = prevLast ? `${prevLast.time}:${prevLast.close}:${prevLast.high}:${prevLast.low}` : '';
@@ -402,7 +471,11 @@ export function createReplayController({
     if (!full || !isActive || isSelectingCut) return;
     if (replayIndex <= 12) return;
 
-    const isBox = pane.chartType === 'renko' || pane.chartType === 'point_and_figure';
+    const isBox =
+      pane.chartType === 'renko' ||
+      pane.chartType === 'point_and_figure' ||
+      pane.chartType === 'line_break' ||
+      pane.chartType === 'kagi';
     if (!isBox) {
       replayIndex = Math.max(12, replayIndex - 1);
       applyCurrentCut();
@@ -470,8 +543,13 @@ export function createReplayController({
     pause();
     isSelectingCut = false;
     isActive = false;
+    cutPointerDown = null;
     cutPrimitive.setHover(false);
-    if (boundContainer) boundContainer.style.cursor = '';
+    if (boundContainer) {
+      boundContainer.style.cursor = '';
+      boundContainer.style.touchAction = '';
+    }
+    setReplayScrollEnabled(true);
     const pane = getActivePane?.();
     if (pane) onRestoreLive?.(pane);
     updateBarUI();

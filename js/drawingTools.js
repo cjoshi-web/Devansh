@@ -773,13 +773,12 @@ export function createDrawingManager({
   }
 
   // Hit-testing for selection, hover cursor, and handle dragging
-  function hitTest(x, y) {
+  function hitTest(x, y, threshold = 9) {
     const chart = getChart?.();
     const series = getSeries?.();
     if (!chart || !series || !drawingsVisible) return null;
     const timeScale = chart.timeScale();
     const list = getCurrentDrawings();
-    const threshold = 9;
 
     // Check from top-most (last drawn) to bottom
     for (let i = list.length - 1; i >= 0; i--) {
@@ -1052,7 +1051,10 @@ export function createDrawingManager({
       selectedId = null;
       updateSelectionBar();
     }
-    container.style.cursor = activeTool === 'cursor' ? '' : 'crosshair';
+    if (container) {
+      container.style.cursor = activeTool === 'cursor' ? '' : 'crosshair';
+      container.style.touchAction = activeTool === 'cursor' ? '' : 'none';
+    }
     toolbarEl?.querySelectorAll('[data-draw-tool]').forEach((b) => {
       b.classList.toggle('active', b.getAttribute('data-draw-tool') === activeTool);
     });
@@ -1248,6 +1250,10 @@ export function createDrawingManager({
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     if (!getChart?.() || !getSeries?.()) return;
 
+    if (e.pointerType !== 'mouse' && isOpen && !isPinned) {
+      setDrawerOpen(false);
+    }
+
     const { x, y } = getLocalCoords(e.clientX, e.clientY);
     const anchor = pixelToAnchor(x, y);
     if (!anchor) return;
@@ -1356,10 +1362,12 @@ export function createDrawingManager({
     }
 
     // 2. Cursor Mode: Check if user clicked on an existing drawing or handle
-    const hit = hitTest(x, y);
+    const hitRadius = e.pointerType === 'touch' ? 18 : 9;
+    const hit = hitTest(x, y, hitRadius);
     if (hit) {
       e.stopPropagation();
       setChartScrollEnabled(false);
+      if (container) container.style.touchAction = 'none';
       selectedId = hit.drawing.id;
       updateSelectionBar();
       dragState = {
@@ -1499,6 +1507,7 @@ export function createDrawingManager({
     if (dragState) {
       dragState = null;
       persistDrawings();
+      if (container) container.style.touchAction = activeTool === 'cursor' ? '' : 'none';
       setChartScrollEnabled(true);
       return;
     }
@@ -1523,6 +1532,9 @@ export function createDrawingManager({
       }
     }
 
+    if (container && activeTool === 'cursor') {
+      container.style.touchAction = '';
+    }
     setChartScrollEnabled(true);
   }
 
