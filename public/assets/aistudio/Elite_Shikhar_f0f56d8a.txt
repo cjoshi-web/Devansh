@@ -1,0 +1,2051 @@
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  ELITE SHIKHAR v1.0.0  —  RENKO SUPERTREND START MARKERS
+//  Original Renko engine, signal logic and existing features retained
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// CONTENTS: 1-11 Settings | Precomputed | Chart independence | Volume intensity | Candle mode | Helpers |
+//   Candle sources | Volume delta | Candle OHLC | Session / Master ATR | Renko engine | Kernel line | ATR line |
+//   Glow | Line plots | ADX + delta | RSI | Dashboard | Angle label + S/R | BUY/SELL signals
+// Naming: every variable starts with 'es' (Elite Shikhar). Example: esAtrLineTrail = trail of the ATR Line.
+//@version=6
+indicator('Elite Shikhar v1.0.0', shorttitle='ES', overlay=true, max_labels_count=500, max_lines_count=500, max_boxes_count=100,
+     max_bars_back=500, behind_chart=false)
+
+// Settings group names (shown as headings in the indicator settings panel)
+ES_GRP_SOURCE     = "🕯️ 1. Source Data Engine"
+ES_GRP_VOLUME     = "📊 12. Volume Pressure"
+ES_GRP_KERNEL     = "📈 5. Kernel Line"
+ES_GRP_ATR        = "🎯 4. Source-Based ATR"
+ES_GRP_RENKO_ST   = "〰️ 3. Renko Supertrend"
+ES_GRP_CLUSTER    = "🌈 13. SuperTrend Cluster Coloring"
+ES_GRP_RENKO_LINE = "➖ 2. Renko Line"
+ES_GRP_GLOW       = "🎨 6. Glow Engine"
+ES_GRP_SIGNAL     = "✅ 7. Signal Engine"
+ES_GRP_VDELTA     = "📊 8. Volume Delta"
+ES_GRP_VISUAL     = "🎨 9. Visual"
+ES_GRP_TRADE      = "✅ 10. Trade Decision"
+ES_GRP_PATTERN    = "🔍 11. Renko Patterns"
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  1. SOURCE DATA ENGINE
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// Pick the candle type. The Kernel Line and ATR Line are calculated from this candle's close.
+esShowSourceCandles = input.bool(false, "☑️ Show Source Candles", group=ES_GRP_SOURCE)
+esCandleType = input.string('📊 Chart Native — As Displayed', title='🕯️ Candle Type',
+     options=[
+          '📊 Chart Native — As Displayed',
+          '🚀 Fast — ZLEMA Candles',
+          '🚀 Fast — HMA Candles',
+          '🚀 Fast — TEMA Candles',
+          '🚀 Fast — SuperSmoother Candles',
+          '⚖️ Balanced — Heikin Ashi Candles',
+          '⚖️ Balanced — Linear Regression Candles',
+          '⚖️ Balanced — Linear Regression Heikin Ashi',
+          '⚖️ Balanced — Kernel Regression Candles',
+          '⚖️ Balanced — McGinley Dynamic Candles',
+          '⚖️ Balanced — JMA Candles',
+          '🎯 Adaptive — KAMA Candles',
+          '🎯 Adaptive — FRAMA Candles',
+          '🎯 Adaptive — VIDYA Candles',
+          '🕯️ Smooth — Median Candles',
+          '🕯️ Smooth — Smoothed Heikin Ashi Candles',
+          '🕯️ Smooth — T3 Candles'
+     ], group=ES_GRP_SOURCE)
+esCandleLength    = input.int(9, '📏 Candle Length', minval=2, maxval=50, group=ES_GRP_SOURCE)
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  6. RENKO LINE
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// Renko brick engine settings: master ATR, trade timeframe, brick size mode.
+esSessionAtrLength   = input.int(5, '📏 Session ATR Length', minval=1, maxval=50, group=ES_GRP_RENKO_LINE,
+     tooltip='ATR length used by Session ATR, Daily ATR and Source Candle ATR.')
+esMasterAtrSource    = input.string('⏰ Session ATR', '🎛️ Master ATR Source',
+     options=['📅 Daily ATR (Original)', '⏰ Session ATR', '✍️ Manual ATR', '🕯️ Source Candle ATR'], group=ES_GRP_RENKO_LINE)
+esManualMasterAtr    = input.float(100.0, '✍️ Manual Master ATR Value', minval=0.01, group=ES_GRP_RENKO_LINE)
+esMasterAtrTimeframe = input.timeframe('D', '📅 Master ATR Timeframe', group=ES_GRP_RENKO_LINE)
+esSessionHours       = input.float(6.0, '⏰ Session Hours', minval=1, maxval=24, step=0.25, group=ES_GRP_RENKO_LINE)
+esTradeTimeframe     = input.timeframe('30', '🕐 Trade Timeframe', group=ES_GRP_RENKO_LINE)
+esRenkoEngineMode    = input.string('📈 Chart Timeframe Based Renko', '⚙️ Renko Engine Mode',
+     options=['📈 Chart Timeframe Based Renko', '🧭 Trend Timeframe Based Renko'], group=ES_GRP_RENKO_LINE)
+esBrickSizeMode      = input.string('📏 ATR', '📊 Brick Size Mode',
+     options=['📏 ATR', '🌊 Volatility %', '🧱 Traditional', '📉 Percentage (Log)', '💯 Percentage (Fixed)', '🧠 Adaptive ATR%',
+     '🏦 Bank Nifty', '📈 Nifty', '🏛️ Sensex', '💼 Fin Nifty', '📊 Midcap Nifty', '🏢 Equity', '📅 Futures',
+     '🎯 Options', '💱 Forex', '🪙 Crypto', '🥇 Gold', '🥈 Silver', '🛢️ Crude Oil', '🔥 Natural Gas', '🔶 Copper'],
+     tooltip='Instrument entries (🏦 Bank Nifty ... 🔶 Copper) are intraday presets: the brick % is set automatically (Brick Value is ignored). ATR / Volatility % / Traditional / Percentage work exactly as before. 🧠 Adaptive ATR% = median 5-minute ATR% of the last 20 sessions x K (see Adaptive K), locked for the session.',
+     group=ES_GRP_RENKO_LINE)
+esBrickTradeStyle    = input.string('⚡ Intraday', '🎯 Trade Style (for instrument presets)',
+     options=['⚡ Intraday', '📆 Short Term', '🗓️ Medium Term', '🏔️ Positional'],
+     tooltip='Used only when Brick Size Mode is an instrument preset (🏦 Bank Nifty ... 🔶 Copper). Picks the brick % for that style.',
+     group=ES_GRP_RENKO_LINE)
+esPresetAutoScale    = input.bool(true, '⏱️ Auto-scale Presets by Timeframe', group=ES_GRP_RENKO_LINE,
+     tooltip='ON = brick % grows with the timeframe (1m-15m x1.5, 30m x2, 1H x3, 4H x5, Daily x8, Weekly+ x16) so bricks are not too small / whipsawy.')
+esAdaptiveK          = input.string('⚖️ Balanced (1.00)', '🧠 Adaptive K (for Adaptive ATR%)',
+     options=['🚀 Fast (0.75)', '⚖️ Balanced (1.00)', '🌊 Smooth (1.25)'],
+     tooltip='Brick % = median 5-minute ATR% of the last 20 sessions x K. Fast = more bricks, Smooth = fewer bricks.',
+     group=ES_GRP_RENKO_LINE)
+esBrickValue         = input.float(30.0, '📊 Brick Value', minval=0.01, step=0.01, group=ES_GRP_RENKO_LINE)
+esVolPctDivisor      = input.float(12.0, '🔢 Volatility % Divisor', minval=2.0, maxval=48.0, step=1.0,
+     group=ES_GRP_RENKO_LINE)
+esAutoTickFloor      = input.bool(true, '📉 Auto Tick Floor', group=ES_GRP_RENKO_LINE)
+esMaxBricksPerBar    = input.int(30, '🔢 Max Bricks Per Candle', minval=1, maxval=500, group=ES_GRP_RENKO_LINE)
+esSingleBrickPerBar  = input.bool(true, '🧱 Original Mode: 1 Brick per Bar', group=ES_GRP_RENKO_LINE)
+esReversalBricks     = input.int(2, '🔄 Reversal Bricks', minval=1, maxval=5, group=ES_GRP_RENKO_LINE,
+     tooltip='Bricks of opposite move needed (from the last brick close) before the Renko turns. 2 = standard Renko (default): price must move 2 bricks against the trend to reverse. 1 = old behaviour (reverses after 1 brick). Continuation bricks always need 1 brick.')
+esRoundBrick         = input.bool(true, '🔢 Round ATR Brick Size to Nice Value', group=ES_GRP_RENKO_LINE,
+     tooltip='ON = the ATR brick size is rounded to the nearest nice value (1, 1.5, 2, 2.5, 3, 4, 5, 6, 8 x 10^n) and aligned to the tick size, so it changes in steps instead of every day. OFF = exact ATR value. Works in 📏 ATR brick mode only. The dashboard shows the raw (unrounded) value too.')
+esShowRenkoLine      = input.bool(true, "☑️ Show Renko Line", group=ES_GRP_RENKO_LINE)
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  5. RENKO SUPERTREND
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// Supertrend that is calculated on Renko bricks (settings).
+// Renko Supertrend visibility toggle (enabled by default).
+esShowRenkoSupertrend = input.bool(true, "☑️ Show Renko Supertrend", group=ES_GRP_RENKO_ST)
+esRenkoStAtrLength    = input.int(2, '〰️ Supertrend ATR', minval=1, group=ES_GRP_RENKO_ST)
+esRenkoStMultiplier   = input.float(1.0, '✖️ Supertrend Multiplier', minval=0.1, step=0.1, group=ES_GRP_RENKO_ST)
+esRenkoStFillTransp    = input.int(80, '🌫️ Trend Fill Transparency', minval=0, maxval=100, group=ES_GRP_RENKO_ST)
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  4. ATR ENGINE
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// Settings for the ATR trailing line: distance, flip buffer and profit tightening.
+esShowAtrLine          = input.bool(false, "☑️ Show ATR Line", group=ES_GRP_ATR)
+esAtrTimeframe         = input.timeframe("", "🕐 Trend Timeframe", group=ES_GRP_ATR)
+esAtrKeyStatic         = input.float(2.0, "🔑 Key Value (Static)", minval=0.1, maxval=10, step=0.1, group=ES_GRP_ATR)
+esAtrPeriod            = input.int(14, "📊 ATR Period", minval=1, maxval=100, group=ES_GRP_ATR)
+esSrcAtrMultiplier   = input.float(1.0, '✖️ Source ATR Multiplier', minval=0.1, step=0.1, group=ES_GRP_ATR,
+     tooltip='Used only when Master ATR Source = Source Candle ATR. Brick size = ATR of the selected candle x this value.')
+esAtrUseRatioMult      = input.bool(false, "🎯 Use SD Multiplier", group=ES_GRP_ATR)
+esAtrRatioLength       = input.int(100, "📊 StDev Length", minval=1, maxval=150, group=ES_GRP_ATR)
+esAtrBaseMult          = input.float(2.5, "🔢 Base Multiplier", minval=0.0, maxval=10, step=0.1, group=ES_GRP_ATR)
+esAtrFlipBufferPct     = input.float(15.0, "🛡️ Flip Buffer (% of ATR)", minval=0.0, maxval=100.0, step=1.0,
+     group=ES_GRP_ATR)
+esAtrTight1At          = input.float(2.0, "🔧 Tighten 1 at (ATR profit)", group=ES_GRP_ATR)
+esAtrTight1Factor      = input.float(0.7, "🔧 Tighten 1 factor", group=ES_GRP_ATR)
+esAtrTight2At          = input.float(4.0, "🔧 Tighten 2 at (ATR profit)", group=ES_GRP_ATR)
+esAtrTight2Factor      = input.float(0.5, "🔧 Tighten 2 factor", group=ES_GRP_ATR)
+esBandNearStrength     = input.int(70, "🔆 Highlighting Strength (max fade)", minval=1, maxval=99, group=ES_GRP_ATR)
+esBandEdgeTransparency = input.int(92, "🌫️ Far Edge Transparency", minval=50, maxval=99, group=ES_GRP_ATR)
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  3. KERNEL LINE
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// Settings for the kernel-regression smoothing line.
+esKernelType = input.string("EMA", "🧮 Kernel Type",
+     options=[
+          "EMA",
+          "SMA",
+          "WMA",
+          "HMA",
+          "RMA",
+          "VWMA",
+          "LSMA",
+          "ALMA",
+          "DEMA",
+          "TEMA",
+          "ZLEMA",
+          "T3",
+          "KAMA",
+          "McGinley",
+          "TMA",
+          "SuperSmoother",
+          "JMA",
+          "FRAMA",
+          "VIDYA",
+          "Median",
+          "Triangular",
+          "Gaussian",
+          "Epanechnikov",
+          "Logistic",
+          "Log Logistic",
+          "Cosine",
+          "Sinc",
+          "Laplace",
+          "Quartic",
+          "Parabolic",
+          "Exponential",
+          "Silverman",
+          "Cauchy",
+          "Tent",
+          "Wave",
+          "Power",
+          "Morters"
+     ], group=ES_GRP_KERNEL)
+esKernelBandwidth = input.int(10, "📏 Bandwidth", 1, group=ES_GRP_KERNEL)
+esShowKernelLine  = input.bool(false, "☑️ Show Kernel Line", group=ES_GRP_KERNEL)
+esShowKernel2     = input.bool(false, "☑️ Show 2nd Kernel Line + Crossover", group=ES_GRP_KERNEL)
+esKernel2Bandwidth = input.int(30, "📏 2nd Line Bandwidth", 1, group=ES_GRP_KERNEL)
+esShowKernelCross = input.bool(false, "✖️ Show Crossover Markers", group=ES_GRP_KERNEL)
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  7. GLOW ENGINE
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// Colour glow around one selected line, with volume / volatility shading.
+esGlowLineSelect      = input.string("— None —", "🎨 Glow Line",
+     options=["— None —", "📈 Kernel Line", "🎯 ATR Line", "〰️ Renko ST", "➖ Renko Line"], group=ES_GRP_GLOW)
+esBandDistanceMult    = input.float(0.9, "📐 Band Distance Multiplier", minval=0.5, maxval=10, step=0.1,
+     group=ES_GRP_GLOW)
+esShowVolatilityGlow  = input.bool(false, "🌈 Volatility Glow (ATR Band)", group=ES_GRP_GLOW)
+esShowVolumeLineColor = input.bool(false, "🌈 Volume-Based Line Color", group=ES_GRP_GLOW)
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  8. SIGNAL ENGINE
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// Choose which line produces the BUY / SELL signals.
+esSignalLineSelect = input.string("— None —", "🔔 Signal Line",
+     options=["— None —", "📈 Kernel Line", "🎯 ATR Line", "〰️ Renko ST", "➖ Renko Line"], group=ES_GRP_SIGNAL)
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  9. VOLUME DELTA
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// Optional volume-delta candles (needs a chart timeframe under 15 minutes).
+esShowVolumeDeltaCandles = input.bool(false, "📊 Show Volume Delta Candles", group=ES_GRP_VDELTA)
+esShowMaxVolumeDash      = input.bool(false, "💠 Show Max Volume Price Dash", group=ES_GRP_VDELTA)
+esShowVolumeDeltaDetails = input.bool(false, "📋 Show Details", group=ES_GRP_VDELTA)
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  10. VISUAL
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// Colours, line width and dashboard position.
+esBullColor     = input.color(color.rgb(0, 188, 212), "🎨 Bullish Color", group=ES_GRP_VISUAL)
+esBearColor     = input.color(color.rgb(255, 152, 0), "🎨 Bearish Color", group=ES_GRP_VISUAL)
+esLineWidth     = input.int(1, "📏 Line Width", 1, 5, group=ES_GRP_VISUAL)
+esShowDashboard = input.bool(false, "📊 Show Dashboard", group=ES_GRP_VISUAL)
+esTablePosition = input.string("↘️ Bottom Right", "📍 Position",
+     options=["↗️ Top Right","↖️ Top Left","↘️ Bottom Right","↙️ Bottom Left","➡️ Middle Right"], group=ES_GRP_VISUAL)
+esTableTextSize = input.string("Normal", "🔤 Text Size", options=["Tiny","Small","Normal","Large"], group=ES_GRP_VISUAL)
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  11. TRADE DECISION
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// ADX, delta, support/resistance and angle label settings.
+esAdxLength             = input.int(14, "📊 ADX Length", minval=1, group=ES_GRP_TRADE)
+esRsiLength             = input.int(14, "📊 RSI Length", minval=1, group=ES_GRP_TRADE)
+esDeltaLookback         = input.int(14, "📊 Delta Lookback", minval=1, maxval=100, group=ES_GRP_TRADE)
+esDeltaUseLowerTf       = input.bool(false, "⏱ Dashboard Δ%: use lower-timeframe volume (slower)", group=ES_GRP_TRADE,
+     tooltip="OFF (default) = Δ% is calculated from the chart candles, fast. ON = Δ% is built from 1-minute intrabar data, more exact but it loads a lot of extra history and makes the script slow on intraday charts.")
+esShowSupportResistance = input.bool(false, "🎯 Show Support/Resistance", group=ES_GRP_TRADE)
+esSrLeftBars            = input.int(15, "🔍 S/R Left Bars",  minval=1, maxval=100, group=ES_GRP_TRADE)
+esSrRightBars           = input.int(15, "🔍 S/R Right Bars", minval=1, maxval=100, group=ES_GRP_TRADE)
+esSrMaxLevels           = input.int(3, "🔢 S/R Max Levels per Side", minval=1, maxval=10, group=ES_GRP_TRADE)
+esSrMergeAtr            = input.float(0.5, "🧲 S/R Merge Distance (x ATR)", minval=0.05, step=0.05, group=ES_GRP_TRADE)
+esSrUseZone             = input.bool(false, "🟦 S/R Show Zone Box", group=ES_GRP_TRADE)
+esSrZoneAtr             = input.float(0.15, "📐 S/R Zone Half-Width (x ATR)", minval=0.01, step=0.01, group=ES_GRP_TRADE)
+esSrShowTouches         = input.bool(false, "🔁 S/R Show Touch Count", group=ES_GRP_TRADE)
+esSrShowHtf             = input.bool(false, "🕐 S/R Show Higher-Timeframe Pivots", group=ES_GRP_TRADE)
+esSrHtfTf               = input.timeframe("60", "🕐 S/R HTF Timeframe", group=ES_GRP_TRADE)
+esSrHtfBars             = input.int(5, "🔍 S/R HTF Pivot Bars", minval=1, maxval=50, group=ES_GRP_TRADE)
+esSrShowPrev            = input.bool(false, "📅 S/R Show Prev Day / Week / Month High-Low", group=ES_GRP_TRADE)
+esShowAngleLabel        = input.bool(false, "📐 Show Angle Label", group=ES_GRP_TRADE)
+esAngleLabelSize        = input.string("Normal", "🔤 Label Size", options=["Tiny","Small","Normal","Large","Huge"],
+     group=ES_GRP_TRADE)
+
+// ── 12. Renko Patterns (uses the same Renko bricks as the Renko Line / Supertrend) ──
+esPatOn          = input.bool(false, "✅ Pattern Identification ON", group=ES_GRP_PATTERN)
+esPatMode        = input.string("All Patterns", "🎯 Pattern to run", group=ES_GRP_PATTERN,
+     options=["All Patterns", "One-Back", "Two-Back", "Swing Breakout", "Weak Breakout", "Zigzag", "Multi-Brick", "Impulsive Swing Extension", "Corrective Swing Extension", "One-Back Extension", "Two-Back Extension", "Strike Back", "Swing Engulfing", "123 Pullback", "Range Breakout", "Failed Breakout", "Brick Cluster", "Rectangle / Box"])
+esPatMinTrend    = input.int(3, "Pullback: min trend bricks before pullback", minval=2, group=ES_GRP_PATTERN)
+esPatUseStFilter = input.bool(false, "Pullback: Supertrend must agree", group=ES_GRP_PATTERN)
+esPatWeakBricks  = input.int(1, "Weak Breakout: max bricks beyond swing", minval=1, group=ES_GRP_PATTERN)
+esPatZigN        = input.int(4, "Zigzag: consecutive 1-brick legs", minval=2, group=ES_GRP_PATTERN)
+esPatMultiN      = input.int(5, "Multi-Brick: bricks in one direction", minval=3, group=ES_GRP_PATTERN)
+esPatImpMult     = input.float(1.5, "Impulsive: leg size vs previous same-dir leg (x)", minval=1.0, step=0.1, group=ES_GRP_PATTERN)
+esPatStrikeMin   = input.int(3, "Strike Back: min previous leg bricks", minval=2, group=ES_GRP_PATTERN)
+esPatEngMin      = input.int(2, "Engulfing: min previous leg bricks", minval=2, group=ES_GRP_PATTERN)
+esPatFailN       = input.int(3, "Failed Breakout: bricks allowed to fail", minval=1, group=ES_GRP_PATTERN)
+esPatRbN         = input.int(10, "Range Breakout: range bricks (lookback)", minval=4, maxval=25, group=ES_GRP_PATTERN)
+esPatRbH         = input.int(4, "Range Breakout: max range height (bricks)", minval=1, group=ES_GRP_PATTERN)
+esPatClN         = input.int(8, "Cluster: lookback bricks", minval=4, maxval=25, group=ES_GRP_PATTERN)
+esPatClH         = input.int(2, "Cluster: max height (bricks)", minval=1, group=ES_GRP_PATTERN)
+esPatBoxN        = input.int(12, "Box: lookback bricks", minval=6, maxval=25, group=ES_GRP_PATTERN)
+esPatBoxH        = input.int(4, "Box: max height (bricks)", minval=2, group=ES_GRP_PATTERN)
+esPatShowLegend  = input.bool(false, "Show Pattern Legend", group=ES_GRP_PATTERN)
+esPatBullCol     = input.color(color.rgb(0, 150, 136), "Pattern Bull Label Color", group=ES_GRP_PATTERN)
+esPatBearCol     = input.color(color.rgb(244, 67, 54), "Pattern Bear Label Color", group=ES_GRP_PATTERN)
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  2. VOLUME PRESSURE
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// Optional: candle opacity follows relative volume (stronger volume = stronger colour).
+esShowVolumeCandle     = input.bool(false, "🔊 Show Volume Candle", group=ES_GRP_VOLUME)
+esVolLookback          = input.int(6,  "📊 Volume Lookback Bars", minval=1, maxval=500, group=ES_GRP_VOLUME)
+esVolHighlightStrength = input.int(70, "🔆 Highlighting Strength", minval=1, maxval=99, group=ES_GRP_VOLUME)
+esVolSmoothing         = input.int(4,  "🎨 Volume HMA Smoothing", minval=1, maxval=20, group=ES_GRP_VOLUME)
+esVolumeGlowOn  = esShowVolumeCandle
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  5A. SUPERTREND CLUSTER COLORING (moved to the end of the settings)
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// Five-member weighted SuperTrend cluster. This engine affects candle colour only;
+// it does NOT change Elite Shikhar Renko direction, BUY/SELL signals or alerts.
+esUseClusterColor = input.bool(true, '☑️ Enable Cluster Candle Coloring', group=ES_GRP_CLUSTER)
+esClusterNeutralColor = input.color(color.orange, '🟠 Neutral Color', group=ES_GRP_CLUSTER)
+esClusterBullColor = input.color(color.lime, '🟢 Cluster Bull Color', group=ES_GRP_CLUSTER)
+esClusterBearColor = input.color(color.rgb(247, 82, 95), '🔴 Cluster Bear Color', group=ES_GRP_CLUSTER)
+// SuperTrend 1..5: ATR length / factor / source smoothing / smoothing length / weight.
+esClAtr1 = input.int(7, '〰️ ST1 ATR', minval=1, group=ES_GRP_CLUSTER, inline='cl1')
+esClFac1 = input.float(1.5, '✖️ Factor', minval=0.01, step=0.01, group=ES_GRP_CLUSTER, inline='cl1')
+esClMa1 = input.string('EMA', '📐 MA', options=['SMA','EMA','LSMA','WMA','HMA','RMA'], group=ES_GRP_CLUSTER, inline='cl1m')
+esClLen1 = input.int(3, '📏 Length', minval=1, group=ES_GRP_CLUSTER, inline='cl1m')
+esClW1 = input.float(1.0, '⚖️ ST1 Weight', minval=0.0, step=0.1, group=ES_GRP_CLUSTER)
+esClAtr2 = input.int(10, '〰️ ST2 ATR', minval=1, group=ES_GRP_CLUSTER, inline='cl2')
+esClFac2 = input.float(2.0, '✖️ Factor', minval=0.01, step=0.01, group=ES_GRP_CLUSTER, inline='cl2')
+esClMa2 = input.string('EMA', '📐 MA', options=['SMA','EMA','LSMA','WMA','HMA','RMA'], group=ES_GRP_CLUSTER, inline='cl2m')
+esClLen2 = input.int(5, '📏 Length', minval=1, group=ES_GRP_CLUSTER, inline='cl2m')
+esClW2 = input.float(1.0, '⚖️ ST2 Weight', minval=0.0, step=0.1, group=ES_GRP_CLUSTER)
+esClAtr3 = input.int(14, '〰️ ST3 ATR', minval=1, group=ES_GRP_CLUSTER, inline='cl3')
+esClFac3 = input.float(2.5, '✖️ Factor', minval=0.01, step=0.01, group=ES_GRP_CLUSTER, inline='cl3')
+esClMa3 = input.string('SMA', '📐 MA', options=['SMA','EMA','LSMA','WMA','HMA','RMA'], group=ES_GRP_CLUSTER, inline='cl3m')
+esClLen3 = input.int(8, '📏 Length', minval=1, group=ES_GRP_CLUSTER, inline='cl3m')
+esClW3 = input.float(1.2, '⚖️ ST3 Weight', minval=0.0, step=0.1, group=ES_GRP_CLUSTER)
+esClAtr4 = input.int(21, '〰️ ST4 ATR', minval=1, group=ES_GRP_CLUSTER, inline='cl4')
+esClFac4 = input.float(3.0, '✖️ Factor', minval=0.01, step=0.01, group=ES_GRP_CLUSTER, inline='cl4')
+esClMa4 = input.string('WMA', '📐 MA', options=['SMA','EMA','LSMA','WMA','HMA','RMA'], group=ES_GRP_CLUSTER, inline='cl4m')
+esClLen4 = input.int(13, '📏 Length', minval=1, group=ES_GRP_CLUSTER, inline='cl4m')
+esClW4 = input.float(1.4, '⚖️ ST4 Weight', minval=0.0, step=0.1, group=ES_GRP_CLUSTER)
+esClAtr5 = input.int(34, '〰️ ST5 ATR', minval=1, group=ES_GRP_CLUSTER, inline='cl5')
+esClFac5 = input.float(4.0, '✖️ Factor', minval=0.01, step=0.01, group=ES_GRP_CLUSTER, inline='cl5')
+esClMa5 = input.string('HMA', '📐 MA', options=['SMA','EMA','LSMA','WMA','HMA','RMA'], group=ES_GRP_CLUSTER, inline='cl5m')
+esClLen5 = input.int(21, '📏 Length', minval=1, group=ES_GRP_CLUSTER, inline='cl5m')
+esClW5 = input.float(1.6, '⚖️ ST5 Weight', minval=0.0, step=0.1, group=ES_GRP_CLUSTER)
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  PRECOMPUTED
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// Values derived from the inputs. They are used all over the script.
+// Brick % presets: Instrument (Brick Size Mode dropdown) x Trade Style. A preset behaves like Percentage (Fixed).
+// Order: Intraday, Short Term, Medium Term, Positional.
+esPickStyle(_idx, _a, _b, _c, _d) => _idx == 0 ? _a : _idx == 1 ? _b : _idx == 2 ? _c : _d
+
+int esPresetStyleIdx         = switch esBrickTradeStyle
+    '⚡ Intraday'     => 0
+    '📆 Short Term'   => 1
+    '🗓️ Medium Term' => 2
+    => 3
+float esPresetBase           = switch esBrickSizeMode
+    '🏦 Bank Nifty'    => esPickStyle(esPresetStyleIdx, 0.08, 0.10, 0.12, 0.15)
+    '📈 Nifty'         => esPickStyle(esPresetStyleIdx, 0.05, 0.07, 0.085, 0.10)
+    '🏛️ Sensex'        => esPickStyle(esPresetStyleIdx, 0.05, 0.07, 0.085, 0.10)
+    '💼 Fin Nifty'     => esPickStyle(esPresetStyleIdx, 0.07, 0.10, 0.12, 0.14)
+    '📊 Midcap Nifty'  => esPickStyle(esPresetStyleIdx, 0.07, 0.10, 0.12, 0.14)
+    '🏢 Equity'        => esPickStyle(esPresetStyleIdx, 0.15, 0.25, 1.0, 2.0)
+    '📅 Futures'       => esPickStyle(esPresetStyleIdx, 0.15, 0.25, 0.50, 1.0)
+    '🎯 Options'       => esPickStyle(esPresetStyleIdx, 3.0, 3.5, 4.0, 5.0)
+    '💱 Forex'         => esPickStyle(esPresetStyleIdx, 0.04, 0.08, 0.16, 0.32)
+    '🪙 Crypto'        => esPickStyle(esPresetStyleIdx, 0.20, 0.40, 0.80, 1.60)
+    '🥇 Gold'          => esPickStyle(esPresetStyleIdx, 0.07, 0.14, 0.28, 0.56)
+    '🥈 Silver'        => esPickStyle(esPresetStyleIdx, 0.12, 0.24, 0.48, 0.96)
+    '🛢️ Crude Oil'     => esPickStyle(esPresetStyleIdx, 0.12, 0.24, 0.48, 0.96)
+    '🔥 Natural Gas'   => esPickStyle(esPresetStyleIdx, 0.25, 0.50, 1.0, 2.0)
+    '🔶 Copper'        => esPickStyle(esPresetStyleIdx, 0.09, 0.18, 0.36, 0.72)
+    => na
+// Timeframe the Renko is built on (chart, or the Trend Timeframe in Trend TF mode).
+int   esPresetTfSecs         = esRenkoEngineMode == '📈 Chart Timeframe Based Renko' ? timeframe.in_seconds() : timeframe.in_seconds(esAtrTimeframe)
+float esPresetTfMult         = not esPresetAutoScale ? 1.0
+     : esPresetTfSecs <= 900 ? 1.5 : esPresetTfSecs <= 1800 ? 2.0
+     : esPresetTfSecs <= 3600 ? 3.0 : esPresetTfSecs <= 14400 ? 5.0 : esPresetTfSecs <= 86400 ? 8.0 : 16.0
+float esPresetPct            = esPresetBase * esPresetTfMult
+bool esIsPresetMode          = not na(esPresetPct)
+int esMaxBricks              = esSingleBrickPerBar ? 1 : esMaxBricksPerBar
+esGreenBgColor               = color.new(color.green, 40)
+esRedBgColor                 = color.new(color.red, 40)
+var color ES_HIDE_BARS_COLOR = color.new(color.black, 100)
+
+esVolumeDeltaEnabled = esShowVolumeDeltaCandles and timeframe.in_seconds(timeframe.period) < 900
+
+esSignalLineId = esSignalLineSelect == "— None —" ? 0 : esSignalLineSelect == "📈 Kernel Line" ? 1
+     : esSignalLineSelect == "🎯 ATR Line" ? 2 : esSignalLineSelect == "〰️ Renko ST" ? 3 : 4
+esGlowLineId   = esGlowLineSelect == "— None —" ? 0 : esGlowLineSelect == "📈 Kernel Line" ? 1
+     : esGlowLineSelect == "🎯 ATR Line" ? 2 : esGlowLineSelect == "〰️ Renko ST" ? 3 : 4
+
+esRenkoEnabled = esShowRenkoLine or esShowRenkoSupertrend or esSignalLineId == 3 or esSignalLineId == 4
+     or esGlowLineId == 3 or esGlowLineId == 4 or esShowDashboard
+esAtrEnabled   = esShowAtrLine or esSignalLineId == 2 or esGlowLineId == 2 or esShowDashboard
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  CHART INDEPENDENCE
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// Reads the standard OHLCV data so the chart type (Renko, Heikin Ashi etc.) does not distort the maths.
+esStdTicker = ticker.standard(syminfo.tickerid)
+
+// 🧠 Adaptive ATR%: 5-minute ATR% -> average per session -> median of the last 20 completed sessions x K.
+// The % is fixed at the start of each session, so it does not change during the day. (Needs 5-minute history.)
+bool  esIsAdaptiveMode       = esBrickSizeMode == '🧠 Adaptive ATR%'
+float esAdaptiveKval         = switch esAdaptiveK
+    '🚀 Fast (0.75)'   => 0.75
+    '🌊 Smooth (1.25)' => 1.25
+    => 1.0
+float esAdaptiveAtrPct5      = na
+if esIsAdaptiveMode
+    esAdaptiveAtrPct5 := request.security(esStdTicker, '5', ta.atr(14) / close * 100, lookahead=barmerge.lookahead_off)
+var array<float> esAdaptiveSessions = array.new_float(0)
+var float esAdaptiveSum      = 0.0
+var int   esAdaptiveCnt      = 0
+var float esAdaptiveLocked   = na
+if timeframe.change('D')
+    if esAdaptiveCnt > 0
+        array.push(esAdaptiveSessions, esAdaptiveSum / esAdaptiveCnt)
+        if array.size(esAdaptiveSessions) > 20
+            array.shift(esAdaptiveSessions)
+    esAdaptiveSum := 0.0
+    esAdaptiveCnt := 0
+    esAdaptiveLocked := array.size(esAdaptiveSessions) > 0 ? array.median(esAdaptiveSessions) * esAdaptiveKval : na
+if not na(esAdaptiveAtrPct5)
+    esAdaptiveSum += esAdaptiveAtrPct5
+    esAdaptiveCnt += 1
+// Until one full session is known, use the running average of today; last resort 0.10%.
+float esAdaptivePct          = not na(esAdaptiveLocked) ? esAdaptiveLocked
+     : esAdaptiveCnt > 0 ? esAdaptiveSum / esAdaptiveCnt * esAdaptiveKval : 0.10
+esPctFactor                  = (esIsAdaptiveMode ? esAdaptivePct : esIsPresetMode ? esPresetPct : esBrickValue) * 0.01
+[esStdOpen, esStdHigh, esStdLow, esStdClose, esStdVolume] = request.security(esStdTicker, timeframe.period,
+     [open, high, low, close, volume], barmerge.gaps_off, barmerge.lookahead_off)
+esSrcOpen   = nz(esStdOpen, open)
+esSrcHigh   = nz(esStdHigh, high)
+esSrcLow    = nz(esStdLow, low)
+esSrcClose  = nz(esStdClose, close)
+esSrcVolume = nz(esStdVolume, volume)
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  VOLUME INTENSITY
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// Relative volume (0 to 1) used to set candle and glow opacity.
+// Lazy: calculated only when volume glow on candles, volume line colour or the volatility glow needs it.
+bool esNeedVolInt = esVolumeGlowOn or (esGlowLineId != 0 and (esShowVolumeLineColor or esShowVolatilityGlow))
+float esVolNormRaw  = na
+float esVolSmoothed = na
+if esNeedVolInt
+    float esVolLowest  = ta.lowest(volume, esVolLookback)
+    float esVolHighest = ta.highest(volume, esVolLookback)
+    float esVolRange   = esVolHighest - esVolLowest
+    esVolNormRaw  := esVolRange > 0 ? (volume - esVolLowest) / esVolRange : na
+    esVolSmoothed := ta.hma(na(esVolNormRaw) ? 0.5 : esVolNormRaw, esVolSmoothing)
+esVolTransparency = esVolumeGlowOn ? math.min(100 - esVolSmoothed * 100, esVolHighlightStrength) : 50
+esVolTranspInt    = int(math.round(esVolTransparency))
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  CANDLE MODE SWITCH
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// Turns the Candle Type dropdown into short codes (esCandleMode) and on/off flags (esNeeds...).
+esCandleMode = switch esCandleType
+    '📊 Chart Native — As Displayed' => 'NATIVE'
+    '🚀 Fast — ZLEMA Candles'        => 'ZLEMA'
+    '🚀 Fast — HMA Candles'          => 'HMA'
+    '🚀 Fast — TEMA Candles'         => 'TEMA'
+    '🚀 Fast — SuperSmoother Candles' => 'SS'
+    '⚖️ Balanced — Heikin Ashi Candles' => 'HA'
+    '⚖️ Balanced — Linear Regression Candles' => 'LR'
+    '⚖️ Balanced — Linear Regression Heikin Ashi' => 'LRHA'
+    '⚖️ Balanced — Kernel Regression Candles' => 'KRC'
+    '⚖️ Balanced — McGinley Dynamic Candles' => 'MCG'
+    '⚖️ Balanced — JMA Candles' => 'JMA'
+    '🎯 Adaptive — KAMA Candles' => 'KAMA'
+    '🎯 Adaptive — FRAMA Candles' => 'FRAMA'
+    '🎯 Adaptive — VIDYA Candles' => 'VIDYA'
+    '🕯️ Smooth — Median Candles' => 'MED'
+    '🕯️ Smooth — Smoothed Heikin Ashi Candles' => 'SHA'
+    '🕯️ Smooth — T3 Candles' => 'T3'
+    => 'NATIVE'
+
+esNeedsHeikinAshi    = esCandleMode == 'HA' or esCandleMode == 'LRHA'
+esNeedsLinReg        = esCandleMode == 'LR' or esCandleMode == 'LRHA'
+esNeedsLinRegHA      = esCandleMode == 'LRHA'
+esNeedsMedian        = esCandleMode == 'MED'
+esNeedsSmoothedHA    = esCandleMode == 'SHA'
+esNeedsHma           = esCandleMode == 'HMA'
+esNeedsKama          = esCandleMode == 'KAMA'
+esNeedsKernelReg     = esCandleMode == 'KRC'
+esNeedsTema          = esCandleMode == 'TEMA'
+esNeedsZlema         = esCandleMode == 'ZLEMA'
+esNeedsFrama         = esCandleMode == 'FRAMA'
+esNeedsVidya         = esCandleMode == 'VIDYA'
+esNeedsT3            = esCandleMode == 'T3'
+esNeedsMcGinley      = esCandleMode == 'MCG'
+esNeedsSuperSmoother = esCandleMode == 'SS'
+esNeedsJma           = esCandleMode == 'JMA'
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  HELPERS
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// Helper functions: moving averages, kernel weights and candle smoothing methods.
+esMedian(src, len) =>
+    var array<float> arr = array.new<float>()
+    array.clear(arr)
+    for i = 0 to len - 1
+        array.push(arr, src[i])
+    array.sort(arr)
+    sz = array.size(arr)
+    sz % 2 == 1 ? array.get(arr, sz / 2) : (array.get(arr, sz / 2 - 1) + array.get(arr, sz / 2)) / 2.0
+
+esKama(src, len) =>
+    chg = math.abs(src - src[len])
+    vol = 0.0
+    for i = 0 to len - 1
+        vol += math.abs(src[i] - src[i + 1])
+    er               = vol == 0.0 ? 0.0 : chg / vol
+    sc               = math.pow(er * (2.0/3.0 - 2.0/31.0) + 2.0/31.0, 2)
+    var float result = na
+    result           := nz(result[1], src) + sc * (src - nz(result[1], src))
+    result
+
+esTema(src, len) =>
+    e1 = ta.ema(src, len)
+    e2 = ta.ema(e1, len)
+    e3 = ta.ema(e2, len)
+    3 * e1 - 3 * e2 + e3
+
+esDema(src, len) =>
+    e1 = ta.ema(src, len)
+    2 * e1 - ta.ema(e1, len)
+
+esTma(src, len) =>
+    ta.sma(ta.sma(src, math.ceil(len / 2.0)), math.floor(len / 2.0) + 1)
+
+esZlema(src, len) =>
+    lag   = int((len - 1) / 2)
+    src_z = src + (src - src[lag])
+    ta.ema(src_z, len)
+
+esFrama(src, len) =>
+    n1           = int(len / 2)
+    hh1          = ta.highest(src, n1)
+    ll1          = ta.lowest(src, n1)
+    hh2          = ta.highest(src, n1)[n1]
+    ll2          = ta.lowest(src, n1)[n1]
+    hh3          = ta.highest(src, len)
+    ll3          = ta.lowest(src, len)
+    N1           = (hh1 - ll1) / n1
+    N2           = (hh2 - ll2) / n1
+    N3           = (hh3 - ll3) / len
+    D            = (N1 + N2 > 0 and N3 > 0) ? (math.log(N1 + N2) - math.log(N3)) / math.log(2) : 0.0
+    alpha        = math.exp(-4.6 * (D - 1))
+    alpha        := math.max(math.min(alpha, 1.0), 0.01)
+    var float fr = na
+    fr           := na(fr[1]) ? src : alpha * src + (1 - alpha) * fr[1]
+    fr
+
+esVidya(src, len) =>
+    mom = math.abs(src - src[len])
+    vol = 0.0
+    for i = 0 to len - 1
+        vol += math.abs(src[i] - src[i + 1])
+    cmo          = vol != 0 ? 100 * mom / vol : 0.0
+    k            = 2.0 / (len + 1)
+    alpha        = k * cmo / 100
+    var float vd = na
+    vd           := na(vd[1]) ? src : alpha * src + (1 - alpha) * vd[1]
+    vd
+
+esT3(src, len) =>
+    b  = 0.7
+    e1 = ta.ema(src, len)
+    e2 = ta.ema(e1, len)
+    e3 = ta.ema(e2, len)
+    e4 = ta.ema(e3, len)
+    e5 = ta.ema(e4, len)
+    e6 = ta.ema(e5, len)
+    c1 = -b*b*b
+    c2 = 3*b*b + 3*b*b*b
+    c3 = -6*b*b - 3*b - 3*b*b*b
+    c4 = 1 + 3*b + b*b*b + 3*b*b
+    c1*e6 + c2*e5 + c3*e4 + c4*e3
+
+esMcGinley(src, len) =>
+    var float md = na
+    if na(md[1]) or md[1] == 0
+        md := src
+    else
+        md := md[1] + (src - md[1]) / (0.6 * len * math.pow(src / md[1], 4))
+    md
+
+esSuperSmoother(src, len) =>
+    a1           = math.exp(-1.414 * math.pi / len)
+    b1           = 2 * a1 * math.cos(1.414 * math.pi / len)
+    c2           = b1
+    c3           = -a1 * a1
+    c1           = 1 - c2 - c3
+    var float ss = na
+    ss           := na(ss[1]) ? src : c1 * (src + nz(src[1])) / 2 + c2 * nz(ss[1]) + c3 * nz(ss[2])
+    ss
+
+esJma(src, len) =>
+    beta         = 0.45 * (len - 1) / (0.45 * (len - 1) + 2)
+    alpha        = beta * beta
+    phaseRatio   = 1.5
+    var float e0 = na
+    var float e1 = na
+    var float e2 = na
+    var float jm = na
+    if na(jm[1])
+        e0 := src
+        e1 := 0.0
+        e2 := 0.0
+        jm := src
+    else
+        e0 := (1 - alpha) * src + alpha * e0[1]
+        e1 := (src - e0) * (1 - beta) + beta * e1[1]
+        e2 := (e0 + phaseRatio * e1 - jm[1]) * (1 - alpha) * (1 - alpha) + alpha * alpha * e2[1]
+        jm := e2 + jm[1]
+    jm
+
+esSquare(x)                => x * x
+esKernelGaussian(x, b)     => math.exp(-esSquare(x/b)/2) / math.sqrt(2*math.pi)
+esKernelTriangular(x, b)   => math.abs(x/b) <= 1 ? 1 - math.abs(x/b) : 0.0
+esKernelEpanechnikov(x, b) => math.abs(x/b) <= 1 ? (3/4.) * (1 - esSquare(x/b)) : 0.0
+esKernelLogistic(x, b)     => 1 / (math.exp(x/b) + 2 + math.exp(-x/b))
+esKernelCosine(x, b)       => math.abs(x/b) <= 1 ? (math.pi/4) * math.cos((math.pi/2)*(x/b)) : 0.0
+esKernelLaplace(x, b)      => (1/(2*b)) * math.exp(-math.abs(x/b))
+esKernelQuartic(x, b)      => math.abs(x/b) <= 1 ? 15/16. * esSquare(1 - esSquare(x/b)) : 0.0
+esKernelParabolic(x, b)    => math.abs(x/b) <= 1 ? 1 - esSquare(x/b) : 0.0
+esKernelExponential(x, b)  => (1/b) * math.exp(-math.abs(x/b))
+esKernelSilverman(x, b)    => math.abs(x/b) <= 0.5 ? 0.5 * math.exp(-(x/b)/2) * math.sin((x/b)/2 + math.pi/4) : 0.0
+esKernelCauchy(x, b)       => 1 / (math.pi * b * (1 + esSquare(x/b)))
+esKernelSinc(x, b)         => x == 0 ? 1.0 : math.sin(math.pi * x / b) / (math.pi * x / b)
+esKernelTent(x, b)         => math.abs(x/b) <= 1 ? 1 - math.abs(x/b) : 0.0
+esKernelWave(x, b)         => math.abs(x/b) <= 1 ? (1 - math.abs(x/b)) * math.cos((math.pi * x)/b) : 0.0
+esKernelPower(x, b)        => math.abs(x/b) <= 1 ? math.pow(1 - math.pow(math.abs(x/b), 3), 3) : 0.0
+esKernelLogLogistic(x, b)  => 1 / esSquare(1 + math.abs(x/b))
+esKernelMorters(x, b)      => math.abs(x/b) <= math.pi ? (1 + math.cos(x/b)) / (2 * math.pi * b) : 0.0
+
+esKernelWeight(x, b, style) =>
+    switch style
+        "Triangular"   => esKernelTriangular(x, b)
+        "Gaussian"     => esKernelGaussian(x, b)
+        "Epanechnikov" => esKernelEpanechnikov(x, b)
+        "Logistic"     => esKernelLogistic(x, b)
+        "Log Logistic" => esKernelLogLogistic(x, b)
+        "Cosine"       => esKernelCosine(x, b)
+        "Sinc"         => esKernelSinc(x, b)
+        "Laplace"      => esKernelLaplace(x, b)
+        "Quartic"      => esKernelQuartic(x, b)
+        "Parabolic"    => esKernelParabolic(x, b)
+        "Exponential"  => esKernelExponential(x, b)
+        "Silverman"    => esKernelSilverman(x, b)
+        "Cauchy"       => esKernelCauchy(x, b)
+        "Tent"         => esKernelTent(x, b)
+        "Wave"         => esKernelWave(x, b)
+        "Power"        => esKernelPower(x, b)
+        "Morters"      => esKernelMorters(x, b)
+        => esKernelLaplace(x, b)
+
+esKernelRegression(bw, style, source) =>
+    var array<float> w = array.new_float(0)
+    var float sumw = 0.0
+    if barstate.isfirst
+        for i = 0 to bw - 1
+            j = (i * i) / (bw * bw * 1.0)
+            k = esKernelWeight(j, 1.0, style)
+            array.push(w, k)
+            sumw += k
+    float s = 0.0
+    if array.size(w) > 0
+        for i = 0 to bw - 1
+            s += nz(source[i]) * array.get(w, i)
+    // Moving averages picked from the same Kernel Type dropdown (the style never changes while the script runs).
+    float maOut = switch style
+        "SMA"           => ta.sma(source, bw)
+        "EMA"           => ta.ema(source, bw)
+        "WMA"           => ta.wma(source, bw)
+        "HMA"           => ta.hma(source, bw)
+        "RMA"           => ta.rma(source, bw)
+        "VWMA"          => ta.vwma(source, bw)
+        "LSMA"          => ta.linreg(source, bw, 0)
+        "ALMA"          => ta.alma(source, bw, 0.85, 6)
+        "DEMA"          => esDema(source, bw)
+        "TEMA"          => esTema(source, bw)
+        "ZLEMA"         => esZlema(source, bw)
+        "T3"            => esT3(source, bw)
+        "KAMA"          => esKama(source, bw)
+        "McGinley"      => esMcGinley(source, bw)
+        "TMA"           => esTma(source, bw)
+        "SuperSmoother" => esSuperSmoother(source, bw)
+        "JMA"           => esJma(source, bw)
+        "FRAMA"         => esFrama(source, bw)
+        "VIDYA"         => esVidya(source, bw)
+        "Median"        => esMedian(source, bw)
+        => na
+    not na(maOut) ? maOut : sumw != 0 ? s / sumw : source
+
+esHeikinAshiClose() =>
+    var float esHaOpenLocal  = na
+    var float esHaCloseLocal = na
+    float esHaCloseCalc      = (open + high + low + close) / 4.0
+    float esHaOpenCalc       = na(esHaOpenLocal[1]) ? (open + close) / 2.0
+         : (esHaOpenLocal[1] + esHaCloseLocal[1]) / 2.0
+    esHaOpenLocal            := esHaOpenCalc
+    esHaCloseLocal           := esHaCloseCalc
+    esHaCloseCalc
+
+esSmoothedHAClose() =>
+    var float esShaS1Open  = na
+    var float esShaS1Close = na
+    var float esShaS2Open  = na
+    var float esShaS2Close = na
+    float esShaS1CloseCalc = (open + high + low + close) / 4.0
+    esShaS1Open            := na(esShaS1Open[1]) ? (open + close) / 2.0
+         : (nz(esShaS1Open[1]) + nz(esShaS1Close[1])) / 2.0
+    esShaS1Close           := esShaS1CloseCalc
+    float esShaS1HighCalc  = math.max(high, math.max(esShaS1Open, esShaS1CloseCalc))
+    float esShaS1LowCalc   = math.min(low,  math.min(esShaS1Open, esShaS1CloseCalc))
+    float esShaCloseCalc   = (esShaS1Open + esShaS1HighCalc + esShaS1LowCalc + esShaS1CloseCalc) / 4.0
+    esShaS2Open            := na(esShaS2Open[1]) ? (esShaS1Open + esShaS1CloseCalc) / 2.0
+         : (nz(esShaS2Open[1]) + nz(esShaS2Close[1])) / 2.0
+    esShaS2Close           := esShaCloseCalc
+    esShaCloseCalc
+
+esSelectedCandleClose() =>
+    switch esCandleMode
+        'NATIVE' => close
+        'ZLEMA'  => esZlema(close, esCandleLength)
+        'HMA'    => ta.hma(close, esCandleLength)
+        'TEMA'   => esTema(close, esCandleLength)
+        'SS'     => esSuperSmoother(close, esCandleLength)
+        'HA'     => esHeikinAshiClose()
+        'LR'     => ta.linreg(close, esCandleLength, 0)
+        'LRHA'   => ta.linreg(esHeikinAshiClose(), esCandleLength, 0)
+        'KRC'    => esKernelRegression(esCandleLength, esKernelType, close)
+        'MCG'    => esMcGinley(close, esCandleLength)
+        'JMA'    => esJma(close, esCandleLength)
+        'KAMA'   => esKama(close, esCandleLength)
+        'FRAMA'  => esFrama(close, esCandleLength)
+        'VIDYA'  => esVidya(close, esCandleLength)
+        'MED'    => esMedian(close, esCandleLength)
+        'SHA'    => esSmoothedHAClose()
+        'T3'     => esT3(close, esCandleLength)
+        => close
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  CANDLE SOURCE CALCULATIONS
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// OHLC of every candle type. Only the selected type is calculated.
+var float esHaOpenStore  = na
+var float esHaCloseStore = na
+float esHaOpenCur        = na
+float esHaHighCur        = na
+float esHaLowCur         = na
+float esHaCloseCur       = na
+if esNeedsHeikinAshi
+    esHaCloseCur   := (esSrcOpen + esSrcHigh + esSrcLow + esSrcClose) / 4.0
+    esHaOpenCur    := na(esHaOpenStore[1]) ? (esSrcOpen + esSrcClose) / 2.0
+         : (esHaOpenStore[1] + esHaCloseStore[1]) / 2.0
+    esHaHighCur    := math.max(esSrcHigh, math.max(esHaOpenCur, esHaCloseCur))
+    esHaLowCur     := math.min(esSrcLow, math.min(esHaOpenCur, esHaCloseCur))
+    esHaOpenStore  := esHaOpenCur
+    esHaCloseStore := esHaCloseCur
+
+var float esShaOpenStore  = na
+var float esShaCloseStore = na
+float esShaOpenCur        = na
+float esShaHighCur        = na
+float esShaLowCur         = na
+float esShaCloseCur       = na
+var float esShaStage1Open = na
+if esNeedsSmoothedHA
+    float esShaStage1Close = (esSrcOpen + esSrcHigh + esSrcLow + esSrcClose) / 4.0
+    esShaStage1Open        := na(esShaStage1Open[1]) ? (esSrcOpen + esSrcClose) / 2.0
+         : (nz(esShaStage1Open[1]) + nz(esShaStage1Close[1])) / 2.0
+    float esShaStage1High  = math.max(esSrcHigh, math.max(esShaStage1Open, esShaStage1Close))
+    float esShaStage1Low   = math.min(esSrcLow, math.min(esShaStage1Open, esShaStage1Close))
+    esShaCloseCur          := (esShaStage1Open + esShaStage1High + esShaStage1Low + esShaStage1Close) / 4.0
+    esShaOpenCur           := na(esShaOpenStore[1]) ? (esShaStage1Open + esShaStage1Close) / 2.0
+         : (nz(esShaOpenStore[1]) + nz(esShaCloseStore[1])) / 2.0
+    esShaHighCur           := math.max(esShaStage1High, math.max(esShaOpenCur, esShaCloseCur))
+    esShaLowCur            := math.min(esShaStage1Low, math.min(esShaOpenCur, esShaCloseCur))
+    esShaOpenStore         := esShaOpenCur
+    esShaCloseStore        := esShaCloseCur
+
+float esLrOpen  = na
+float esLrHigh  = na
+float esLrLow   = na
+float esLrClose = na
+if esNeedsLinReg
+    esLrOpen  := ta.linreg(esSrcOpen, esCandleLength, 0)
+    esLrHigh  := ta.linreg(esSrcHigh, esCandleLength, 0)
+    esLrLow   := ta.linreg(esSrcLow, esCandleLength, 0)
+    esLrClose := ta.linreg(esSrcClose, esCandleLength, 0)
+
+float esLrHaOpen  = na
+float esLrHaHigh  = na
+float esLrHaLow   = na
+float esLrHaClose = na
+if esNeedsLinRegHA
+    esLrHaOpen  := ta.linreg(esHaOpenCur, esCandleLength, 0)
+    esLrHaHigh  := ta.linreg(esHaHighCur, esCandleLength, 0)
+    esLrHaLow   := ta.linreg(esHaLowCur, esCandleLength, 0)
+    esLrHaClose := ta.linreg(esHaCloseCur, esCandleLength, 0)
+
+float esMedOpen  = na
+float esMedHigh  = na
+float esMedLow   = na
+float esMedClose = na
+if esNeedsMedian
+    esMedOpen  := esMedian(esSrcOpen, esCandleLength)
+    esMedHigh  := esMedian(esSrcHigh, esCandleLength)
+    esMedLow   := esMedian(esSrcLow, esCandleLength)
+    esMedClose := esMedian(esSrcClose, esCandleLength)
+
+var float esHmaOpen  = na
+var float esHmaHigh  = na
+var float esHmaLow   = na
+var float esHmaClose = na
+if esNeedsHma
+    esHmaOpen  := ta.hma(esSrcOpen, esCandleLength)
+    esHmaHigh  := ta.hma(esSrcHigh, esCandleLength)
+    esHmaLow   := ta.hma(esSrcLow, esCandleLength)
+    esHmaClose := ta.hma(esSrcClose, esCandleLength)
+
+var float esKamaOpen  = na
+var float esKamaHigh  = na
+var float esKamaLow   = na
+var float esKamaClose = na
+if esNeedsKama
+    esKamaOpen  := esKama(esSrcOpen, esCandleLength)
+    esKamaHigh  := esKama(esSrcHigh, esCandleLength)
+    esKamaLow   := esKama(esSrcLow, esCandleLength)
+    esKamaClose := esKama(esSrcClose, esCandleLength)
+
+var float esKrcOpen  = na
+var float esKrcHigh  = na
+var float esKrcLow   = na
+var float esKrcClose = na
+if esNeedsKernelReg
+    esKrcOpen  := esKernelRegression(esCandleLength, esKernelType, esSrcOpen)
+    esKrcHigh  := esKernelRegression(esCandleLength, esKernelType, esSrcHigh)
+    esKrcLow   := esKernelRegression(esCandleLength, esKernelType, esSrcLow)
+    esKrcClose := esKernelRegression(esCandleLength, esKernelType, esSrcClose)
+
+var float esTemaOpen  = na
+var float esTemaHigh  = na
+var float esTemaLow   = na
+var float esTemaClose = na
+if esNeedsTema
+    esTemaOpen  := esTema(esSrcOpen, esCandleLength)
+    esTemaHigh  := esTema(esSrcHigh, esCandleLength)
+    esTemaLow   := esTema(esSrcLow, esCandleLength)
+    esTemaClose := esTema(esSrcClose, esCandleLength)
+
+var float esZlemaOpen  = na
+var float esZlemaHigh  = na
+var float esZlemaLow   = na
+var float esZlemaClose = na
+if esNeedsZlema
+    esZlemaOpen  := esZlema(esSrcOpen, esCandleLength)
+    esZlemaHigh  := esZlema(esSrcHigh, esCandleLength)
+    esZlemaLow   := esZlema(esSrcLow, esCandleLength)
+    esZlemaClose := esZlema(esSrcClose, esCandleLength)
+
+var float esFramaOpen  = na
+var float esFramaHigh  = na
+var float esFramaLow   = na
+var float esFramaClose = na
+if esNeedsFrama
+    esFramaOpen  := esFrama(esSrcOpen, esCandleLength)
+    esFramaHigh  := esFrama(esSrcHigh, esCandleLength)
+    esFramaLow   := esFrama(esSrcLow, esCandleLength)
+    esFramaClose := esFrama(esSrcClose, esCandleLength)
+
+var float esVidyaOpen  = na
+var float esVidyaHigh  = na
+var float esVidyaLow   = na
+var float esVidyaClose = na
+if esNeedsVidya
+    esVidyaOpen  := esVidya(esSrcOpen, esCandleLength)
+    esVidyaHigh  := esVidya(esSrcHigh, esCandleLength)
+    esVidyaLow   := esVidya(esSrcLow, esCandleLength)
+    esVidyaClose := esVidya(esSrcClose, esCandleLength)
+
+var float esT3Open  = na
+var float esT3High  = na
+var float esT3Low   = na
+var float esT3Close = na
+if esNeedsT3
+    esT3Open  := esT3(esSrcOpen, esCandleLength)
+    esT3High  := esT3(esSrcHigh, esCandleLength)
+    esT3Low   := esT3(esSrcLow, esCandleLength)
+    esT3Close := esT3(esSrcClose, esCandleLength)
+
+var float esMcgOpen  = na
+var float esMcgHigh  = na
+var float esMcgLow   = na
+var float esMcgClose = na
+if esNeedsMcGinley
+    esMcgOpen  := esMcGinley(esSrcOpen, esCandleLength)
+    esMcgHigh  := esMcGinley(esSrcHigh, esCandleLength)
+    esMcgLow   := esMcGinley(esSrcLow, esCandleLength)
+    esMcgClose := esMcGinley(esSrcClose, esCandleLength)
+
+var float esSsOpen  = na
+var float esSsHigh  = na
+var float esSsLow   = na
+var float esSsClose = na
+if esNeedsSuperSmoother
+    esSsOpen  := esSuperSmoother(esSrcOpen, esCandleLength)
+    esSsHigh  := esSuperSmoother(esSrcHigh, esCandleLength)
+    esSsLow   := esSuperSmoother(esSrcLow, esCandleLength)
+    esSsClose := esSuperSmoother(esSrcClose, esCandleLength)
+
+var float esJmaOpen  = na
+var float esJmaHigh  = na
+var float esJmaLow   = na
+var float esJmaClose = na
+if esNeedsJma
+    esJmaOpen  := esJma(esSrcOpen, esCandleLength)
+    esJmaHigh  := esJma(esSrcHigh, esCandleLength)
+    esJmaLow   := esJma(esSrcLow, esCandleLength)
+    esJmaClose := esJma(esSrcClose, esCandleLength)
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  VOLUME DELTA
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// Volume delta: buy minus sell volume of the bar, from lower-timeframe data.
+float esVdVolume      = 0.0
+float esVdDelta       = 0.0
+float esVdNorm        = 0.0
+float esVdBase        = na
+float esVdValue       = na
+float esVdFillTop     = na
+float esVdFillBottom  = na
+float esVdMaxVolPrice = na
+
+if esVolumeDeltaEnabled
+    esVdChartSeconds = timeframe.in_seconds(timeframe.period)
+    esVdResSeconds   = math.max(60, esVdChartSeconds / 1500)
+    esVdLowerTf      = timeframe.from_seconds(math.min(esVdChartSeconds, esVdResSeconds))
+    [esVdBuyArr, esVdSellArr, esVdNeutralArr, esVdTotalArr,
+         esVdCloseArr] = request.security_lower_tf(syminfo.tickerid, esVdLowerTf,
+         [close > open ? volume : 0, close < open ? volume : 0, close == open ? volume : 0, volume, close])
+    esVdBullVol    = esVdBuyArr.sum()
+    esVdBearVol    = esVdSellArr.sum()
+    esVdVolume     := esVdBullVol + esVdBearVol
+    esVdDelta      := esVdBullVol - esVdBearVol
+    esVdNorm       := esVdVolume > 0 ? esVdDelta / esVdVolume : 0
+    esVdAbsNorm    = math.abs(esVdNorm)
+    esVdIsPositive = esVdNorm >= 0
+    esVdBodySize   = math.abs(esSrcOpen - esSrcClose)
+    esVdBodyLow    = math.min(esSrcOpen, esSrcClose)
+    esVdBodyHigh   = math.max(esSrcOpen, esSrcClose)
+    esVdBase       := esVdIsPositive ? esVdBodyLow : esVdBodyHigh
+    esVdValue      := esVdIsPositive ? esVdBodyLow + esVdAbsNorm * esVdBodySize
+         : esVdBodyHigh - esVdAbsNorm * esVdBodySize
+    esVdFillTop    := math.max(esVdBase, esVdValue)
+    esVdFillBottom := math.min(esVdBase, esVdValue)
+    if array.size(esVdTotalArr) > 0
+        esVdMaxIndex    = array.indexof(esVdTotalArr, array.max(esVdTotalArr))
+        esVdMaxVolPrice := esVdMaxIndex >= 0 ? array.get(esVdCloseArr, esVdMaxIndex) : na
+
+color esVdColor     = esSrcClose > esSrcOpen ? esBullColor : esSrcClose < esSrcOpen ? esBearColor : chart.fg_color
+color esVdFillColor = color.new(esVdNorm > 0 ? esBullColor : esBearColor, 50)
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  CANDLE OHLC SWITCH
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// Picks the OHLC of the selected candle type (esCandleOpen / High / Low / Close).
+[esCandleOpen, esCandleHigh, esCandleLow, esCandleClose] = switch esCandleMode
+    'NATIVE' => [open, high, low, close]
+    'ZLEMA'  => [esZlemaOpen, esZlemaHigh, esZlemaLow, esZlemaClose]
+    'HMA'    => [esHmaOpen, esHmaHigh, esHmaLow, esHmaClose]
+    'TEMA'   => [esTemaOpen, esTemaHigh, esTemaLow, esTemaClose]
+    'SS'     => [esSsOpen, esSsHigh, esSsLow, esSsClose]
+    'HA'     => [esHaOpenCur, esHaHighCur, esHaLowCur, esHaCloseCur]
+    'LR'     => [esLrOpen, esLrHigh, esLrLow, esLrClose]
+    'LRHA'   => [esLrHaOpen, esLrHaHigh, esLrHaLow, esLrHaClose]
+    'KRC'    => [esKrcOpen, esKrcHigh, esKrcLow, esKrcClose]
+    'MCG'    => [esMcgOpen, esMcgHigh, esMcgLow, esMcgClose]
+    'JMA'    => [esJmaOpen, esJmaHigh, esJmaLow, esJmaClose]
+    'KAMA'   => [esKamaOpen, esKamaHigh, esKamaLow, esKamaClose]
+    'FRAMA'  => [esFramaOpen, esFramaHigh, esFramaLow, esFramaClose]
+    'VIDYA'  => [esVidyaOpen, esVidyaHigh, esVidyaLow, esVidyaClose]
+    'MED'    => [esMedOpen, esMedHigh, esMedLow, esMedClose]
+    'SHA'    => [esShaOpenCur, esShaHighCur, esShaLowCur, esShaCloseCur]
+    'T3'     => [esT3Open, esT3High, esT3Low, esT3Close]
+    => [esSrcOpen, esSrcHigh, esSrcLow, esSrcClose]
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  SESSION MASTER ATR
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// Session ATR: price range of one session, smoothed, then locked once per day.
+float esChartMinutes  = math.max(1.0, timeframe.in_seconds(timeframe.period) / 60.0)
+int   esSessionBars   = math.max(1, int((esSessionHours * 60.0) / esChartMinutes))
+float esSessionAtrRaw       = na
+var float esSessionAtrFixed = na
+bool esIsNewDay             = ta.change(time("D")) != 0
+
+// Lazy: calculated only while the Master ATR Source is Session ATR (and Renko is in use).
+if esRenkoEnabled and esMasterAtrSource == '⏰ Session ATR'
+    float esSessionHigh  = ta.highest(esSrcHigh, esSessionBars)
+    float esSessionLow   = ta.lowest(esSrcLow, esSessionBars)
+    esSessionAtrRaw     := ta.rma(esSessionHigh - esSessionLow, esSessionAtrLength)
+    // Locked from the LAST bar of the previous day, so today's opening-gap bar or any extended-hours bar cannot change the value
+    // (same Session ATR whether Extended Trading Hours is ON or OFF).
+    if esIsNewDay or na(esSessionAtrFixed)
+        esSessionAtrFixed := nz(esSessionAtrRaw[1], esSessionAtrRaw)
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  MASTER ATR
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// Master ATR: the one ATR value that drives the Renko brick size (Daily, Session, Manual or Source Candle).
+// This block sits after the candle OHLC switch because Source Candle ATR needs the selected candle.
+// Source Candle ATR: ATR of the selected candle type (its own High, Low and previous Close).
+// Lazy: calculated only while the Master ATR Source is Source Candle ATR (and Renko is in use).
+float esSourceAtrScaled = na
+if esRenkoEnabled and esMasterAtrSource == '🕯️ Source Candle ATR'
+    float esSourceTrueRange = math.max(esCandleHigh - esCandleLow,
+         math.max(math.abs(esCandleHigh - esCandleClose[1]), math.abs(esCandleLow - esCandleClose[1])))
+    float esSourceAtr       = ta.rma(esSourceTrueRange, esSessionAtrLength)
+    // Scaled up by the session divisor, so (master ATR / divisor) later gives: brick size = source ATR x multiplier.
+    esSourceAtrScaled      := esSourceAtr * esSrcAtrMultiplier * (esSessionHours * 60.0)
+         / math.max(timeframe.in_seconds(esTradeTimeframe) / 60.0, 1.0)
+
+var float esMasterAtr  = na
+var float esDailyClose = na
+
+if esRenkoEnabled
+    [esDailyAtrRaw, esDailyCloseRaw] = request.security(esStdTicker, esMasterAtrTimeframe,
+         [ta.atr(esSessionAtrLength)[1], close[1]], lookahead=barmerge.lookahead_off)
+    esMasterAtr  := esMasterAtrSource == '✍️ Manual ATR' ? esManualMasterAtr
+         : esMasterAtrSource == '⏰ Session ATR' ? esSessionAtrFixed
+         : esMasterAtrSource == '🕯️ Source Candle ATR' ? nz(esSourceAtrScaled, esSessionAtrFixed)
+         : nz(esDailyAtrRaw, esSrcClose * 0.005)
+    esDailyClose := nz(esDailyCloseRaw, esSrcClose)
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  FIVE-SUPERTREND CLUSTER ENGINE (CANDLE COLOUR ONLY)
+//  This is the Zeiierman-style weighted consensus model, adapted to ES-prefixed names.
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+esClusterMa(_type, _src, _len) =>
+    int _n = math.max(1, _len)
+    switch _type
+        'SMA'  => ta.sma(_src, _n)
+        'EMA'  => ta.ema(_src, _n)
+        'LSMA' => ta.linreg(_src, _n, 0)
+        'WMA'  => ta.wma(_src, _n)
+        'HMA'  => ta.hma(_src, _n)
+        'RMA'  => ta.rma(_src, _n)
+        => ta.sma(_src, _n)
+
+esClusterSupertrend(_src, _atrLen, _factor) =>
+    float _atr = ta.atr(math.max(1, _atrLen))
+    float _upperBasic = _src + _factor * _atr
+    float _lowerBasic = _src - _factor * _atr
+    float _upper = _upperBasic
+    _upper := na(_upper[1]) ? _upperBasic : (_upperBasic < _upper[1] or _src[1] > _upper[1] ? _upperBasic : _upper[1])
+    float _lower = _lowerBasic
+    _lower := na(_lower[1]) ? _lowerBasic : (_lowerBasic > _lower[1] or _src[1] < _lower[1] ? _lowerBasic : _lower[1])
+    float _dir = 1.0
+    _dir := na(_dir[1]) ? 1.0 : _dir[1] == -1.0 and _src > _upper[1] ? 1.0 : _dir[1] == 1.0 and _src < _lower[1] ? -1.0 : _dir[1]
+    _dir
+
+// Lazy: the five MAs and five supertrends run only when Cluster Candle Coloring is enabled.
+color esClGradientColor = na
+if esUseClusterColor
+    float esClusterSource = hlc3
+    float esClSrc1 = esClusterMa(esClMa1, esClusterSource, esClLen1)
+    float esClSrc2 = esClusterMa(esClMa2, esClusterSource, esClLen2)
+    float esClSrc3 = esClusterMa(esClMa3, esClusterSource, esClLen3)
+    float esClSrc4 = esClusterMa(esClMa4, esClusterSource, esClLen4)
+    float esClSrc5 = esClusterMa(esClMa5, esClusterSource, esClLen5)
+    float esClDir1 = esClusterSupertrend(esClSrc1, esClAtr1, esClFac1)
+    float esClDir2 = esClusterSupertrend(esClSrc2, esClAtr2, esClFac2)
+    float esClDir3 = esClusterSupertrend(esClSrc3, esClAtr3, esClFac3)
+    float esClDir4 = esClusterSupertrend(esClSrc4, esClAtr4, esClFac4)
+    float esClDir5 = esClusterSupertrend(esClSrc5, esClAtr5, esClFac5)
+
+    float esClWeightSum = math.max(esClW1 + esClW2 + esClW3 + esClW4 + esClW5, 0.0000001)
+    float esClBullWeight = (esClDir1 > 0 ? esClW1 : 0.0) + (esClDir2 > 0 ? esClW2 : 0.0) + (esClDir3 > 0 ? esClW3 : 0.0) + (esClDir4 > 0 ? esClW4 : 0.0) + (esClDir5 > 0 ? esClW5 : 0.0)
+    float esClBearWeight = (esClDir1 < 0 ? esClW1 : 0.0) + (esClDir2 < 0 ? esClW2 : 0.0) + (esClDir3 < 0 ? esClW3 : 0.0) + (esClDir4 < 0 ? esClW4 : 0.0) + (esClDir5 < 0 ? esClW5 : 0.0)
+    float esClBullScore = esClBullWeight / esClWeightSum
+    float esClBearScore = esClBearWeight / esClWeightSum
+    float esClNetScore = esClBullScore - esClBearScore
+    float esClStrength = math.abs(esClNetScore)
+    esClGradientColor := esClNetScore > 0
+         ? color.from_gradient(esClStrength, 0.0, 1.0, esClusterNeutralColor, esClusterBullColor)
+         : color.from_gradient(esClStrength, 0.0, 1.0, esClusterNeutralColor, esClusterBearColor)
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  RENKO ENGINE
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// ── Renko Pattern helpers and state ──
+esPatEnabled(string _name) =>
+    esPatOn and (esPatMode == "All Patterns" or esPatMode == _name)
+
+esPatLbl(string _t, bool _bull, float _y) =>
+    label.new(bar_index, _y, _t, style=_bull ? label.style_label_up : label.style_label_down, color=_bull ? esPatBullCol : esPatBearCol, textcolor=color.white, size=size.small)
+
+esPatAdd(string _s, string _t) =>
+    _s == "" ? _t : _s + "+" + _t
+
+esPatHL(array<float> _a, int _n) =>
+    float _hi = na
+    float _lo = na
+    int _sz = array.size(_a)
+    if _sz >= _n
+        for _k = _sz - _n to _sz - 1
+            float _x = array.get(_a, _k)
+            _hi := na(_hi) ? _x : math.max(_hi, _x)
+            _lo := na(_lo) ? _x : math.min(_lo, _x)
+    [_hi, _lo]
+
+esPatTouch(array<float> _a, int _n, float _lvl, float _tol) =>
+    int _t = 0
+    int _sz = array.size(_a)
+    if _sz >= _n
+        for _k = _sz - _n to _sz - 1
+            if math.abs(array.get(_a, _k) - _lvl) <= _tol
+                _t += 1
+    _t
+
+bool esPatEn1  = esPatEnabled("One-Back")
+bool esPatEn2  = esPatEnabled("Two-Back")
+bool esPatEn3  = esPatEnabled("Swing Breakout")
+bool esPatEn4  = esPatEnabled("Weak Breakout")
+bool esPatEn5  = esPatEnabled("Zigzag")
+bool esPatEn6  = esPatEnabled("Multi-Brick")
+bool esPatEn7  = esPatEnabled("Impulsive Swing Extension")
+bool esPatEn8  = esPatEnabled("Corrective Swing Extension")
+bool esPatEn9  = esPatEnabled("One-Back Extension")
+bool esPatEn10 = esPatEnabled("Two-Back Extension")
+bool esPatEn11 = esPatEnabled("Strike Back")
+bool esPatEn12 = esPatEnabled("Swing Engulfing")
+bool esPatEn13 = esPatEnabled("123 Pullback")
+bool esPatEn15 = esPatEnabled("Range Breakout")
+bool esPatEn16 = esPatEnabled("Failed Breakout")
+bool esPatEn17 = esPatEnabled("Brick Cluster")
+bool esPatEn18 = esPatEnabled("Rectangle / Box")
+
+var int   esPatLegBricks = 0
+var int   esPatPrevLeg   = 0
+var int   esPatPrev2Leg  = 0
+var int   esPatZzRun     = 0
+var float esPatSwingHigh = na
+var float esPatSwingLow  = na
+var bool  esPatBrokeH    = false
+var bool  esPatBrokeL    = false
+var float esPatS1 = na
+var float esPatS2 = na
+var float esPatS3 = na
+var bool  esPatPendBull  = false
+var bool  esPatPendBear  = false
+var float esPatTrigBull  = na
+var float esPatTrigBear  = na
+var bool  esPatFbUpOn    = false
+var bool  esPatFbDnOn    = false
+var float esPatFbUpLevel = na
+var float esPatFbDnLevel = na
+var int   esPatFbUpAge   = 0
+var int   esPatFbDnAge   = 0
+var bool  esPatClOn      = false
+var bool  esPatBoxOn     = false
+var array<float> esPatLv = array.new_float()
+
+// Renko engine: builds bricks on the trade timeframe and runs the Supertrend on every brick.
+var float esBrickLevel  = na
+var float esAnchorPrice = na
+var int esRenkoDir      = 0
+var array<float> esBrickSizeHistory = array.new_float(0)
+var float esStFinalUpper     = na
+var float esStFinalLower     = na
+var int esStDirection        = 1
+// Nearest nice brick size: 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8 x 10^n, then aligned to the tick size.
+esNiceBrick(float _raw, float _tick) =>
+    float _out = _raw
+    if _raw > 0
+        float _mag  = math.pow(10, math.floor(math.log10(_raw)))
+        float _norm = _raw / _mag
+        float _nice = _norm <= 1.25 ? 1.0 : _norm <= 1.75 ? 1.5 : _norm <= 2.25 ? 2.0 : _norm <= 2.75 ? 2.5 : _norm <= 3.5 ? 3.0 : _norm <= 4.5 ? 4.0 : _norm <= 5.5 ? 5.0 : _norm <= 7.0 ? 6.0 : _norm <= 9.0 ? 8.0 : 10.0
+        _out := _nice * _mag
+        if _tick > 0
+            _out := math.max(math.round(_out / _tick) * _tick, _tick)
+    _out
+
+var float esBrickSizeLive    = na
+var float esAtrBrickRawOut   = na
+var float esAtrBrickSize     = na
+var float esVolPctBrickSize  = na
+var float esVolBrickPct      = 0.0
+var float esStLineContinuous = na
+
+float esBrickLevelOut = na
+float esBrickSizeOut  = na
+int esStState         = 1
+int esRenkoDirOut     = 0
+float esStLineCurrent = na
+
+if esRenkoEnabled
+    float esDailyCloseUsed     = esDailyClose
+    // Brick size comes from the Master ATR, scaled to the Trade Timeframe.
+    float esRenkoMinutes       = math.max(timeframe.in_seconds(esTradeTimeframe) / 60.0, 1.0)
+    float esSessionMinutes     = esSessionHours * 60.0
+    float esAtrDivisor         = esSessionMinutes / esRenkoMinutes
+    float esAtrBrickSizeRaw    = esMasterAtr / esAtrDivisor
+    float esVolPctMaster       = (esMasterAtr / esDailyCloseUsed) * 100
+    float esVolBrickPctRaw     = esVolPctMaster / esVolPctDivisor
+    float esVolPctBrickSizeRaw = esSrcClose * (esVolBrickPctRaw * 0.01)
+    float esTickFloor          = esAutoTickFloor ? syminfo.mintick * 3 : 0
+    esVolPctBrickSize          := math.max(esVolPctBrickSizeRaw, esTickFloor)
+    esAtrBrickRawOut           := esAtrBrickSizeRaw
+    esAtrBrickSize             := math.max(esRoundBrick ? esNiceBrick(esAtrBrickSizeRaw, syminfo.mintick) : esAtrBrickSizeRaw, esTickFloor)
+    esVolBrickPct              := esVolBrickPctRaw
+    float esTradeTfTime        = time(esTradeTimeframe)
+    bool esIsNewTradeBar       = not na(esTradeTfTime) and not na(esTradeTfTime[1])
+         and esTradeTfTime != esTradeTfTime[1]
+    bool esIsChartBasedEngine  = esRenkoEngineMode == '📈 Chart Timeframe Based Renko'
+    bool esIsAtrMode           = esBrickSizeMode == '📏 ATR'
+    bool esIsVolPctMode        = esBrickSizeMode == '🌊 Volatility %'
+    bool esIsTraditionalMode   = esBrickSizeMode == '🧱 Traditional'
+    bool esIsLogPctMode        = esBrickSizeMode == '📉 Percentage (Log)'
+    bool esIsFixedPctMode      = esBrickSizeMode == '💯 Percentage (Fixed)' or esIsPresetMode or esIsAdaptiveMode
+    bool esShouldUpdateBrick   = esIsChartBasedEngine or esIsNewTradeBar
+    float esTradeClose         = esSrcClose[1]
+    if esShouldUpdateBrick and not na(esTradeClose)
+        if na(esBrickLevel)
+            esBrickLevel  := esTradeClose
+            esAnchorPrice := esTradeClose
+        float esBaseStep = esIsAtrMode ? math.max(esAtrBrickSize, syminfo.mintick)
+             : esIsVolPctMode ? math.max(esVolPctBrickSize, syminfo.mintick)
+             : esIsTraditionalMode ? math.max(esBrickValue, syminfo.mintick)
+             : esIsFixedPctMode ? math.max(esSrcClose * esPctFactor, syminfo.mintick)
+             : math.max(math.abs(esAnchorPrice) * esPctFactor, syminfo.mintick)
+        // Build as many bricks as price has moved (up to the limit), updating the Supertrend on each brick.
+        for i = 0 to esMaxBricks - 1 by 1
+            float esStepSize  = esIsLogPctMode ? math.max(math.abs(esBrickLevel) * esPctFactor, syminfo.mintick)
+                 : esBaseStep
+            float esBrickDiff = esTradeClose - esBrickLevel
+            // Reversal needs esReversalBricks steps against the current direction; continuation needs 1 step.
+            float esNeedUp    = esStepSize * (esRenkoDir == -1 ? esReversalBricks : 1)
+            float esNeedDown  = esStepSize * (esRenkoDir == 1 ? esReversalBricks : 1)
+            bool esBrickUp    = esBrickDiff >= esNeedUp
+            bool esBrickDown  = esBrickDiff <= -esNeedDown
+            if not esBrickUp and not esBrickDown
+                break
+            float esPrevBrickLevel = esBrickLevel
+            esBrickLevel           := esBrickUp ? esPrevBrickLevel + esNeedUp : esPrevBrickLevel - esNeedDown
+            int esPatPrevDir = esRenkoDir
+            int esPatNewDir  = esBrickUp ? 1 : -1
+            if esRenkoDir == 0
+                esRenkoDir := esBrickUp ? 1 : -1
+            else if (esBrickUp and esRenkoDir == -1) or (esBrickDown and esRenkoDir == 1)
+                esRenkoDir := esBrickUp ? 1 : -1
+            array.push(esBrickSizeHistory, esStepSize)
+            if array.size(esBrickSizeHistory) > esRenkoStAtrLength
+                array.shift(esBrickSizeHistory)
+            float esRenkoAtr   = array.avg(esBrickSizeHistory)
+            float esBrickOpen  = esBrickUp ? esBrickLevel - esStepSize : esBrickLevel + esStepSize
+            float esBrickMid   = (esBrickOpen + esBrickLevel) * 0.5
+            float esBasicUpper = esBrickMid + esRenkoStMultiplier * esRenkoAtr
+            float esBasicLower = esBrickMid - esRenkoStMultiplier * esRenkoAtr
+            float esPrevUpper  = esStFinalUpper
+            float esPrevLower  = esStFinalLower
+            esStFinalUpper     := na(esPrevUpper) ? esBasicUpper
+                 : (esBasicUpper < esPrevUpper or esPrevBrickLevel > esPrevUpper) ? esBasicUpper : esPrevUpper
+            esStFinalLower     := na(esPrevLower) ? esBasicLower
+                 : (esBasicLower > esPrevLower or esPrevBrickLevel < esPrevLower) ? esBasicLower : esPrevLower
+            if not na(esPrevUpper) and esBrickLevel > esPrevUpper
+                esStDirection := 1
+            else if not na(esPrevLower) and esBrickLevel < esPrevLower
+                esStDirection := -1
+            // ── Renko Patterns: evaluated on every brick, so they always match the Renko Line ──
+            if esPatOn
+                bool esPatRev = esPatPrevDir != 0 and esPatNewDir != esPatPrevDir
+                string esPatCodes = ""
+                float esPatOldSH = esPatSwingHigh
+                float esPatOldSL = esPatSwingLow
+                if esPatRev
+                    esPatPrev2Leg  := esPatPrevLeg
+                    esPatPrevLeg   := esPatLegBricks
+                    esPatLegBricks := 0
+                    esPatZzRun     := esPatPrevLeg == 1 ? esPatZzRun + 1 : 0
+                    esPatS1 := esPatS2
+                    esPatS2 := esPatS3
+                    esPatS3 := esPrevBrickLevel
+                    esPatPendBull := false
+                    esPatPendBear := false
+                    if esPatPrevDir == 1
+                        esPatSwingHigh := esPrevBrickLevel
+                        esPatBrokeH    := false
+                        if esPatEn4 and not na(esPatOldSH) and esPrevBrickLevel > esPatOldSH and (esPrevBrickLevel - esPatOldSH) / esStepSize <= esPatWeakBricks + 0.01
+                            esPatCodes := esPatAdd(esPatCodes, "WB")
+                        if not na(esPatS1) and not na(esPatS2) and esPatS3 < esPatS1
+                            esPatPendBear := true
+                            esPatTrigBear := esPatS2
+                    else
+                        esPatSwingLow := esPrevBrickLevel
+                        esPatBrokeL   := false
+                        if esPatEn4 and not na(esPatOldSL) and esPrevBrickLevel < esPatOldSL and (esPatOldSL - esPrevBrickLevel) / esStepSize <= esPatWeakBricks + 0.01
+                            esPatCodes := esPatAdd(esPatCodes, "WB")
+                        if not na(esPatS1) and not na(esPatS2) and esPatS3 > esPatS1
+                            esPatPendBull := true
+                            esPatTrigBull := esPatS2
+                esPatLegBricks += 1
+                bool esPatStOk = not esPatUseStFilter or (esPatNewDir == 1 ? esStDirection == 1 : esStDirection == -1)
+
+                // 1 / 2: One-Back, Two-Back (on the resume brick)
+                if esPatRev and esPatStOk and esPatPrev2Leg >= esPatMinTrend
+                    if esPatPrevLeg == 1 and esPatEn1
+                        esPatCodes := esPatAdd(esPatCodes, "1B")
+                    if esPatPrevLeg == 2 and esPatEn2
+                        esPatCodes := esPatAdd(esPatCodes, "2B")
+
+                // 13 / 14: 123 Pullback (break of point 2)
+                if esPatPendBull and esBrickLevel > esPatTrigBull
+                    esPatPendBull := false
+                    if esPatEn13 and (not esPatUseStFilter or esStDirection == 1)
+                        esPatCodes := esPatAdd(esPatCodes, "123")
+                if esPatPendBear and esBrickLevel < esPatTrigBear
+                    esPatPendBear := false
+                    if esPatEn13 and (not esPatUseStFilter or esStDirection == -1)
+                        esPatCodes := esPatAdd(esPatCodes, "123")
+
+                // 16: Failed Breakout (price returns inside within N bricks)
+                if esPatFbUpOn
+                    esPatFbUpAge += 1
+                    if esBrickLevel < esPatFbUpLevel
+                        esPatFbUpOn := false
+                        if esPatEn16
+                            esPatCodes := esPatAdd(esPatCodes, "FB")
+                    else if esPatFbUpAge > esPatFailN
+                        esPatFbUpOn := false
+                if esPatFbDnOn
+                    esPatFbDnAge += 1
+                    if esBrickLevel > esPatFbDnLevel
+                        esPatFbDnOn := false
+                        if esPatEn16
+                            esPatCodes := esPatAdd(esPatCodes, "FB")
+                    else if esPatFbDnAge > esPatFailN
+                        esPatFbDnOn := false
+
+                // 3 / 8 / 9 / 10: Swing Breakout + Extensions (by size of the pullback before it)
+                bool esPatBrkUp = esPatNewDir == 1 and not na(esPatSwingHigh) and esBrickLevel > esPatSwingHigh and not esPatBrokeH
+                bool esPatBrkDn = esPatNewDir == -1 and not na(esPatSwingLow) and esBrickLevel < esPatSwingLow and not esPatBrokeL
+                if esPatBrkUp or esPatBrkDn
+                    if esPatBrkUp
+                        esPatBrokeH    := true
+                        esPatFbUpOn    := true
+                        esPatFbUpLevel := esPatSwingHigh
+                        esPatFbUpAge   := 0
+                    else
+                        esPatBrokeL    := true
+                        esPatFbDnOn    := true
+                        esPatFbDnLevel := esPatSwingLow
+                        esPatFbDnAge   := 0
+                    if esPatEn3
+                        esPatCodes := esPatAdd(esPatCodes, "SB")
+                    if esPatPrevLeg == 1 and esPatEn9
+                        esPatCodes := esPatAdd(esPatCodes, "1BX")
+                    if esPatPrevLeg == 2 and esPatEn10
+                        esPatCodes := esPatAdd(esPatCodes, "2BX")
+                    if esPatPrevLeg >= 3 and esPatEn8
+                        esPatCodes := esPatAdd(esPatCodes, "CSX")
+
+                // 5 Zigzag, 6 Multi-Brick, 7 Impulsive, 11 Strike Back, 12 Swing Engulfing
+                if esPatRev and esPatEn5 and esPatZzRun == esPatZigN
+                    esPatCodes := esPatAdd(esPatCodes, "ZZ")
+                if esPatEn6 and esPatLegBricks == esPatMultiN
+                    esPatCodes := esPatAdd(esPatCodes, "MB")
+                if esPatEn7 and esPatPrev2Leg >= 2 and esPatLegBricks > esPatImpMult * esPatPrev2Leg and (esPatLegBricks - 1) <= esPatImpMult * esPatPrev2Leg
+                    esPatCodes := esPatAdd(esPatCodes, "ISX")
+                if esPatEn11 and esPatPrevLeg >= esPatStrikeMin and esPatLegBricks == esPatPrevLeg
+                    esPatCodes := esPatAdd(esPatCodes, "SK")
+                if esPatEn12 and esPatPrevLeg >= esPatEngMin and esPatLegBricks == esPatPrevLeg + 1
+                    esPatCodes := esPatAdd(esPatCodes, "SE")
+
+                // 15: Range Breakout (tight range, then a brick closes beyond it)
+                if esPatEn15
+                    [esPatRhi, esPatRlo] = esPatHL(esPatLv, esPatRbN)
+                    if not na(esPatRhi) and (esPatRhi - esPatRlo) / esStepSize <= esPatRbH + 0.01
+                        if esBrickLevel > esPatRhi or esBrickLevel < esPatRlo
+                            esPatCodes := esPatAdd(esPatCodes, "RB")
+
+                // keep brick history, then 17 Cluster / 18 Rectangle-Box
+                array.push(esPatLv, esBrickLevel)
+                if array.size(esPatLv) > 30
+                    array.shift(esPatLv)
+                [esPatChi, esPatClo] = esPatHL(esPatLv, esPatClN)
+                bool esPatInCl = not na(esPatChi) and (esPatChi - esPatClo) / esStepSize <= esPatClH + 0.01
+                if esPatInCl and not esPatClOn and esPatEn17
+                    esPatCodes := esPatAdd(esPatCodes, "BC")
+                esPatClOn := esPatInCl
+                [esPatBhi, esPatBlo] = esPatHL(esPatLv, esPatBoxN)
+                bool esPatInBox = not na(esPatBhi) and (esPatBhi - esPatBlo) / esStepSize <= esPatBoxH + 0.01 and esPatTouch(esPatLv, esPatBoxN, esPatBhi, 0.25 * esStepSize) >= 2 and esPatTouch(esPatLv, esPatBoxN, esPatBlo, 0.25 * esStepSize) >= 2
+                if esPatInBox and not esPatBoxOn and esPatEn18
+                    esPatCodes := esPatAdd(esPatCodes, "BOX")
+                esPatBoxOn := esPatInBox
+
+                // one label per brick
+                if esPatCodes != ""
+                    esPatLbl(esPatCodes, esPatNewDir == 1, esBrickLevel)
+        esBrickSizeLive := esIsLogPctMode ? math.max(math.abs(esBrickLevel) * esPctFactor, syminfo.mintick)
+             : esBaseStep
+    esStState       := esStDirection
+    esBrickLevelOut := esBrickLevel
+    esBrickSizeOut  := esBrickSizeLive
+    esRenkoDirOut   := esRenkoDir
+    esStLineCurrent := esStDirection == 1 ? esStFinalLower : esStFinalUpper
+
+// Keep the last Supertrend value on bars where no new brick was built.
+esStLineContinuous     := esRenkoEnabled and not na(esStLineCurrent) ? esStLineCurrent : esStLineContinuous[1]
+// Display the original, unsmoothed Renko Supertrend value. No visual smoothing is applied.
+esStLineDisplay = esStLineContinuous
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  VISUAL + VD PLOTS
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// Draws the source candles and the volume-delta candles.
+// Native chart candle layer (chart's own open/high/low/close - never the Candle Type).
+// Drawn when Cluster Candle Coloring is ON (cluster colour) or Show Volume Candle is ON (volume opacity).
+// This ONE plotcandle serves both, so the script stays under the 64-plot limit.
+esDrawNative   = esUseClusterColor or esShowVolumeCandle
+esVisBull      = close > open
+esVisBear      = close < open
+esVisTransp    = esShowVolumeCandle ? esVolTranspInt : 0
+esVisColorBull = color.new(esBullColor, esVisTransp)
+esVisColorBear = color.new(esBearColor, esVisTransp)
+esVisColor     = esUseClusterColor ? color.new(esClGradientColor, esVisTransp)
+     : esVisBull ? esVisColorBull : esVisBear ? esVisColorBear : color.gray
+esVisEdgeColor = esUseClusterColor ? esClGradientColor
+     : esVisBull ? esBullColor : esVisBear ? esBearColor : color.gray
+
+plotcandle(esDrawNative ? open : na, esDrawNative ? high : na,
+     esDrawNative ? low : na, esDrawNative ? close : na, title='Native Candles (Cluster / Volume)',
+     color=esVisColor, wickcolor=esVisEdgeColor, bordercolor=esVisEdgeColor)
+
+// Selected source candle (Candle Type) drawn on the chart. Checkbox: top of the Source Data Engine settings.
+esSrcCandleHigh  = math.max(esCandleHigh, math.max(esCandleOpen, esCandleClose))
+esSrcCandleLow   = math.min(esCandleLow, math.min(esCandleOpen, esCandleClose))
+esSrcBull = esCandleClose > esCandleOpen
+esSrcBear = esCandleClose < esCandleOpen
+esSrcCandleColor = esSrcBull ? esBullColor : esSrcBear ? esBearColor : color.gray
+// Draw exactly ONE selected-source candle layer. Cluster is colour logic only (not a
+// separate candle overlay). Native chart bars are hidden while Show Source Candles is enabled.
+esSrcEdgeColor = esSrcCandleColor
+plotcandle(esShowSourceCandles ? esCandleOpen : na, esShowSourceCandles ? esSrcCandleHigh : na,
+     esShowSourceCandles ? esSrcCandleLow : na, esShowSourceCandles ? esCandleClose : na,
+     title='Selected Source Candles', color=esSrcCandleColor,
+     wickcolor=esSrcEdgeColor, bordercolor=esSrcEdgeColor)
+
+plotcandle(esVolumeDeltaEnabled ? esVdBase : na, esVolumeDeltaEnabled ? esVdFillTop : na,
+     esVolumeDeltaEnabled ? esVdFillBottom : na, esVolumeDeltaEnabled ? esVdValue : na, title='Volume Delta Wick',
+     color=esVolumeDeltaEnabled ? esVdFillColor : na, wickcolor=na, bordercolor=na)
+plotcandle(esVolumeDeltaEnabled ? esSrcOpen : na, esVolumeDeltaEnabled ? esSrcHigh : na,
+     esVolumeDeltaEnabled ? esSrcLow : na, esVolumeDeltaEnabled ? esSrcClose : na, title='Volume Delta Outline',
+     color=na, wickcolor=esVolumeDeltaEnabled ? esVdColor : na, bordercolor=esVolumeDeltaEnabled ? esVdColor : na)
+plotchar(esVolumeDeltaEnabled and esShowMaxVolumeDash and not na(esVdMaxVolPrice) ? esVdMaxVolPrice : na,
+     title='Max Volume Price Dash', char='—', color=chart.fg_color, location=location.absolute, size=size.tiny)
+// Native chart bars are hidden whenever the native layer above is redrawn (cluster colour / volume candle).
+// Candle Type / Show Source Candles / Volume Delta have no effect on this. Both OFF: native candles untouched.
+esNativeBarColor = esDrawNative ? ES_HIDE_BARS_COLOR : na
+barcolor(esNativeBarColor, title="Hide Native Bars")
+
+if esVolumeDeltaEnabled and esShowVolumeDeltaDetails and barstate.isconfirmed
+    label.new(bar_index, esSrcHigh, color=color.new(color.black, 60), textcolor=chart.fg_color, size=size.small,
+         style=label.style_label_down,
+         text="V: " + str.tostring(esVdVolume, format.volume) + "\nΔ: " + str.tostring(esVdDelta,
+         format.volume) + "\n%: " + str.tostring(esVdNorm * 100, format.percent))
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  KERNEL LINE
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// Kernel Line (smooth line) and its trend colour.
+// Kernel regression of the selected candle close.
+// Lazy: the two kernel lines are calculated only when something uses them (Renko Line colour, Kernel Line, angle label, glow / signal on Kernel Line).
+bool  esNeedsKernel    = esShowRenkoLine or esShowKernelLine or esShowAngleLabel or esGlowLineId == 1 or esSignalLineId == 1
+float esKernelLine     = na
+float esKernel2Line    = na
+if esNeedsKernel
+    esKernelLine  := esKernelRegression(esKernelBandwidth, esKernelType, esCandleClose)
+    esKernel2Line := esKernelRegression(esKernel2Bandwidth, esKernelType, esCandleClose)
+// Crossover = Kernel Line crossing the 2nd (slower) line (markers use labels, so no plot slots).
+bool  esKernelCrossUp  = ta.crossover(esKernelLine, esKernel2Line)
+bool  esKernelCrossDn  = ta.crossunder(esKernelLine, esKernel2Line)
+if esShowKernelLine and esShowKernel2 and esShowKernelCross
+    if esKernelCrossUp
+        label.new(bar_index, esKernelLine, "", style=label.style_circle, color=esBullColor, size=size.tiny)
+    if esKernelCrossDn
+        label.new(bar_index, esKernelLine, "", style=label.style_circle, color=esBearColor, size=size.tiny)
+// Renko Line colour: follows the last Kernel crossover (Kernel Line vs 2nd Kernel Line). Updated on confirmed bars only (no repaint).
+// Bull crossover -> bull colour until a bear crossover happens, and the other way round. Before the first crossover the Renko direction is used.
+var int esKernelCrossState = 0
+if barstate.isconfirmed
+    if esKernelCrossUp
+        esKernelCrossState := 1
+    else if esKernelCrossDn
+        esKernelCrossState := -1
+bool esRenkoLineBull   = esKernelCrossState != 0 ? esKernelCrossState == 1 : esRenkoDirOut == 1
+color esRenkoLineColorX = esRenkoLineBull ? esBullColor : esBearColor
+float esKernelCloseRef = esSrcClose[1]
+float esKernelLineRef  = esKernelLine[1]
+bool esKernelBull      = esKernelCloseRef >= esKernelLineRef
+color esKernelColor    = esKernelBull ? esBullColor : esBearColor
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  ATR LINE (RATIO MULTIPLIER + FREEZE TRAIL + PROFIT TIGHTEN)
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// ATR Line: a trailing line that follows price at an ATR-based distance and flips on a break.
+esAtrLineSourceHtf() =>
+    x = esSelectedCandleClose()
+    x
+
+// Source close and ATR: from the current chart, or from the Trend Timeframe.
+float esAtrLineSrc = na
+float esAtrLineAtr = na
+
+if esAtrEnabled
+    if esAtrTimeframe == ""
+        esAtrLineSrc := esCandleClose
+        esAtrLineAtr := ta.atr(esAtrPeriod)
+    else
+        [esAtrLineSrcRaw, esAtrLineAtrRaw] = request.security(esStdTicker, esAtrTimeframe,
+             [esAtrLineSourceHtf(), ta.atr(esAtrPeriod)], lookahead=barmerge.lookahead_off)
+        esAtrLineSrc := nz(esAtrLineSrcRaw)
+        esAtrLineAtr := nz(esAtrLineAtrRaw)
+
+// Volatility ratio = current ATR / its average. It scales the trail distance (limited to 0.75x - 1.5x).
+float esAtrLineAvg = na
+if esAtrEnabled
+    esAtrLineAvg := ta.sma(esAtrLineAtr, esAtrRatioLength)
+esAtrLineRatio     = esAtrLineAvg > 0 ? math.max(0.75, math.min(1.5, esAtrLineAtr / esAtrLineAvg)) : 1.0
+esAtrLineActiveKey = esAtrUseRatioMult ? esAtrBaseMult * esAtrLineRatio : esAtrKeyStatic
+
+// Trail distance = key multiplier x ATR. The trail only moves in its own direction.
+esAtrLineDistance                 = esAtrLineActiveKey * esAtrLineAtr
+var float esAtrLineTrail          = na
+var int esAtrLineDir              = 0
+var float esAtrLineFrozenDistance = na
+var float esAtrLineEntry          = na
+var float esAtrLineExtreme        = na
+
+if not na(esAtrLineSrc) and not na(esAtrLineDistance)
+    esAtrPrevTrail        = nz(esAtrLineTrail[1])
+    float esAtrFlipBuffer = esAtrLineAtr * (esAtrFlipBufferPct / 100.0)
+
+    if na(esAtrLineFrozenDistance)
+        esAtrLineFrozenDistance := esAtrLineDistance
+
+    // Profit tightening: the further the trend moved in our favour (in ATR), the tighter the trail.
+    float esAtrProfit = 0.0
+    if esAtrLineDir == 1 and not na(esAtrLineEntry)
+        esAtrLineExtreme := math.max(nz(esAtrLineExtreme, esAtrLineEntry), esAtrLineSrc)
+        esAtrProfit      := (esAtrLineExtreme - esAtrLineEntry) / esAtrLineAtr
+    else if esAtrLineDir == -1 and not na(esAtrLineEntry)
+        esAtrLineExtreme := math.min(nz(esAtrLineExtreme, esAtrLineEntry), esAtrLineSrc)
+        esAtrProfit      := (esAtrLineEntry - esAtrLineExtreme) / esAtrLineAtr
+
+    float esAtrTightenFactor = esAtrProfit >= esAtrTight2At ? esAtrTight2Factor
+         : esAtrProfit >= esAtrTight1At ? esAtrTight1Factor : 1.0
+    float esAtrEffDistance   = esAtrLineFrozenDistance * esAtrTightenFactor
+    float esAtrEffFlipBuffer = esAtrTightenFactor < 1.0 ? 0.0 : esAtrFlipBuffer
+
+    if esAtrLineDir == 1
+        if esAtrLineSrc < (esAtrPrevTrail - esAtrEffFlipBuffer)
+            esAtrLineDir            := -1
+            esAtrLineFrozenDistance := esAtrLineDistance
+            esAtrLineTrail          := esAtrLineSrc + esAtrLineFrozenDistance
+            esAtrLineEntry          := esAtrLineSrc
+            esAtrLineExtreme        := esAtrLineSrc
+        else
+            esAtrLineTrail := math.max(esAtrPrevTrail, esAtrLineSrc - esAtrEffDistance)
+    else if esAtrLineDir == -1
+        if esAtrLineSrc > (esAtrPrevTrail + esAtrEffFlipBuffer)
+            esAtrLineDir            := 1
+            esAtrLineFrozenDistance := esAtrLineDistance
+            esAtrLineTrail          := esAtrLineSrc - esAtrLineFrozenDistance
+            esAtrLineEntry          := esAtrLineSrc
+            esAtrLineExtreme        := esAtrLineSrc
+        else
+            esAtrLineTrail := math.min(esAtrPrevTrail, esAtrLineSrc + esAtrEffDistance)
+    else
+        if esAtrLineSrc > (esAtrPrevTrail + esAtrFlipBuffer)
+            esAtrLineDir            := 1
+            esAtrLineFrozenDistance := esAtrLineDistance
+            esAtrLineTrail          := esAtrLineSrc - esAtrLineFrozenDistance
+            esAtrLineEntry          := esAtrLineSrc
+            esAtrLineExtreme        := esAtrLineSrc
+        else if esAtrLineSrc < (esAtrPrevTrail - esAtrFlipBuffer)
+            esAtrLineDir            := -1
+            esAtrLineFrozenDistance := esAtrLineDistance
+            esAtrLineTrail          := esAtrLineSrc + esAtrLineFrozenDistance
+            esAtrLineEntry          := esAtrLineSrc
+            esAtrLineExtreme        := esAtrLineSrc
+        else
+            esAtrLineTrail := esAtrLineSrc > esAtrPrevTrail ? esAtrLineSrc - esAtrLineFrozenDistance
+                 : esAtrLineSrc + esAtrLineFrozenDistance
+
+esAtrLineBull = not na(esAtrLineSrc) and esAtrLineDir == 1
+esAtrLineBear = not na(esAtrLineSrc) and esAtrLineDir == -1
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  GLOW ENGINE
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// Glow around the selected line plus the bands that show volatility.
+esGlowLine = switch esGlowLineId
+    0 => na
+    1 => esShowKernelLine ? esKernelLine : na
+    2 => esShowAtrLine ? esAtrLineTrail : na
+    3 => (esShowRenkoSupertrend and esRenkoEnabled) ? esStLineContinuous : na
+    4 => (esShowRenkoLine and esRenkoEnabled) ? esBrickLevelOut : na
+    => na
+
+esGlowBull = switch esGlowLineId
+    0 => false
+    1 => esShowKernelLine and esKernelBull
+    2 => esShowAtrLine and esAtrLineBull
+    3 => esShowRenkoSupertrend and esRenkoEnabled and (esStState[1] == 1)
+    4 => esShowRenkoLine and esRenkoEnabled and esRenkoLineBull
+    => false
+
+esGlowBear = not esGlowBull
+
+float esVolSmoothedBand = na
+if esNeedVolInt
+    esVolSmoothedBand := ta.hma(esVolNormRaw, 4)
+esBandTransp      = math.min(100 - esVolSmoothedBand * 100, esBandNearStrength)
+
+float esChartAtr = na
+if esGlowLineId == 1
+    esChartAtr := ta.atr(esKernelBandwidth)
+esAtrBandSize   = nz(esAtrLineAtr, nz(esAtrBrickSize, esSrcClose * 0.005))
+esRenkoBandSize = esRenkoEnabled and array.size(esBrickSizeHistory) > 0 ? array.avg(esBrickSizeHistory)
+     : esSrcClose * 0.005
+
+esBandDistance = switch esGlowLineId
+    0 => na
+    1 => esChartAtr * esBandDistanceMult
+    2 => esAtrBandSize * esBandDistanceMult
+    3 => esRenkoBandSize * esBandDistanceMult
+    4 => esRenkoBandSize * esBandDistanceMult
+    => na
+
+esLineTransp    = esShowVolumeLineColor ? esBandTransp : 0
+esGlowLineColor = esGlowBull ? color.new(esBullColor, esLineTransp) : color.new(esBearColor, esLineTransp)
+esGlowNearColor = esGlowBull ? color.new(esBullColor, esBandTransp) : color.new(esBearColor, esBandTransp)
+esGlowEdgeColor = esGlowBull ? color.new(esBullColor, esBandEdgeTransparency)
+     : color.new(esBearColor, esBandEdgeTransparency)
+
+esPlotGlowLine = plot(esGlowLine, "Glow Center (Anchor)", color=color.new(color.white, 100), display=display.none)
+esPlotBullBand = plot(esShowVolatilityGlow and esGlowBull ? esGlowLine - esBandDistance : na, "Bull Band",
+     color=color.new(color.white, 100), display=display.none)
+esPlotBearBand = plot(esShowVolatilityGlow and esGlowBear ? esGlowLine + esBandDistance : na, "Bear Band",
+     color=color.new(color.white, 100), display=display.none)
+
+fill(esPlotGlowLine, esPlotBullBand, esGlowLine, esGlowLine - esBandDistance,
+     esShowVolatilityGlow and esGlowBull ? esGlowNearColor : na,
+     esShowVolatilityGlow and esGlowBull ? esGlowEdgeColor : na,
+     title="Bull Glow (Angle Style)")
+
+fill(esPlotBearBand, esPlotGlowLine, esGlowLine + esBandDistance, esGlowLine,
+     esShowVolatilityGlow and esGlowBear ? esGlowEdgeColor : na,
+     esShowVolatilityGlow and esGlowBear ? esGlowNearColor : na,
+     title="Bear Glow (Angle Style)")
+
+plot(esGlowLine, "Glow Target Line (Volume)", esGlowLineColor, 3)
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  INDIVIDUAL LINE PLOTS
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// Draws the Kernel Line, ATR Line, Renko Supertrend and Renko Line.
+plot(esShowKernelLine and esGlowLineId != 1 ? esKernelLine : na, "Kernel Line", esKernelColor, esLineWidth)
+plot(esShowKernelLine and esShowKernel2 ? esKernel2Line : na, "〰️ Kernel Line 2", color.new(esKernelColor, 40), esLineWidth)
+plot(esShowAtrLine and esGlowLineId != 2 ? esAtrLineTrail : na, "ATR Line",
+     esAtrLineBull ? esBullColor : esAtrLineBear ? esBearColor : color.gray, esLineWidth)
+// Classic Supertrend-style display: raw Renko ST by default, separate bullish/bearish
+// line segments (line breaks on flips), plus a subtle translucent trend-side fill.
+esStBullPlot = plot(esShowRenkoSupertrend and esRenkoEnabled and esGlowLineId != 3 and esStState == 1
+     ? esStLineDisplay : na, "Renko Supertrend Bull", color=esBullColor, linewidth=esLineWidth,
+     style=plot.style_linebr)
+esStBearPlot = plot(esShowRenkoSupertrend and esRenkoEnabled and esGlowLineId != 3 and esStState == -1
+     ? esStLineDisplay : na, "Renko Supertrend Bear", color=esBearColor, linewidth=esLineWidth,
+     style=plot.style_linebr)
+esStFillRef = plot(esShowRenkoSupertrend and esRenkoEnabled and esGlowLineId != 3 ? hl2 : na,
+     "Renko ST Fill Reference", color=color.new(chart.fg_color, 100), display=display.none)
+fill(esStBullPlot, esStFillRef, color=color.new(esBullColor, esRenkoStFillTransp), title="🟢 Renko ST Bull Trend Fill")
+fill(esStBearPlot, esStFillRef, color=color.new(esBearColor, esRenkoStFillTransp), title="🔴 Renko ST Bear Trend Fill")
+
+// Mark the first point of each new Renko Supertrend leg.
+// Separate bullish and bearish plots keep their colors independently editable in Style.
+esStBullStart = esShowRenkoSupertrend and esRenkoEnabled and esGlowLineId != 3 and esStState == 1 and esStState[1] != 1
+esStBearStart = esShowRenkoSupertrend and esRenkoEnabled and esGlowLineId != 3 and esStState == -1 and esStState[1] != -1
+plotshape(esStBullStart ? esStLineDisplay : na, title="🟢 Renko ST Bull Start Marker", style=shape.circle,
+     location=location.absolute, color=esBullColor, size=size.tiny, editable=true)
+plotshape(esStBearStart ? esStLineDisplay : na, title="🔴 Renko ST Bear Start Marker", style=shape.circle,
+     location=location.absolute, color=esBearColor, size=size.tiny, editable=true)
+plot(esShowRenkoLine and esRenkoEnabled and esGlowLineId != 4 ? esBrickLevelOut : na, "Renko Line", esRenkoLineColorX,
+     esLineWidth, plot.style_stepline)
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  ADX + DELTA
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// ADX (trend strength) and delta % (buy/sell pressure), shown in the dashboard.
+esCalcAdx() =>
+    float esPrevClose     = nz(esSrcClose[1], esSrcClose)
+    float esTrueRange     = math.max(esSrcHigh - esSrcLow,
+         math.max(math.abs(esSrcHigh - esPrevClose), math.abs(esSrcLow - esPrevClose)))
+    float esUpMove        = esSrcHigh - nz(esSrcHigh[1], esSrcHigh)
+    float esDownMove      = nz(esSrcLow[1], esSrcLow) - esSrcLow
+    float esPlusDm        = esUpMove > esDownMove and esUpMove > 0 ? esUpMove : 0.0
+    float esMinusDm       = esDownMove > esUpMove and esDownMove > 0 ? esDownMove : 0.0
+    float esAdxAtr        = ta.rma(esTrueRange, esAdxLength)
+    float esPlusDmSmooth  = ta.rma(esPlusDm,  esAdxLength)
+    float esMinusDmSmooth = ta.rma(esMinusDm, esAdxLength)
+    float esPlusDi        = esAdxAtr > 0 ? 100.0 * esPlusDmSmooth  / esAdxAtr : 0.0
+    float esMinusDi       = esAdxAtr > 0 ? 100.0 * esMinusDmSmooth / esAdxAtr : 0.0
+    float esSumDi         = esPlusDi + esMinusDi
+    float esDx            = esSumDi > 0 ? 100.0 * math.abs(esPlusDi - esMinusDi) / esSumDi : 0.0
+    ta.rma(esDx, esAdxLength)
+
+esCalcDeltaPct() =>
+    float v             = nz(esSrcVolume, 0.0)
+    float esUpVol       = esSrcClose > esSrcOpen ? v : esSrcClose < esSrcOpen ? 0.0 : v * 0.5
+    float esDownVol     = esSrcClose < esSrcOpen ? v : esSrcClose > esSrcOpen ? 0.0 : v * 0.5
+    float esSumVol      = esUpVol + esDownVol
+    float esVolPctLocal = esSumVol > 0 ? (esUpVol - esDownVol) / esSumVol * 100.0 : 0.0
+    float esBarRange    = math.max(esSrcHigh - esSrcLow, syminfo.mintick)
+    float esRangePct    = (esSrcClose - esSrcOpen) / esBarRange * 100.0
+    float esDeltaPctRaw = v > 0 ? esVolPctLocal : esRangePct
+    ta.sma(esDeltaPctRaw, esDeltaLookback)
+
+esChartSeconds    = timeframe.in_seconds(timeframe.period)
+esUseLowerTfDelta = esShowDashboard and esDeltaUseLowerTf and esChartSeconds > 60 and esChartSeconds < 900
+
+float esLtfBarDelta = na
+float esLtfBarVol   = na
+if esUseLowerTfDelta
+    esLtfResolution = timeframe.from_seconds(math.min(esChartSeconds, math.max(60, esChartSeconds / 1500)))
+    [esLtfBuyArr, esLtfSellArr] = request.security_lower_tf(esStdTicker, esLtfResolution,
+         [close > open ? volume : 0.0, close < open ? volume : 0.0])
+    float esLtfBuy  = array.sum(esLtfBuyArr)
+    float esLtfSell = array.sum(esLtfSellArr)
+    esLtfBarDelta   := esLtfBuy - esLtfSell
+    esLtfBarVol     := esLtfBuy + esLtfSell
+
+float esCandleBarDelta        = nz(esSrcVolume,
+     0.0) * (esSrcClose > esSrcOpen ? 1.0 : esSrcClose < esSrcOpen ? -1.0 : 0.0)
+float esSumLtfDelta           = math.sum(nz(esLtfBarDelta, 0.0), esDeltaLookback)
+float esSumLtfVol             = math.sum(nz(esLtfBarVol, 0.0), esDeltaLookback)
+float esSumChartDelta         = math.sum(esCandleBarDelta, esDeltaLookback)
+float esSumChartVol           = math.sum(nz(esSrcVolume, 0.0), esDeltaLookback)
+float esDeltaPctRangeFallback = 0.0
+float esAdxValue = 0.0
+float esRsiValue = na
+if esShowDashboard
+    esDeltaPctRangeFallback := nz(esCalcDeltaPct(), 0.0)
+    esAdxValue := nz(esCalcAdx(), 0.0)
+    esRsiValue := ta.rsi(esSrcClose, esRsiLength)
+
+bool esDeltaUsesLtf      = esUseLowerTfDelta and esSumLtfVol > 0
+bool esDeltaUsesChart    = not esDeltaUsesLtf and esSumChartVol > 0
+string esDeltaSourceText = esDeltaUsesLtf ? "LTF" : esDeltaUsesChart ? "Chart" : "Range"
+
+float esDeltaPct = esDeltaUsesLtf ? (esSumLtfDelta / esSumLtfVol) * 100.0
+     : esDeltaUsesChart ? (esSumChartDelta / esSumChartVol) * 100.0 : esDeltaPctRangeFallback
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  RSI
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// RSI of the chart close. It is shown in the dashboard.
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  DASHBOARD
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// Small table on the chart: engine status, Renko / ATR line colours, ADX, RSI and delta.
+color esHeaderBg    = color.new(color.blue, 20)
+color esHeaderTxt   = color.white
+color esRowTxtColor = color.white
+color esLabelBg     = color.new(color.gray, 40)
+color esValueBg     = color.new(color.gray, 60)
+
+esGetTablePosition() =>
+    esTablePosition == "↗️ Top Right" ? position.top_right : esTablePosition == "↖️ Top Left" ? position.top_left
+         : esTablePosition == "↘️ Bottom Right" ? position.bottom_right
+         : esTablePosition == "↙️ Bottom Left" ? position.bottom_left : position.middle_right
+
+esGetTextSize() =>
+    esTableTextSize == "Tiny" ? size.tiny : esTableTextSize == "Small" ? size.small
+         : esTableTextSize == "Normal" ? size.normal : size.large
+
+esFormatDeltaPct(v) =>
+    (v >= 0 ? "+" : "") + str.tostring(v, "#.#") + "%"
+
+var table esDashTable = table.new(esGetTablePosition(), 2, 11, border_width=1, border_color=color.gray)
+
+if barstate.islast and esShowDashboard
+    table.cell(esDashTable, 0, 0, "📊 Confirmation Only", bgcolor=esHeaderBg, text_color=esHeaderTxt,
+         text_size=esGetTextSize())
+    table.cell(esDashTable, 1, 0, "", bgcolor=esHeaderBg, text_size=esGetTextSize())
+    esEngineBg  = esRenkoEnabled
+         ? (esRenkoEngineMode == '📈 Chart Timeframe Based Renko' ? esGreenBgColor : color.new(color.orange, 40))
+         : color.new(color.gray, 50)
+    esEngineTxt = esRenkoEnabled
+         ? (esRenkoEngineMode == '📈 Chart Timeframe Based Renko' ? '📊 Chart TF Based' : '⏱ Trend TF Based')
+         : '🔧 Renko OFF'
+    table.cell(esDashTable, 0, 1, '⚙️ Engine Mode', text_color=esRowTxtColor, bgcolor=esLabelBg,
+         text_size=esGetTextSize())
+    table.cell(esDashTable, 1, 1, esEngineTxt, text_color=esRowTxtColor, bgcolor=esEngineBg,
+         text_size=esGetTextSize())
+    table.cell(esDashTable, 0, 2, '🧱 Brick Mode', text_color=esRowTxtColor, bgcolor=esLabelBg,
+         text_size=esGetTextSize())
+    table.cell(esDashTable, 1, 2, esRenkoEnabled ? esBrickSizeMode + (esIsPresetMode ? ' · ' + esBrickTradeStyle : '') : '—', text_color=esRowTxtColor, bgcolor=esValueBg,
+         text_size=esGetTextSize())
+    table.cell(esDashTable, 0, 3, '⚓ Master ATR', text_color=esRowTxtColor, bgcolor=esLabelBg,
+         text_size=esGetTextSize())
+    table.cell(esDashTable, 1, 3,
+         esRenkoEnabled ? str.tostring(esMasterAtr,
+         '#.#####') + (esMasterAtrSource == '⏰ Session ATR' ? ' (Session)'
+         : esMasterAtrSource == '🕯️ Source Candle ATR' ? ' (Source)' : '') : '—', text_color=esRowTxtColor,
+         bgcolor=esValueBg, text_size=esGetTextSize())
+    esBrickDisplay  = esRenkoEnabled
+         ? (esBrickSizeMode == '📉 Percentage (Log)' ? str.tostring(esBrickValue,
+         '#.##') + '%' : str.tostring(esBrickSizeOut, '#.#####')) : '—'
+    esVolPctDisplay = esRenkoEnabled
+         and esBrickSizeMode == '🌊 Volatility %' ? ' [' + str.tostring(esVolBrickPct, '#.####') + '%]'
+         : esRenkoEnabled and esIsAdaptiveMode ? ' [' + str.tostring(esAdaptivePct, '#.####') + '% K' + str.tostring(esAdaptiveKval, '#.##') + ']'
+         : esRenkoEnabled and esIsPresetMode ? ' [' + str.tostring(esPresetPct, '#.###') + '%' + (esPresetTfMult > 1.0 ? ' ×' + str.tostring(esPresetTfMult, '#.#') : '') + ']' : ''
+    esBrickRawTxt = esRenkoEnabled and esRoundBrick and esBrickSizeMode == '📏 ATR' ? ' · raw ' + str.tostring(esAtrBrickRawOut, '#.##') : ''
+    table.cell(esDashTable, 0, 4, '⚔️ Brick Size', text_color=esRowTxtColor, bgcolor=esLabelBg,
+         text_size=esGetTextSize())
+    table.cell(esDashTable, 1, 4,
+         esRenkoEnabled ? (esBrickDisplay + ' (' + esTradeTimeframe + 'm)' + esVolPctDisplay + esBrickRawTxt) : '—',
+         text_color=esRowTxtColor, bgcolor=esValueBg, text_size=esGetTextSize())
+    // Trend rows: green = bullish, red = bearish
+    esStTrendGreen    = esStState == 1
+    esAtrLineValTxt   = na(esAtrLineTrail) ? '' : ' ' + str.tostring(esAtrLineTrail, '#.##')
+    esAtrLineText     = (esAtrLineBull ? '🟢' : esAtrLineBear ? '🔴' : '⚪') + (na(esAtrLineTrail) ? (esAtrLineBull or esAtrLineBear ? '' : ' Neutral') : esAtrLineValTxt)
+    esAtrLineBg       = esAtrLineBull ? esGreenBgColor : esAtrLineBear ? esRedBgColor : esValueBg
+    table.cell(esDashTable, 0, 5, '💥 Renko Supertrend (' + esTradeTimeframe + 'm)', text_color=esRowTxtColor,
+         bgcolor=esLabelBg, text_size=esGetTextSize())
+    table.cell(esDashTable, 1, 5, (esStTrendGreen ? '🟢 ' : '🔴 ') + (na(esStLineDisplay) ? '—' : str.tostring(esStLineDisplay, '#.##')), text_color=esRowTxtColor,
+         bgcolor=esStTrendGreen ? esGreenBgColor : esRedBgColor, text_size=esGetTextSize())
+    table.cell(esDashTable, 0, 6, '🛡️ Renko Line (' + esTradeTimeframe + 'm)', text_color=esRowTxtColor,
+         bgcolor=esLabelBg, text_size=esGetTextSize())
+    table.cell(esDashTable, 1, 6, (esRenkoLineBull ? '🟢 ' : '🔴 ') + (na(esBrickLevelOut) ? '—' : str.tostring(esBrickLevelOut, '#.##')), text_color=esRowTxtColor,
+         bgcolor=esRenkoLineBull ? esGreenBgColor : esRedBgColor, text_size=esGetTextSize())
+    table.cell(esDashTable, 0, 7, '🎯 ATR Line', text_color=esRowTxtColor, bgcolor=esLabelBg,
+         text_size=esGetTextSize())
+    table.cell(esDashTable, 1, 7, esAtrLineText, text_color=esRowTxtColor, bgcolor=esAtrLineBg,
+         text_size=esGetTextSize())
+    table.cell(esDashTable, 0, 8, '📊 ADX ' + str.tostring(esAdxLength), text_color=esRowTxtColor, bgcolor=esLabelBg,
+         text_size=esGetTextSize())
+    table.cell(esDashTable, 1, 8, str.tostring(esAdxValue, "#.##"), bgcolor=esValueBg, text_color=esRowTxtColor,
+         text_size=esGetTextSize())
+    // RSI: 70 and above = overbought (red), 30 and below = oversold (green)
+    esRsiText = str.tostring(esRsiValue, "#.#")
+         + (esRsiValue >= 70 ? ' 🔴 Overbought' : esRsiValue <= 30 ? ' 🟢 Oversold' : '')
+    esRsiBg   = esRsiValue >= 70 ? esRedBgColor : esRsiValue <= 30 ? esGreenBgColor : esValueBg
+    table.cell(esDashTable, 0, 9, '📉 RSI ' + str.tostring(esRsiLength), text_color=esRowTxtColor, bgcolor=esLabelBg,
+         text_size=esGetTextSize())
+    table.cell(esDashTable, 1, 9, esRsiText, text_color=esRowTxtColor, bgcolor=esRsiBg, text_size=esGetTextSize())
+    table.cell(esDashTable, 0, 10, '📈 Δ% (' + esDeltaSourceText + ')', text_color=esRowTxtColor, bgcolor=esLabelBg,
+         text_size=esGetTextSize())
+    table.cell(esDashTable, 1, 10, esFormatDeltaPct(esDeltaPct), bgcolor=esValueBg, text_color=esRowTxtColor,
+         text_size=esGetTextSize())
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  S/R & ANGLE LABEL
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// Angle of the Kernel Line (trend strength label) and support / resistance lines.
+esPi                 = 3.14159265359
+esAngleLookback      = 1
+esAngleMult          = 200.0
+esAngleOffset        = 1
+esAngleThr1          = 5.0
+esAngleThr2          = 15.0
+esAngleThr3          = 25.0
+esAngleThr4          = 35.0
+esPricePercentChange = ((esKernelLine[1] - esKernelLine[esAngleLookback + 1]) / esKernelLine[esAngleLookback + 1]) * 100
+esNormalizedSlope    = esPricePercentChange * esAngleMult
+esAngleDeg           = math.atan(esNormalizedSlope) * (180 / esPi)
+esAbsAngle           = math.abs(esAngleDeg)
+esAngleStateText     = esAbsAngle < esAngleThr1 ? "Dead Sideways" : esAbsAngle < esAngleThr2 ? "Weak Sideways"
+     : esAbsAngle < esAngleThr3 ? "Borderline" : esAbsAngle < esAngleThr4 ? "Slow Trend" : "Strong Trend"
+esAngleTrendText     = esAngleDeg >= 0 ? "Bullish" : "Bearish"
+esAngleStateColor    = esAbsAngle < esAngleThr1 ? color.gray : esAbsAngle < esAngleThr2 ? color.new(color.gray, 30)
+     : esAbsAngle < esAngleThr3 ? color.new(color.yellow, 20) : esAngleDeg >= 0 ? esBullColor : esBearColor
+esLabelSize(_s) =>
+    switch _s
+        "Tiny" => size.tiny
+        "Small" => size.small
+        "Normal" => size.normal
+        "Large" => size.large
+        "Huge" => size.huge
+var label esAngleLabel = na
+
+if barstate.islast and esShowAngleLabel
+    label.delete(esAngleLabel)
+    esAngleText  = str.tostring(esAngleDeg, "#") + "°  " + esAngleTrendText + "\n" + esAngleStateText
+    esAngleLabel := label.new(x=bar_index + esAngleOffset, y=esKernelLine, text=esAngleText, xloc=xloc.bar_index,
+         yloc=yloc.price, color=color.new(chart.bg_color, 20), textcolor=esAngleStateColor,
+         style=label.style_label_left, size=esLabelSize(esAngleLabelSize))
+
+// Proper support / resistance: pivot levels drawn as horizontal lines (+ optional zone box) that extend to the right
+// until price closes through them. Nearby pivots are merged (touch count = strength). Optional higher-timeframe
+// pivots and previous days / previous month high-low. Only lines / boxes / labels are used, so no plot slots are consumed.
+type EsSrLevel
+    float price
+    bool  isRes
+    int   touches
+    int   startTime
+    line  ln
+    box   bx
+    label lb
+
+esSrAddOrMerge(array<EsSrLevel> _arr, float _price, bool _isRes, int _t, float _atr, int _max, color _c, int _w) =>
+    bool merged = false
+    for lv in _arr
+        if lv.isRes == _isRes and math.abs(lv.price - _price) <= _atr * esSrMergeAtr
+            lv.touches := lv.touches + 1
+            merged := true
+            break
+    if not merged
+        float z = _atr * esSrZoneAtr
+        line  l = line.new(_t, _price, time, _price, xloc=xloc.bar_time, extend=extend.right, color=_c, width=_w)
+        box   b = na
+        if esSrUseZone
+            b := box.new(_t, _price + z, time, _price - z, xloc=xloc.bar_time, extend=extend.right,
+                 bgcolor=color.new(_c, 88), border_color=na)
+        array.push(_arr, EsSrLevel.new(_price, _isRes, 1, _t, l, b, na))
+        int sideCnt = 0
+        for lv in _arr
+            if lv.isRes == _isRes
+                sideCnt += 1
+        if sideCnt > _max
+            for i = 0 to array.size(_arr) - 1
+                EsSrLevel o = array.get(_arr, i)
+                if o.isRes == _isRes
+                    line.delete(o.ln)
+                    box.delete(o.bx)
+                    label.delete(o.lb)
+                    array.remove(_arr, i)
+                    break
+
+esSrCheckBreaks(array<EsSrLevel> _arr, float _close) =>
+    int i = array.size(_arr) - 1
+    while i >= 0
+        EsSrLevel lv = array.get(_arr, i)
+        bool broken = lv.isRes ? _close > lv.price : _close < lv.price
+        if broken
+            line.delete(lv.ln)
+            box.delete(lv.bx)
+            label.delete(lv.lb)
+            array.remove(_arr, i)
+        i := i - 1
+
+esSrRelabel(array<EsSrLevel> _arr, string _prefix) =>
+    for lv in _arr
+        label.delete(lv.lb)
+        color c = lv.isRes ? esBearColor : esBullColor
+        string txt = _prefix + (lv.isRes ? "R " : "S ") + str.tostring(lv.price, format.mintick)
+             + (esSrShowTouches and lv.touches > 1 ? " x" + str.tostring(lv.touches) : "")
+        lv.lb := label.new(bar_index + 3, lv.price, txt, style=label.style_label_left, color=color.new(chart.bg_color, 25),
+             textcolor=c, size=size.small)
+
+// One period's high / low (day / week / month): straight line from that period's start, drawn by TIME so it works on any chart timeframe.
+esSrDrawDay(array<line> _ls, array<label> _bs, float _p, int _t, string _name, color _c) =>
+    if not na(_p) and not na(_t)
+        array.push(_ls, line.new(_t, _p, time, _p, xloc=xloc.bar_time, extend=extend.right, color=_c,
+             style=line.style_dashed, width=1))
+        array.push(_bs, label.new(bar_index + 3, _p, _name + " " + str.tostring(_p, format.mintick),
+             style=label.style_label_left, color=color.new(chart.bg_color, 25), textcolor=_c, size=size.small))
+
+var array<EsSrLevel> esSrLevels    = array.new<EsSrLevel>()
+var array<EsSrLevel> esSrHtfLevels = array.new<EsSrLevel>()
+var int esSrLastHtfHigh = 0
+var int esSrLastHtfLow  = 0
+
+var array<line>  esSrFixedLines  = array.new<line>()
+var array<label> esSrFixedLabels = array.new<label>()
+bool esSrHtfOk = timeframe.in_seconds(esSrHtfTf) > timeframe.in_seconds()
+
+// Lazy: nothing below runs (no pivots, no request.security) while Show Support / Resistance is off.
+// Levels are changed only on confirmed bars (no duplicates / flicker on live ticks).
+if esShowSupportResistance
+    float esSrAtr = ta.atr(14)
+    float esSrPh  = ta.pivothigh(esSrcHigh, esSrLeftBars, esSrRightBars)
+    float esSrPl  = ta.pivotlow(esSrcLow, esSrLeftBars, esSrRightBars)
+    if barstate.isconfirmed
+        esSrCheckBreaks(esSrLevels, esSrcClose)
+        esSrCheckBreaks(esSrHtfLevels, esSrcClose)
+        if not na(esSrPh)
+            esSrAddOrMerge(esSrLevels, esSrPh, true, time[esSrRightBars], nz(esSrAtr, syminfo.mintick), esSrMaxLevels, esBearColor, 1)
+        if not na(esSrPl)
+            esSrAddOrMerge(esSrLevels, esSrPl, false, time[esSrRightBars], nz(esSrAtr, syminfo.mintick), esSrMaxLevels, esBullColor, 1)
+    // Higher-timeframe pivots: requested only when that option is on.
+    if esSrShowHtf and esSrHtfOk
+        [esSrHtfPh, esSrHtfPl, esSrHtfTime, esSrHtfAtr] = request.security(esStdTicker, esSrHtfTf,
+             [ta.pivothigh(high, esSrHtfBars, esSrHtfBars), ta.pivotlow(low, esSrHtfBars, esSrHtfBars),
+             time[esSrHtfBars], ta.atr(14)], lookahead=barmerge.lookahead_off)
+        if barstate.isconfirmed
+            if not na(esSrHtfPh) and esSrHtfTime != esSrLastHtfHigh
+                esSrLastHtfHigh := int(esSrHtfTime)
+                esSrAddOrMerge(esSrHtfLevels, esSrHtfPh, true, int(esSrHtfTime), nz(esSrHtfAtr, syminfo.mintick), esSrMaxLevels, esBearColor, 2)
+            if not na(esSrHtfPl) and esSrHtfTime != esSrLastHtfLow
+                esSrLastHtfLow := int(esSrHtfTime)
+                esSrAddOrMerge(esSrHtfLevels, esSrHtfPl, false, int(esSrHtfTime), nz(esSrHtfAtr, syminfo.mintick), esSrMaxLevels, esBullColor, 2)
+    // Labels (price + touch count) are drawn only on the last bar.
+    if barstate.islast
+        esSrRelabel(esSrLevels, "")
+        esSrRelabel(esSrHtfLevels, str.replace_all(esSrHtfTf, " ", "") + " ")
+        for fl in esSrFixedLines
+            line.delete(fl)
+        array.clear(esSrFixedLines)
+        for fb in esSrFixedLabels
+            label.delete(fb)
+        array.clear(esSrFixedLabels)
+    // Previous day / week / month lines: requested only when that option is on.
+    if esSrShowPrev
+        [esSrPdh, esSrPdl, esSrPdt] = request.security(esStdTicker, "D", [high[1], low[1], time[1]], lookahead=barmerge.lookahead_on)
+        [esSrPwh, esSrPwl, esSrPwt] = request.security(esStdTicker, "W", [high[1], low[1], time[1]], lookahead=barmerge.lookahead_on)
+        [esSrPmh, esSrPml, esSrPmt] = request.security(esStdTicker, "M", [high[1], low[1], time[1]], lookahead=barmerge.lookahead_on)
+        if barstate.islast
+            color esSrPrevColor = color.new(chart.fg_color, 20)
+            esSrDrawDay(esSrFixedLines, esSrFixedLabels, esSrPdh, int(esSrPdt), "PDH", esSrPrevColor)
+            esSrDrawDay(esSrFixedLines, esSrFixedLabels, esSrPdl, int(esSrPdt), "PDL", esSrPrevColor)
+            esSrDrawDay(esSrFixedLines, esSrFixedLabels, esSrPwh, int(esSrPwt), "PWH", esSrPrevColor)
+            esSrDrawDay(esSrFixedLines, esSrFixedLabels, esSrPwl, int(esSrPwt), "PWL", esSrPrevColor)
+            esSrDrawDay(esSrFixedLines, esSrFixedLabels, esSrPmh, int(esSrPmt), "PMH", esSrPrevColor)
+            esSrDrawDay(esSrFixedLines, esSrFixedLabels, esSrPml, int(esSrPmt), "PML", esSrPrevColor)
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  BUY/SELL SIGNALS
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// BUY / SELL labels. A new signal is only given when the direction changes.
+esAnyBuyRaw = switch esSignalLineId
+    0 => false
+    1 => esShowKernelLine and esKernelBull
+    2 => esShowAtrLine and esAtrLineBull
+    3 => esShowRenkoSupertrend and esRenkoEnabled and (esStState[1] == 1)
+    4 => esShowRenkoLine and esRenkoEnabled and (esSrcClose[1] > esBrickLevelOut[1])
+    => false
+esAnySellRaw = switch esSignalLineId
+    0 => false
+    1 => esShowKernelLine and not esKernelBull
+    2 => esShowAtrLine and esAtrLineBear
+    3 => esShowRenkoSupertrend and esRenkoEnabled and (esStState[1] != 1)
+    4 => esShowRenkoLine and esRenkoEnabled and (esSrcClose[1] <= esBrickLevelOut[1])
+    => false
+
+var int esSigLastDir = 0
+esSigBuy             = esAnyBuyRaw  and esSigLastDir != 1
+esSigSell            = esAnySellRaw and esSigLastDir != -1
+if esSigBuy
+    esSigLastDir := 1
+else if esSigSell
+    esSigLastDir := -1
+
+if esSigBuy
+    label.new(bar_index, low, text="BUY", yloc=yloc.belowbar, style=label.style_label_up,
+         color=color.new(esBullColor, 0), textcolor=color.white, size=size.small)
+if esSigSell
+    label.new(bar_index, high, text="SELL", yloc=yloc.abovebar, style=label.style_label_down,
+         color=color.new(esBearColor, 0), textcolor=color.white, size=size.small)
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  RENKO PATTERN TABLE + LEGEND
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+var table esPatLegend = table.new(position.middle_left, 2, 17, border_width=1, border_color=color.gray)
+
+if barstate.islast and esPatShowLegend
+    string[] _lc = array.from("1B", "2B", "SB", "WB", "ZZ", "MB", "ISX", "CSX", "1BX", "2BX", "SK", "SE", "123", "RB", "FB", "BC", "BOX")
+    string[] _ln = array.from("One-Back", "Two-Back", "Swing Breakout", "Weak Breakout", "Zigzag", "Multi-Brick", "Impulsive Swing Ext", "Corrective Swing Ext", "One-Back Ext", "Two-Back Ext", "Strike Back", "Swing Engulfing", "123 Pullback", "Range Breakout", "Failed Breakout", "Brick Cluster", "Rectangle / Box")
+    for _r = 0 to 16
+        table.cell(esPatLegend, 0, _r, array.get(_lc, _r), text_color=color.white, bgcolor=color.new(color.gray, 20), text_size=size.small)
+        table.cell(esPatLegend, 1, _r, array.get(_ln, _r), text_color=color.white, bgcolor=color.new(color.gray, 40), text_size=size.small)
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+//  END OF ELITE SHIKHAR v1.0.0
+// ═══════════════════════════════════════════════════════════════════════════════════════════

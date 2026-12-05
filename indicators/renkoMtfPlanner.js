@@ -1,10 +1,10 @@
 /**
  * MTF Renko Matrix, Brick Progress & Auto SL/Target Planner (Overlay on Candlesticks)
  *
- * Combines 5-Timeframe Renko Trend Alignment with Live Execution Levels:
+ * Combines 7-Timeframe Renko Trend Alignment with Live Execution Levels:
  *   1. Auto SL (2-Brick Reversal), Target 1 (+NB), and Target 2 (+MB) price lines
  *      projected onto Candlesticks + optional historical Trailing SL line.
- *   2. Multi-Timeframe Renko Alignment Matrix (e.g. 1m, 5m, 15m, 1h, 1D)
+ *   2. Multi-Timeframe Renko Alignment Matrix (e.g. 1m, 5m, 15m, 30m, 1h, 1D, 1W)
  *      with run counts & overall Bull/Bear Confluence score.
  *   3. Live Brick Progress Gauge (% completion toward next brick & pts to SL).
  */
@@ -116,8 +116,10 @@ export const renkoMtfPlannerIndicator = {
     tf1: '1m',
     tf2: '5m',
     tf3: '15m',
-    tf4: '1h',
-    tf5: '1d',
+    tf4: '30m',
+    tf5: '1h',
+    tf6: '1d',
+    tf7: '1wk',
     target1Bricks: 2,
     target2Bricks: 4,
     showMatrixHud: true,
@@ -191,6 +193,20 @@ export const renkoMtfPlannerIndicator = {
       options: getIndicatorTimeframeOptions,
     },
     {
+      key: 'tf6',
+      label: 'Matrix TF 6',
+      type: 'timeframe',
+      tab: 'MTF Matrix',
+      options: getIndicatorTimeframeOptions,
+    },
+    {
+      key: 'tf7',
+      label: 'Matrix TF 7',
+      type: 'timeframe',
+      tab: 'MTF Matrix',
+      options: getIndicatorTimeframeOptions,
+    },
+    {
       key: 'showMatrixHud',
       label: 'Show MTF Matrix & Progress HUD',
       type: 'boolean',
@@ -235,7 +251,16 @@ export const renkoMtfPlannerIndicator = {
   ],
 
   getRequiredTimeframes(params = {}, chartInterval) {
-    const slots = [params.timeframe, params.tf1, params.tf2, params.tf3, params.tf4, params.tf5];
+    const slots = [
+      params.timeframe,
+      params.tf1,
+      params.tf2,
+      params.tf3,
+      params.tf4,
+      params.tf5,
+      params.tf6,
+      params.tf7,
+    ];
     return [...new Set(slots.filter((tf) => tf && tf !== 'chart' && tf !== chartInterval))];
   },
 
@@ -394,8 +419,10 @@ export const renkoMtfPlannerIndicator = {
       params.tf1 || '1m',
       params.tf2 || '5m',
       params.tf3 || '15m',
-      params.tf4 || '1h',
-      params.tf5 || '1d',
+      params.tf4 || '30m',
+      params.tf5 || '1h',
+      params.tf6 || '1d',
+      params.tf7 || '1wk',
     ];
     const uniqueSlots = [...new Set(tfSlots)];
     const matrixRows = [];

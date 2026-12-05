@@ -1169,8 +1169,20 @@ export function createUIController(callbacks) {
       indicatorSettingsBodyEl.appendChild(banner);
     }
 
+    const smoothingInfo = indResult?.smoothingInfo;
+    if (smoothingInfo) {
+      const banner = document.createElement('div');
+      banner.className = 'info-banner';
+      const syncPrefix = smoothingInfo.isSyncedToChart ? 'Synced w/ Chart Smoothing · ' : 'Custom Smoothing · ';
+      banner.textContent =
+        smoothingInfo.maType === 'None'
+          ? `${syncPrefix}${smoothingInfo.tfPrefix}Background Candles: None (Raw)`
+          : `${syncPrefix}${smoothingInfo.tfPrefix}Background Candles: ${smoothingInfo.maType} (${smoothingInfo.length})`;
+      indicatorSettingsBodyEl.appendChild(banner);
+    }
+
     const kisInfo = indResult?.kisInfo;
-    if (def.id === 'keep_it_simple' && kisInfo) {
+    if ((def.id === 'keep_it_simple' || def.id === 'keep_it_simple_old') && kisInfo) {
       const banner = document.createElement('div');
       banner.className = 'info-banner';
       const parts = [`Method: ${kisInfo.stepMode}`];
@@ -1180,7 +1192,7 @@ export function createUIController(callbacks) {
       if (Number.isFinite(kisInfo.dailyATR)) {
         parts.push(`Daily ATR: ${formatPrice(kisInfo.dailyATR)}`);
       }
-      if (!kisInfo.intradayOk) {
+      if (def.id === 'keep_it_simple' && !kisInfo.intradayOk) {
         parts.push('Intraday zones active on 1m–4h charts');
       }
       banner.textContent = parts.join('  ·  ');
@@ -1345,7 +1357,18 @@ export function createUIController(callbacks) {
               { id: 'Core', label: 'Core & Signals', match: (g) => /^(0[1-7])\./.test(g) },
               { id: 'Zones', label: 'Zones & Dashboard', match: (g) => !/^(0[1-7])\./.test(g) },
             ]
-          : [{ id: 'Inputs', label: 'Inputs', match: () => true }];
+          : def.id === 'keep_it_simple_old'
+            ? [
+                { id: 'Core', label: 'Source & Step', match: (g) => /^(0[1-6])\./.test(g) },
+                { id: 'MAs', label: 'MAs & RSI-50', match: (g) => !/^(0[1-6])\./.test(g) },
+              ]
+            : def.id === 'elite_shikhar'
+              ? [
+                  { id: 'Engine', label: 'Source & Renko', match: (g) => /^(0[1-5])\./.test(g) },
+                  { id: 'Visual', label: 'Glow & Cluster', match: (g) => /^(0[6-9]|12)\./.test(g) },
+                  { id: 'Decision', label: 'S/R & Patterns', match: (g) => /^(10|11)\./.test(g) },
+                ]
+              : [{ id: 'Inputs', label: 'Inputs', match: () => true }];
 
       const groupOrder = [];
       const groupMap = new Map();
@@ -2583,8 +2606,23 @@ export function createUIController(callbacks) {
             ? `Renko ${renkoModeTag}`
             : `${formatTimeframeCode(tf)} Renko ${renkoModeTag}`;
         nameEl.textContent = `${def.shortName} (${tfTag})`;
+      } else if (instance.id === 'smoothing_supertrend') {
+        const res = indicatorManager.getIndicatorResult(instance.id);
+        const sm = res?.smoothingInfo;
+        const tf = instance.params.timeframe || 'chart';
+        const tfPrefix = tf === 'chart' ? '' : `${formatTimeframeCode(tf)} · `;
+        const smLabel = sm
+          ? sm.maType === 'None'
+            ? 'Raw'
+            : `${sm.maType} ${sm.length}`
+          : `${instance.params.smoothMaType || 'EMA'} ${instance.params.smoothLength ?? 10}`;
+        nameEl.textContent = `${def.shortName} (${tfPrefix}${smLabel})`;
       } else if (instance.id === 'keep_it_simple') {
         nameEl.textContent = `${def.shortName} (${instance.params.stepMode || 'Daily ATR %'})`;
+      } else if (instance.id === 'keep_it_simple_old') {
+        nameEl.textContent = `${def.shortName} (${instance.params.stepMode || 'Percentage (Compounding)'})`;
+      } else if (instance.id === 'elite_shikhar') {
+        nameEl.textContent = `${def.shortName} (${instance.params.esBrickSizeMode || 'ATR'})`;
       } else if (instance.id === 'smart_ema') {
         const val = indicatorManager.getLegendValue(instance.id, bar?.time);
         const len = val?.effectiveLength ?? (instance.params.normalLength || 20);
@@ -2594,6 +2632,8 @@ export function createUIController(callbacks) {
         const up = instance.params.upperRatio ?? 0.56;
         const low = instance.params.lowerRatio ?? 0.44;
         nameEl.textContent = `${def.shortName} (${low} - ${up})`;
+      } else if (instance.id === 'rsi_50_step_line') {
+        nameEl.textContent = `${def.shortName} (${instance.params.rsiLength ?? 9})`;
       } else {
         nameEl.textContent = def.shortName;
       }
@@ -2653,7 +2693,7 @@ export function createUIController(callbacks) {
         const sigEl = document.createElement('span');
         sigEl.className = `indicator-legend-signal ${valInfo.direction === 1 ? 'val-up' : 'val-down'}`;
         sigEl.textContent =
-          instance.id === 'keep_it_simple'
+          instance.id === 'keep_it_simple' || instance.id === 'keep_it_simple_old'
             ? valInfo.direction === 1
               ? 'BULL'
               : 'BEAR'
@@ -3378,39 +3418,85 @@ export function createUIController(callbacks) {
 
     const head = document.createElement('div');
     head.className = 'kis-dash-head';
-    head.textContent = 'ELITE SHIKHAR';
+    head.textContent =
+      dashboardData.type === 'elite_shikhar' ? 'ELITE SHIKHAR · CONFIRMATION' : 'ELITE SHIKHAR';
     dashEl.appendChild(head);
 
     const table = document.createElement('table');
     table.className = 'kis-dash-table';
 
-    const dir = dashboardData.stepDirection || 0;
-    const currentSuffix = dir === 1 ? ' (Call)' : dir === -1 ? ' (Put)' : '';
-    const upSuffix = dir === 1 ? ' (Target)' : dir === -1 ? ' (SL)' : '';
-    const downSuffix = dir === 1 ? ' (SL)' : dir === -1 ? ' (Target)' : '';
+    let rows;
+    if (dashboardData.type === 'elite_shikhar') {
+      const rsiVal = Number(dashboardData.rsiValue);
+      const rsiTag = rsiVal >= 70 ? ' (OB)' : rsiVal <= 30 ? ' (OS)' : '';
+      const rsiCls = rsiVal >= 70 ? 'val-down' : rsiVal <= 30 ? 'val-up' : '';
+      const deltaPct = Number(dashboardData.deltaPct || 0);
+      const deltaSign = deltaPct >= 0 ? '+' : '';
+      rows = [
+        ['Engine Mode', dashboardData.renkoEnabled ? dashboardData.engineMode : 'Renko OFF', ''],
+        ['Brick Mode', dashboardData.renkoEnabled ? String(dashboardData.brickMode || 'ATR') : '—', ''],
+        [
+          'Master ATR',
+          dashboardData.renkoEnabled && Number.isFinite(dashboardData.masterAtr)
+            ? `${formatPrice(dashboardData.masterAtr)} (${dashboardData.masterAtrSource || 'Session'})`
+            : '—',
+          '',
+        ],
+        [
+          'Brick Size',
+          dashboardData.renkoEnabled && Number.isFinite(dashboardData.brickSize)
+            ? `${formatPrice(dashboardData.brickSize)} (${dashboardData.tradeTfCode})${dashboardData.brickExtra || ''}`
+            : '—',
+          '',
+        ],
+        [
+          `Renko ST (${dashboardData.tradeTfCode})`,
+          Number.isFinite(dashboardData.stValue) ? formatPrice(dashboardData.stValue) : '—',
+          dashboardData.stDir === 1 ? 'val-up' : 'val-down',
+        ],
+        [
+          `Renko Line (${dashboardData.tradeTfCode})`,
+          Number.isFinite(dashboardData.renkoValue) ? formatPrice(dashboardData.renkoValue) : '—',
+          dashboardData.renkoBull ? 'val-up' : 'val-down',
+        ],
+        [
+          'ATR Line',
+          Number.isFinite(dashboardData.atrValue) ? formatPrice(dashboardData.atrValue) : 'Neutral',
+          dashboardData.atrDir === 1 ? 'val-up' : dashboardData.atrDir === -1 ? 'val-down' : '',
+        ],
+        [`ADX (${dashboardData.adxLength})`, Number(dashboardData.adxValue || 0).toFixed(2), ''],
+        [`RSI (${dashboardData.rsiLength})`, `${rsiVal.toFixed(1)}${rsiTag}`, rsiCls],
+        ['Δ% (Chart)', `${deltaSign}${deltaPct.toFixed(1)}%`, deltaPct >= 0 ? 'val-up' : 'val-down'],
+      ];
+    } else {
+      const dir = dashboardData.stepDirection || 0;
+      const currentSuffix = dir === 1 ? ' (Call)' : dir === -1 ? ' (Put)' : '';
+      const upSuffix = dir === 1 ? ' (Target)' : dir === -1 ? ' (SL)' : '';
+      const downSuffix = dir === 1 ? ' (SL)' : dir === -1 ? ' (Target)' : '';
 
-    const rows = [
-      ['Box Method', String(dashboardData.stepMode || ''), ''],
-      [
-        'Master ATR (D)',
-        Number.isFinite(dashboardData.masterATR) ? `${formatPrice(dashboardData.masterATR)} Pts` : 'N/A',
-        '',
-      ],
-      [
-        'Brick Size',
-        Number.isFinite(dashboardData.brickSize)
-          ? `${formatPrice(dashboardData.brickSize)} Pts (${Number.isFinite(dashboardData.brickPct) ? dashboardData.brickPct.toFixed(2) : '0.00'}%)`
-          : 'N/A',
-        '',
-      ],
-      [
-        'Current Level',
-        `${formatPrice(dashboardData.currentLevel)}${currentSuffix}`,
-        dir === 1 ? 'val-up' : dir === -1 ? 'val-down' : '',
-      ],
-      ['Next Up Level', `${formatPrice(dashboardData.nextUpLevel)}${upSuffix}`, 'val-up'],
-      ['Next Down Level', `${formatPrice(dashboardData.nextDownLevel)}${downSuffix}`, 'val-down'],
-    ];
+      rows = [
+        ['Box Method', String(dashboardData.stepMode || ''), ''],
+        [
+          'Master ATR (D)',
+          Number.isFinite(dashboardData.masterATR) ? `${formatPrice(dashboardData.masterATR)} Pts` : 'N/A',
+          '',
+        ],
+        [
+          'Brick Size',
+          Number.isFinite(dashboardData.brickSize)
+            ? `${formatPrice(dashboardData.brickSize)} Pts (${Number.isFinite(dashboardData.brickPct) ? dashboardData.brickPct.toFixed(2) : '0.00'}%)`
+            : 'N/A',
+          '',
+        ],
+        [
+          'Current Level',
+          `${formatPrice(dashboardData.currentLevel)}${currentSuffix}`,
+          dir === 1 ? 'val-up' : dir === -1 ? 'val-down' : '',
+        ],
+        ['Next Up Level', `${formatPrice(dashboardData.nextUpLevel)}${upSuffix}`, 'val-up'],
+        ['Next Down Level', `${formatPrice(dashboardData.nextDownLevel)}${downSuffix}`, 'val-down'],
+      ];
+    }
 
     for (const [label, value, cls] of rows) {
       const tr = document.createElement('tr');

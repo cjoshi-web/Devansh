@@ -34,7 +34,8 @@ export const ema9_15CloudIndicator = {
     bullColor: '#2dd4bf',
     bearColor: '#fb7185',
     showCloud: true,
-    showSignals: true,
+    showLines: false,
+    showSignals: false,
   },
   paramSchema: [
     { key: 'fastLength', label: 'Fast Length', type: 'number', min: 1, max: 100, step: 1, tab: 'Inputs' },
@@ -54,6 +55,7 @@ export const ema9_15CloudIndicator = {
       options: MA_TYPE_OPTIONS.map((v) => ({ value: v, label: v })),
     },
     { key: 'showCloud', label: 'Show Cloud Fill', type: 'boolean', tab: 'Style' },
+    { key: 'showLines', label: 'Show EMA Lines', type: 'boolean', tab: 'Style' },
     { key: 'showSignals', label: 'Show Crossover Signals', type: 'boolean', tab: 'Style' },
     { key: 'bullColor', label: 'Bullish Color', type: 'color', tab: 'Style' },
     { key: 'bearColor', label: 'Bearish Color', type: 'color', tab: 'Style' },
@@ -69,7 +71,8 @@ export const ema9_15CloudIndicator = {
     const slowLen = Math.max(2, Math.floor(Number(params.slowLength ?? 15)));
     const slowMa = params.slowMaType || 'EMA';
     const showCloud = params.showCloud !== false;
-    const showSignals = params.showSignals !== false;
+    const showLines = Boolean(params.showLines);
+    const showSignals = Boolean(params.showSignals);
     const bullColor = params.bullColor || '#2dd4bf';
     const bearColor = params.bearColor || '#fb7185';
 
@@ -150,7 +153,7 @@ export const ema9_15CloudIndicator = {
       fills.push({ points: cloudPoints });
     }
 
-    if (fastData.length > 0) {
+    if (showLines && fastData.length > 0) {
       lines.push({
         id: 'ema-9',
         color: bullColor,

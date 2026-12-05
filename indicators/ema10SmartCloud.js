@@ -34,7 +34,8 @@ export const ema10SmartCloudIndicator = {
     slowNormalLength: 50,
     slowMaType: 'EMA',
     showCloud: true,
-    showSignals: true,
+    showLines: false,
+    showSignals: false,
     bullColor: '#059669',
     bearColor: '#e11d48',
   },
@@ -57,6 +58,7 @@ export const ema10SmartCloudIndicator = {
       options: MA_TYPE_OPTIONS.map((v) => ({ value: v, label: v })),
     },
     { key: 'showCloud', label: 'Show Translucent Cloud Fill', type: 'boolean', tab: 'Style' },
+    { key: 'showLines', label: 'Show EMA Lines', type: 'boolean', tab: 'Style' },
     { key: 'showSignals', label: 'Show Crossover Signals', type: 'boolean', tab: 'Style' },
     { key: 'bullColor', label: 'Bullish Cloud Color', type: 'color', tab: 'Style' },
     { key: 'bearColor', label: 'Bearish Cloud Color', type: 'color', tab: 'Style' },
@@ -73,7 +75,8 @@ export const ema10SmartCloudIndicator = {
     const slowNorm = Math.max(2, Math.floor(Number(params.slowNormalLength ?? 50)));
     const slowMa = params.slowMaType || 'EMA';
     const showCloud = params.showCloud !== false;
-    const showSignals = params.showSignals !== false;
+    const showLines = Boolean(params.showLines);
+    const showSignals = Boolean(params.showSignals);
     const bullColor = params.bullColor || '#059669';
     const bearColor = params.bearColor || '#e11d48';
 
@@ -164,7 +167,7 @@ export const ema10SmartCloudIndicator = {
       fills.push({ points: cloudPoints });
     }
 
-    if (fastData.length > 0) {
+    if (showLines && fastData.length > 0) {
       lines.push({
         id: 'ema-fast-10',
         color: bullColor,

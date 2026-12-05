@@ -142,7 +142,7 @@ export const renkoSupertrendIndicator = {
     ...RENKO_BOX_DEFAULT_PARAMS,
     timeframe: 'chart',
     atrPeriod: 10,
-    factor: 3.0,
+    factor: 2,
     maType: 'None',
     maLength: 10,
     sourceMode: 'HL2',
@@ -243,7 +243,7 @@ export const renkoSupertrendIndicator = {
     }
 
     const period = Math.max(1, Math.floor(Number(params.atrPeriod ?? 10)));
-    const factor = Math.max(0.1, Number(params.factor ?? 3.0));
+    const factor = Math.max(0.1, Number(params.factor ?? 2));
     const maType = params.maType || 'None';
     const maLength = Math.max(1, Math.floor(Number(params.maLength ?? period)));
     const sourceMode = params.sourceMode || 'HL2';

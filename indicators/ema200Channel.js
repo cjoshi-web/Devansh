@@ -50,6 +50,8 @@ export const ema200ChannelIndicator = {
     emaLength: 200,
     maType: 'EMA',
     showChannel: true,
+    showBands: true,
+    showMidLine: false,
     showSignals: false,
     bullColor: '#059669',
     bearColor: '#e11d48',
@@ -80,7 +82,19 @@ export const ema200ChannelIndicator = {
     },
     {
       key: 'showChannel',
-      label: 'Show Channel Bands & Fill',
+      label: 'Show Cloud Fill',
+      type: 'boolean',
+      tab: 'Style',
+    },
+    {
+      key: 'showBands',
+      label: 'Show High / Low Lines',
+      type: 'boolean',
+      tab: 'Style',
+    },
+    {
+      key: 'showMidLine',
+      label: 'Show Midline',
       type: 'boolean',
       tab: 'Style',
     },
@@ -118,6 +132,8 @@ export const ema200ChannelIndicator = {
     const emaLen = Math.max(1, Math.floor(Number(params.emaLength ?? 200)));
     const maType = params.maType || 'EMA';
     const showChannel = params.showChannel !== false;
+    const showBands = params.showBands !== false;
+    const showMidLine = Boolean(params.showMidLine);
     const showSignals = Boolean(params.showSignals);
     const bullColor = params.bullColor || '#059669';
     const bearColor = params.bearColor || '#e11d48';
@@ -221,7 +237,9 @@ export const ema200ChannelIndicator = {
 
     if (showChannel && fillPoints.length > 0) {
       fills.push({ points: fillPoints });
+    }
 
+    if (showBands || showMidLine) {
       const upperData = [];
       const emaData = [];
       const lowerData = [];
@@ -231,34 +249,39 @@ export const ema200ChannelIndicator = {
         const u = alignedUpper[i];
         const e = alignedEma[i];
         const l = alignedLower[i];
-        if (Number.isFinite(e)) {
+        if (Number.isFinite(e) && Number.isFinite(u) && Number.isFinite(l)) {
           upperData.push({ time: bar.time, value: u });
           emaData.push({ time: bar.time, value: e });
           lowerData.push({ time: bar.time, value: l });
         }
       }
 
-      if (upperData.length > 0) {
+      if (showBands && upperData.length > 0) {
         lines.push({
           id: 'ema-upper',
-          color: hexToRgba(bullColor, 0.6),
+          color: hexToRgba(bullColor, 0.72),
           lineWidth: 1,
-          lineStyle: 2, // Dashed
+          lineStyle: 0,
+          disableAura: true,
           data: upperData,
         });
+        lines.push({
+          id: 'ema-lower',
+          color: hexToRgba(bearColor, 0.72),
+          lineWidth: 1,
+          lineStyle: 0,
+          disableAura: true,
+          data: lowerData,
+        });
+      }
+
+      if (showMidLine && emaData.length > 0) {
         lines.push({
           id: 'ema-center',
           color: bullColor,
           lineWidth: 2,
           lineStyle: 0,
           data: emaData,
-        });
-        lines.push({
-          id: 'ema-lower',
-          color: hexToRgba(bearColor, 0.6),
-          lineWidth: 1,
-          lineStyle: 2, // Dashed
-          data: lowerData,
         });
       }
     }

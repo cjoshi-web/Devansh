@@ -18,20 +18,28 @@ import { smartEmaIndicator } from './smartEma.js';
 import { redBarIndicator } from './redBar.js';
 import { ema10SmartCloudIndicator } from './ema10SmartCloud.js';
 import { ema9_15CloudIndicator } from './ema9_15Cloud.js';
+import { eliteShikharIndicator } from './eliteShikhar.js';
+import { keepItSimpleOldIndicator } from './keepItSimpleOld.js';
+import { rsi50StepLineIndicator } from './rsi50StepLine.js';
+import { smoothingSupertrendIndicator } from './smoothingSupertrend.js';
 
 export const AVAILABLE_INDICATORS = [
+  eliteShikharIndicator,
+  rsi50StepLineIndicator,
   ema9_15CloudIndicator,
   ema10SmartCloudIndicator,
   redBarIndicator,
   smartEmaIndicator,
   ema200ChannelIndicator,
   renkoSupertrendIndicator,
+  smoothingSupertrendIndicator,
   supertrendIndicator,
   renkoReversalLineIndicator,
   renkoShadowBrickIndicator,
   renkoZonesIndicator,
   renkoMtfPlannerIndicator,
   keepItSimpleIndicator,
+  keepItSimpleOldIndicator,
 ];
 
 export function getIndicatorDefinition(id) {
@@ -965,6 +973,8 @@ class OverlayZonePrimitive {
     this._velocityBars = [];
     this._lines = [];
     this._signals = [];
+    this._dots = [];
+    this._floatingLabels = [];
     this._styleMode = 'glossy_gradient';
   }
 
@@ -978,13 +988,15 @@ class OverlayZonePrimitive {
     this._series = null;
   }
 
-  setOverlays(zones = [], fills = [], wicks = [], velocityBars = [], lines = [], styleMode = 'glossy_gradient', signals = []) {
+  setOverlays(zones = [], fills = [], wicks = [], velocityBars = [], lines = [], styleMode = 'glossy_gradient', signals = [], dots = [], floatingLabels = []) {
     this._zones = Array.isArray(zones) ? zones : [];
     this._fills = Array.isArray(fills) ? fills : [];
     this._wicks = Array.isArray(wicks) ? wicks : [];
     this._velocityBars = Array.isArray(velocityBars) ? velocityBars : [];
     this._lines = Array.isArray(lines) ? lines : [];
     this._signals = Array.isArray(signals) ? signals : [];
+    this._dots = Array.isArray(dots) ? dots : [];
+    this._floatingLabels = Array.isArray(floatingLabels) ? floatingLabels : [];
     this._styleMode = styleMode || 'glossy_gradient';
   }
 
@@ -1013,9 +1025,12 @@ class OverlayZonePrimitive {
       this._wicks.length > 0 ||
       this._velocityBars.length > 0 ||
       (isGlossy && this._lines.length > 0);
-    const hasSignals = this._signals.length > 0;
+    const hasTop =
+      this._signals.length > 0 ||
+      this._dots.length > 0 ||
+      this._floatingLabels.length > 0;
 
-    if (!hasBottom && !hasSignals) {
+    if (!hasBottom && !hasTop) {
       return [];
     }
 
@@ -1027,6 +1042,8 @@ class OverlayZonePrimitive {
     const velocityBars = this._velocityBars;
     const lines = this._lines;
     const signals = this._signals;
+    const dots = this._dots;
+    const floatingLabels = this._floatingLabels;
 
     const views = [];
     if (hasBottom) {
@@ -1508,7 +1525,7 @@ class OverlayZonePrimitive {
       });
     }
 
-    if (hasSignals) {
+    if (hasTop) {
       views.push({
         zOrder: () => 'top',
         renderer: () => ({
@@ -1518,6 +1535,63 @@ class OverlayZonePrimitive {
               const maxW = mediaSize?.width || 4000;
               const maxH = mediaSize?.height || 600;
               const stackCounter = new Map();
+
+              // 1. Absolute-Price Start / Crossover Dots
+              if (dots.length > 0) {
+                ctx.save();
+                for (const d of dots) {
+                  const x = timeScale.timeToCoordinate(d.time);
+                  const y = series.priceToCoordinate(d.price);
+                  if (x == null || y == null || x < -30 || x > maxW + 30 || y < -30 || y > maxH + 30) {
+                    continue;
+                  }
+                  const r = d.radius || 3.8;
+                  const col = d.color || '#00bcd4';
+                  ctx.save();
+                  ctx.beginPath();
+                  ctx.arc(x, y, r, 0, Math.PI * 2);
+                  ctx.fillStyle = col;
+                  if (isGlossy) {
+                    ctx.shadowColor = colorWithAlpha(col, 0.72);
+                    ctx.shadowBlur = 7;
+                  }
+                  ctx.fill();
+                  ctx.shadowBlur = 0;
+                  ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+                  ctx.lineWidth = 1;
+                  ctx.stroke();
+                  ctx.restore();
+                }
+                ctx.restore();
+              }
+
+              // 2. Floating Labels (Angle / Status Callouts)
+              if (floatingLabels.length > 0) {
+                ctx.save();
+                ctx.font = '700 10.5px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
+                ctx.textBaseline = 'middle';
+                for (const fl of floatingLabels) {
+                  const x = timeScale.timeToCoordinate(fl.time);
+                  const y = series.priceToCoordinate(fl.price);
+                  if (x == null || y == null || y < -30 || y > maxH + 30) continue;
+                  const txt = String(fl.text || '');
+                  const padX = 8;
+                  const boxW = ctx.measureText(txt).width + padX * 2;
+                  const boxH = 22;
+                  const bx = Math.min(maxW - boxW - 10, x + 12);
+                  const by = Math.max(6, Math.min(maxH - boxH - 6, y - boxH / 2));
+                  ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+                  drawRoundedRectPath(ctx, bx, by, boxW, boxH, 6);
+                  ctx.fill();
+                  ctx.strokeStyle = colorWithAlpha(fl.color || '#00bcd4', 0.65);
+                  ctx.lineWidth = 1;
+                  ctx.stroke();
+                  ctx.fillStyle = fl.color || '#f8fafc';
+                  ctx.textAlign = 'left';
+                  ctx.fillText(txt, bx + padX, by + boxH / 2 + 0.5);
+                }
+                ctx.restore();
+              }
 
               ctx.save();
               ctx.font = '700 10px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
@@ -1687,6 +1761,8 @@ export class IndicatorManager {
 
     const allMarkers = [];
     const allSignals = [];
+    const allDots = [];
+    const allFloatingLabels = [];
     const allZones = [];
     const allFills = [];
     const allWicks = [];
@@ -1731,7 +1807,9 @@ export class IndicatorManager {
         });
         lineSeries.setData(line.data);
         this.seriesRefs.push(lineSeries);
-        allLines.push(line);
+        if (!line.disableAura) {
+          allLines.push(line);
+        }
       }
 
       for (const pl of output.priceLines || []) {
@@ -1768,6 +1846,12 @@ export class IndicatorManager {
       if (Array.isArray(output.zones)) {
         allZones.push(...output.zones);
       }
+      if (Array.isArray(output.dots)) {
+        allDots.push(...output.dots);
+      }
+      if (Array.isArray(output.floatingLabels)) {
+        allFloatingLabels.push(...output.floatingLabels);
+      }
       if (Array.isArray(output.fills)) {
         allFills.push(...output.fills);
       }
@@ -1798,10 +1882,12 @@ export class IndicatorManager {
       allWicks.length > 0 ||
       allVelocityBars.length > 0 ||
       allSignals.length > 0 ||
+      allDots.length > 0 ||
+      allFloatingLabels.length > 0 ||
       (isStyledLines && allLines.length > 0)
     ) {
       this.primitive = new OverlayZonePrimitive();
-      this.primitive.setOverlays(allZones, allFills, allWicks, allVelocityBars, allLines, indicatorStyle, allSignals);
+      this.primitive.setOverlays(allZones, allFills, allWicks, allVelocityBars, allLines, indicatorStyle, allSignals, allDots, allFloatingLabels);
       this.primitiveSeries = mainSeries;
       if (typeof mainSeries.attachPrimitive === 'function') {
         mainSeries.attachPrimitive(this.primitive);
