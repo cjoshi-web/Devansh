@@ -3143,7 +3143,8 @@ export function createUIController(callbacks) {
         instance.id === 'renko_supertrend' ||
         instance.id === 'renko_zones' ||
         instance.id === 'renko_shadow_brick' ||
-        instance.id === 'renko_mtf_planner'
+        instance.id === 'renko_mtf_planner' ||
+        instance.id === 'renko_reversal'
       ) {
         const tf = instance.params.timeframe || 'chart';
         const renkoModeTag = resolveModeTag(instance.params);
@@ -3154,7 +3155,9 @@ export function createUIController(callbacks) {
         const stTag =
           instance.id === 'renko_supertrend'
             ? ` · ${instance.params.atrPeriod ?? 10}, ${instance.params.factor ?? 2}`
-            : '';
+            : instance.id === 'renko_reversal'
+              ? ` · ${instance.params.lowerRatio ?? 0.44}-${instance.params.upperRatio ?? 0.56}`
+              : '';
         nameEl.textContent = `${def.shortName}${multiTag} (${tfTag}${stTag})`;
       } else if (instance.id === 'supertrend') {
         const tf = instance.params.timeframe || 'chart';
@@ -3188,6 +3191,17 @@ export function createUIController(callbacks) {
         const up = instance.params.upperRatio ?? 0.56;
         const low = instance.params.lowerRatio ?? 0.44;
         nameEl.textContent = `${def.shortName}${multiTag} (${low} - ${up})`;
+      } else if (instance.id === 'red_bar_bias') {
+        const tfs = [
+          instance.params.tf1 || '1m',
+          instance.params.tf2 || '5m',
+          instance.params.tf3 || '15m',
+          instance.params.tf4 || '30m',
+          instance.params.tf5 || '1h',
+        ]
+          .map((t) => formatTimeframeCode(t))
+          .join('·');
+        nameEl.textContent = `${def.shortName}${multiTag} (${tfs})`;
       } else if (instance.id === 'rsi_50_step_line') {
         nameEl.textContent = `${def.shortName}${multiTag} (${instance.params.rsiLength ?? 9})`;
       } else if (instance.id === 'swing_highway') {
@@ -3199,7 +3213,10 @@ export function createUIController(callbacks) {
 
       if (
         valInfo &&
-        (instance.id === 'renko_zones' || instance.id === 'renko_shadow_brick' || instance.id === 'red_bar')
+        (instance.id === 'renko_zones' ||
+          instance.id === 'renko_shadow_brick' ||
+          instance.id === 'red_bar' ||
+          instance.id === 'renko_reversal')
       ) {
         if (valInfo.displayText) {
           const valEl = document.createElement('span');
@@ -3256,6 +3273,19 @@ export function createUIController(callbacks) {
         sigEl.className = `indicator-legend-signal ${valInfo.allPass ? 'val-up' : 'val-down'}`;
         sigEl.textContent = valInfo.allPass ? 'PASS' : 'WAIT';
         row.appendChild(sigEl);
+      } else if (valInfo && instance.id === 'red_bar_bias') {
+        if (valInfo.alignmentText) {
+          const alignEl = document.createElement('span');
+          alignEl.className = `indicator-legend-signal ${valInfo.direction === 1 ? 'val-up' : valInfo.direction === -1 ? 'val-down' : ''}`;
+          alignEl.textContent = valInfo.alignmentText;
+          row.appendChild(alignEl);
+        }
+        if (Number.isFinite(valInfo.value)) {
+          const avgEl = document.createElement('span');
+          avgEl.className = 'legend-meta';
+          avgEl.textContent = `Avg ${formatPrice(valInfo.value)}`;
+          row.appendChild(avgEl);
+        }
       } else if (valInfo && Number.isFinite(valInfo.value)) {
         const valEl = document.createElement('span');
         valEl.className = `indicator-legend-val ${valInfo.direction === 1 ? 'val-up' : 'val-down'}`;
@@ -4301,6 +4331,113 @@ export function createUIController(callbacks) {
     hudEl.appendChild(foot);
   }
 
+  let redBarBiasCollapsed = false;
+
+  function updateRedBarBias(data) {
+    const hudEl = document.getElementById('red-bar-bias-hud');
+    if (!hudEl) return;
+    if (!data) {
+      hudEl.classList.add('hidden');
+      hudEl.classList.remove('has-matrix');
+      hudEl.innerHTML = '';
+      return;
+    }
+
+    const matrixEl = document.getElementById('renko-mtf-matrix');
+    const matrixVisible = Boolean(matrixEl && !matrixEl.classList.contains('hidden'));
+    hudEl.classList.toggle('has-matrix', matrixVisible);
+
+    hudEl.classList.remove('hidden');
+    hudEl.innerHTML = '';
+
+    const head = document.createElement('div');
+    head.className = 'red-bar-bias-head';
+
+    const title = document.createElement('span');
+    title.className = 'red-bar-bias-title';
+    title.textContent = 'RED BAR BIAS';
+
+    const badge = document.createElement('span');
+    badge.className = `red-bar-bias-badge ${data.alignmentDir === 1 ? 'val-up' : data.alignmentDir === -1 ? 'val-down' : ''}`;
+    badge.textContent = data.alignmentText || 'WAIT';
+
+    const toggleBtn = document.createElement('button');
+    toggleBtn.type = 'button';
+    toggleBtn.className = 'red-bar-bias-toggle';
+    toggleBtn.title = redBarBiasCollapsed ? 'Expand Red Bar Bias' : 'Minimize Red Bar Bias';
+    toggleBtn.setAttribute('aria-label', toggleBtn.title);
+    toggleBtn.textContent = redBarBiasCollapsed ? '+' : '−';
+    toggleBtn.addEventListener('click', () => {
+      redBarBiasCollapsed = !redBarBiasCollapsed;
+      updateRedBarBias(data);
+    });
+
+    head.appendChild(title);
+    head.appendChild(badge);
+    head.appendChild(toggleBtn);
+    hudEl.appendChild(head);
+
+    if (redBarBiasCollapsed) return;
+
+    const table = document.createElement('table');
+    table.className = 'red-bar-bias-table';
+    const thead = document.createElement('thead');
+    const hRow = document.createElement('tr');
+    for (const col of ['TF', `RB ${data.lineTag || 'Mid'}`, 'Diff', 'Bias']) {
+      const th = document.createElement('th');
+      th.textContent = col;
+      hRow.appendChild(th);
+    }
+    thead.appendChild(hRow);
+    table.appendChild(thead);
+
+    const tbody = document.createElement('tbody');
+    for (const r of data.rows || []) {
+      const tr = document.createElement('tr');
+
+      const tdTf = document.createElement('td');
+      tdTf.textContent = r.label;
+
+      const tdLine = document.createElement('td');
+      tdLine.textContent = Number.isFinite(r.linePrice) ? formatPrice(r.linePrice) : '—';
+
+      const tdDiff = document.createElement('td');
+      if (Number.isFinite(r.diffPts)) {
+        tdDiff.className = r.dir === 1 ? 'val-up' : r.dir === -1 ? 'val-down' : '';
+        tdDiff.textContent = `${r.diffPts > 0 ? '+' : ''}${formatPrice(r.diffPts)}`;
+      } else {
+        tdDiff.textContent = '—';
+      }
+
+      const tdBias = document.createElement('td');
+      tdBias.className = r.dir === 1 ? 'val-up' : r.dir === -1 ? 'val-down' : 'red-bar-wait';
+      tdBias.textContent = r.dir === 1 ? '▲ BULL' : r.dir === -1 ? '▼ BEAR' : 'WAIT';
+
+      tr.appendChild(tdTf);
+      tr.appendChild(tdLine);
+      tr.appendChild(tdDiff);
+      tr.appendChild(tdBias);
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    hudEl.appendChild(table);
+
+    const foot = document.createElement('div');
+    const footCls = data.alignmentDir === 1 ? 'is-bull' : data.alignmentDir === -1 ? 'is-bear' : 'is-wait';
+    foot.className = `red-bar-bias-foot ${footCls}`;
+    const priceTxt = Number.isFinite(data.livePrice) ? formatPrice(data.livePrice) : '—';
+    if (data.validCount === 0) {
+      foot.textContent = `Price ${priceTxt} · Waiting for session Red Bar`;
+    } else if (data.alignmentDir === 1) {
+      foot.textContent = `Price ${priceTxt} · ${data.bullCount}/${data.totalCount} Bullish`;
+    } else if (data.alignmentDir === -1) {
+      foot.textContent = `Price ${priceTxt} · ${data.bearCount}/${data.totalCount} Bearish`;
+    } else {
+      foot.textContent = `Price ${priceTxt} · Split (${data.bullCount}B / ${data.bearCount}S)`;
+    }
+    hudEl.appendChild(foot);
+  }
+
   return {
     openSearchModal,
     openIndicatorsModal,
@@ -4317,6 +4454,7 @@ export function createUIController(callbacks) {
     updateDashboard,
     updateRenkoMatrix,
     updateSwingHighway,
+    updateRedBarBias,
     updateThemeIcon,
     setLoading,
     setError,

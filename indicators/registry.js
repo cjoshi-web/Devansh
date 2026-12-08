@@ -7,6 +7,7 @@
  */
 
 import { renkoReversalLineIndicator } from './renkoReversalLine.js';
+import { renkoReversalIndicator } from './renkoReversal.js';
 import { renkoShadowBrickIndicator } from './renkoShadowBrick.js';
 import { renkoZonesIndicator } from './renkoZones.js';
 import { renkoMtfPlannerIndicator } from './renkoMtfPlanner.js';
@@ -16,6 +17,7 @@ import { renkoSupertrendIndicator } from './renkoSupertrend.js';
 import { ema200ChannelIndicator } from './ema200Channel.js';
 import { smartEmaIndicator } from './smartEma.js';
 import { redBarIndicator } from './redBar.js';
+import { redBarBiasIndicator } from './redBarBias.js';
 import { ema10SmartCloudIndicator } from './ema10SmartCloud.js';
 import { ema9_15CloudIndicator } from './ema9_15Cloud.js';
 import { eliteShikharIndicator } from './eliteShikhar.js';
@@ -31,11 +33,13 @@ export const AVAILABLE_INDICATORS = [
   ema9_15CloudIndicator,
   ema10SmartCloudIndicator,
   redBarIndicator,
+  redBarBiasIndicator,
   smartEmaIndicator,
   ema200ChannelIndicator,
   renkoSupertrendIndicator,
   smoothingSupertrendIndicator,
   supertrendIndicator,
+  renkoReversalIndicator,
   renkoReversalLineIndicator,
   renkoShadowBrickIndicator,
   renkoZonesIndicator,
@@ -1760,7 +1764,7 @@ export class IndicatorManager {
     this.clearSeries(chart);
     if (!chart || !mainSeries || !Array.isArray(bars) || bars.length === 0) {
       if (mainSeries) mainSeries.setMarkers([]);
-      return { barColors: null, dashboardData: null, matrixData: null };
+      return { barColors: null, dashboardData: null, matrixData: null, swingHighwayData: null, redBarBiasData: null };
     }
 
     const allMarkers = [];
@@ -1776,6 +1780,7 @@ export class IndicatorManager {
     let dashboardData = null;
     let matrixData = null;
     let swingHighwayData = null;
+    let redBarBiasData = null;
 
     const barByTime = new Map();
     for (const b of bars) {
@@ -1885,6 +1890,9 @@ export class IndicatorManager {
       if (output.swingHighwayData) {
         swingHighwayData = output.swingHighwayData;
       }
+      if (output.redBarBiasData) {
+        redBarBiasData = output.redBarBiasData;
+      }
     }
 
     const isStyledLines = indicatorStyle !== 'classic' && indicatorStyle !== 'minimal_hairline';
@@ -1910,7 +1918,7 @@ export class IndicatorManager {
     allMarkers.sort((a, b) => a.time - b.time);
     mainSeries.setMarkers(allMarkers);
 
-    return { barColors: mergedBarColors, dashboardData, matrixData, swingHighwayData };
+    return { barColors: mergedBarColors, dashboardData, matrixData, swingHighwayData, redBarBiasData };
   }
 
   getLegendValue(instanceKey, time) {

@@ -1409,7 +1409,7 @@ async function applyActiveIndicatorsForPane(pane) {
   const isReplay = replayController?.isReplayActive() && pane.index === activePaneIndex;
   const cutoffTime = isReplay && pane.rawCandles.length > 0 ? pane.rawCandles.at(-1).time : Infinity;
 
-  const { barColors, dashboardData, matrixData, swingHighwayData } = pane.indicatorManager.applyIndicators({
+  const { barColors, dashboardData, matrixData, swingHighwayData, redBarBiasData } = pane.indicatorManager.applyIndicators({
     chart: pane.chart,
     mainSeries: pane.mainSeries,
     chartType: pane.chartType,
@@ -1516,6 +1516,7 @@ async function applyActiveIndicatorsForPane(pane) {
     ui.updateDashboard(dashboardData);
     ui.updateRenkoMatrix(matrixData);
     ui.updateSwingHighway(swingHighwayData);
+    ui.updateRedBarBias(redBarBiasData);
 
     const lastBar = pane.renderedBars[pane.renderedBars.length - 1];
     checkAndSendIndicatorAlerts(state.activeIndicators, pane.indicatorManager, lastBar, pane.meta.name || pane.symbol);
