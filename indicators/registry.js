@@ -8,6 +8,8 @@
 
 import { renkoReversalLineIndicator } from './renkoReversalLine.js';
 import { renkoReversalIndicator } from './renkoReversal.js';
+import { renkoBreakoutIndicator } from './renkoBreakout.js';
+import { renkoSmcIndicator } from './renkoSmc.js';
 import { renkoShadowBrickIndicator } from './renkoShadowBrick.js';
 import { renkoZonesIndicator } from './renkoZones.js';
 import { renkoMtfPlannerIndicator } from './renkoMtfPlanner.js';
@@ -39,6 +41,8 @@ export const AVAILABLE_INDICATORS = [
   renkoSupertrendIndicator,
   smoothingSupertrendIndicator,
   supertrendIndicator,
+  renkoSmcIndicator,
+  renkoBreakoutIndicator,
   renkoReversalIndicator,
   renkoReversalLineIndicator,
   renkoShadowBrickIndicator,

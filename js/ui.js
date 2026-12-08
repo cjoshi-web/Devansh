@@ -3144,7 +3144,9 @@ export function createUIController(callbacks) {
         instance.id === 'renko_zones' ||
         instance.id === 'renko_shadow_brick' ||
         instance.id === 'renko_mtf_planner' ||
-        instance.id === 'renko_reversal'
+        instance.id === 'renko_reversal' ||
+        instance.id === 'renko_breakout' ||
+        instance.id === 'renko_smc'
       ) {
         const tf = instance.params.timeframe || 'chart';
         const renkoModeTag = resolveModeTag(instance.params);
@@ -3157,7 +3159,11 @@ export function createUIController(callbacks) {
             ? ` · ${instance.params.atrPeriod ?? 10}, ${instance.params.factor ?? 2}`
             : instance.id === 'renko_reversal'
               ? ` · ${instance.params.lowerRatio ?? 0.44}-${instance.params.upperRatio ?? 0.56}`
-              : '';
+              : instance.id === 'renko_breakout'
+                ? ` · ${instance.params.minSwingBricks ?? 2}B`
+                : instance.id === 'renko_smc'
+                  ? ` · ${instance.params.swingBricks ?? 2}B`
+                  : '';
         nameEl.textContent = `${def.shortName}${multiTag} (${tfTag}${stTag})`;
       } else if (instance.id === 'supertrend') {
         const tf = instance.params.timeframe || 'chart';
@@ -3216,7 +3222,9 @@ export function createUIController(callbacks) {
         (instance.id === 'renko_zones' ||
           instance.id === 'renko_shadow_brick' ||
           instance.id === 'red_bar' ||
-          instance.id === 'renko_reversal')
+          instance.id === 'renko_reversal' ||
+          instance.id === 'renko_breakout' ||
+          instance.id === 'renko_smc')
       ) {
         if (valInfo.displayText) {
           const valEl = document.createElement('span');
