@@ -360,6 +360,7 @@ export const CANDLE_PRESETS = [
   { id: 'indigo_amber', label: 'Indigo & Sunset', up: '#818cf8', down: '#f59e0b' },
   { id: 'mint_plum', label: 'Mint & Plum', up: '#34d399', down: '#c084fc' },
   { id: 'solar_ice', label: 'Solar & Ice', up: '#fbbf24', down: '#38bdf8' },
+  { id: 'black_red', label: 'Black & Red (Bull/Bear)', up: '#000000', down: '#ef4444' },
   { id: 'monochrome', label: 'Minimal Slate', up: '#e2e8f0', down: '#64748b' },
 ];
 

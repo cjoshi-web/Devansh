@@ -906,15 +906,27 @@ function getSeriesStyleOptionsForPane(pane, isBoxChart) {
     };
   }
 
+  const themeMeta = getThemeMeta(state.theme);
+  const isNearBlack = (hex) => {
+    const clean = String(hex || '').replace('#', '');
+    if (clean.length !== 6) return false;
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return (r + g + b) / 3 < 36;
+  };
+  const upOutline = themeMeta?.isDark && isNearBlack(upCol) ? '#94a3b8' : upCol;
+  const downOutline = themeMeta?.isDark && isNearBlack(downCol) ? '#94a3b8' : downCol;
+
   return {
     upColor: appCfg.hollowUp ? 'rgba(0,0,0,0)' : upCol,
     downColor: downCol,
-    borderVisible: showBorders,
-    borderUpColor: upCol,
-    borderDownColor: downCol,
+    borderVisible: showBorders || (themeMeta?.isDark && isNearBlack(upCol)),
+    borderUpColor: upOutline,
+    borderDownColor: downOutline,
     wickVisible: showWicks,
-    wickUpColor: upCol,
-    wickDownColor: downCol,
+    wickUpColor: upOutline,
+    wickDownColor: downOutline,
     priceLineVisible: showPriceLine,
     lastValueVisible: !isBoxChart,
   };

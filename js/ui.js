@@ -3726,7 +3726,7 @@ export function createUIController(callbacks) {
 
     const presetLbl = document.createElement('div');
     presetLbl.className = 'studio-sub-label';
-    presetLbl.textContent = 'Color Combinations (15)';
+    presetLbl.textContent = `Color Combinations (${CANDLE_PRESETS.length})`;
     candleSec.appendChild(presetLbl);
 
     const presetsRow = document.createElement('div');
