@@ -1,5 +1,5 @@
 // Devansh PWA Service Worker
-const CACHE_NAME = 'devansh-cache-v10';
+const CACHE_NAME = 'devansh-cache-v11';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -85,8 +85,46 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
+self.addEventListener('push', (event) => {
+  let payload = {
+    title: 'Devansh Indicator Alert',
+    body: 'New trading signal triggered.',
+    tag: 'devansh-bg-alert',
+    url: '/',
+  };
+
+  try {
+    if (event.data) {
+      const parsed = event.data.json();
+      if (parsed && typeof parsed === 'object') {
+        payload = { ...payload, ...parsed };
+      }
+    }
+  } catch {
+    try {
+      const txt = event.data?.text();
+      if (txt) payload.body = txt;
+    } catch {
+      // Ignore parse fallback failure
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: '/devansh-logo.jpg',
+      badge: '/devansh-logo.jpg',
+      tag: payload.tag || 'devansh-bg-alert',
+      renotify: true,
+      vibrate: [200, 100, 200],
+      data: { url: payload.url || '/' },
+    })
+  );
+});
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  const targetUrl = event.notification?.data?.url || '/';
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientsArr) => {
       for (const client of clientsArr) {
@@ -95,7 +133,7 @@ self.addEventListener('notificationclick', (event) => {
         }
       }
       if (self.clients.openWindow) {
-        return self.clients.openWindow('/');
+        return self.clients.openWindow(targetUrl);
       }
     })
   );

@@ -17,7 +17,11 @@ import {
   getIndicatorDefinition,
 } from '../indicators/registry.js';
 import { createUIController, getCandlePointsDisplay } from './ui.js';
-import { initNotificationsManager, checkAndSendIndicatorAlerts } from './notifications.js';
+import {
+  initNotificationsManager,
+  checkAndSendIndicatorAlerts,
+  syncBackgroundAlertsConfig,
+} from './notifications.js';
 import { initPWA } from './pwa.js';
 import { isIntradayTimeframe, getStepSeconds } from './timeframes.js';
 import {
@@ -1520,6 +1524,14 @@ async function applyActiveIndicatorsForPane(pane) {
 
     const lastBar = pane.renderedBars[pane.renderedBars.length - 1];
     checkAndSendIndicatorAlerts(state.activeIndicators, pane.indicatorManager, lastBar, pane.meta.name || pane.symbol);
+    syncBackgroundAlertsConfig({
+      symbol: pane.symbol,
+      interval: pane.interval,
+      chartType: pane.chartType,
+      renko: state.renko,
+      chartSettings: state.chartSettings,
+      activeIndicators: state.activeIndicators,
+    });
   }
 }
 

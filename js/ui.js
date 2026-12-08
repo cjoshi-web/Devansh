@@ -46,6 +46,8 @@ import {
   getNotificationPermissionState,
   getNotificationPrefs,
   saveNotificationPrefs,
+  getPushDiagnostics,
+  subscribePermissionChanges,
 } from './notifications.js';
 
 export function formatPrice(value) {
@@ -1518,23 +1520,47 @@ export function createUIController(callbacks) {
     permBtn.type = 'button';
     permBtn.className = 'secondary-btn';
     permBtn.style.cssText = 'width: 100%; justify-content: center; gap: 8px; font-weight: 600;';
-    const refreshPermBtnLabel = () => {
-      const st = getNotificationPermissionState();
-      permBtn.textContent =
-        st === 'granted'
-          ? '✓ Push Notifications Enabled'
-          : st === 'denied'
-            ? '⚠ Notifications Blocked in Browser Settings'
-            : st === 'unsupported'
-              ? '⚠ In-App & Audio Alerts Only (Browser Push Unsupported)'
-              : '🔔 Enable Mobile / Desktop Push Notifications';
+
+    const standaloneLink = document.createElement('a');
+    standaloneLink.href = typeof window !== 'undefined' ? window.location.href : '/';
+    standaloneLink.target = '_blank';
+    standaloneLink.rel = 'noopener noreferrer';
+    standaloneLink.className = 'primary-btn hidden';
+    standaloneLink.style.cssText = 'width: 100%; justify-content: center; text-decoration: none; gap: 8px; font-weight: 600;';
+    standaloneLink.textContent = '↗ Open Standalone App for Lock-Screen Push';
+
+    const refreshPermBtnLabel = async () => {
+      const diag = await getPushDiagnostics();
+      if (diag.perm === 'granted') {
+        permBtn.textContent = diag.webPushActive
+          ? '✓ Background Push Active (Works Even When Closed)'
+          : '✓ Push Notifications Enabled';
+        standaloneLink.classList.add('hidden');
+      } else if (diag.perm === 'iframe_restricted') {
+        permBtn.textContent = '⚠ Preview Frame Blocks Browser Push — Tap Link Below';
+        standaloneLink.classList.remove('hidden');
+      } else if (diag.perm === 'denied') {
+        permBtn.textContent = '⚠ Blocked in Browser — Allow Site Notifications & Tap to Re-check';
+        standaloneLink.classList.add('hidden');
+      } else if (diag.perm === 'unsupported') {
+        permBtn.textContent = '⚠ In-App & Audio Alerts Only (Browser Push Unsupported)';
+        standaloneLink.classList.add('hidden');
+      } else {
+        permBtn.textContent = '🔔 Enable Background Mobile / Desktop Push';
+        standaloneLink.classList.add('hidden');
+      }
     };
     refreshPermBtnLabel();
-    permBtn.addEventListener('click', async () => {
-      await requestNotificationPermission();
+    const unsubPerm = subscribePermissionChanges(() => {
       refreshPermBtnLabel();
     });
+    permBtn.addEventListener('click', async () => {
+      await requestNotificationPermission();
+      await refreshPermBtnLabel();
+    });
     alertCard.appendChild(permBtn);
+    alertCard.appendChild(standaloneLink);
+    void unsubPerm;
 
     const alertChkRow = document.createElement('label');
     alertChkRow.className = 'checkbox-row';
@@ -1929,13 +1955,13 @@ export function createUIController(callbacks) {
       } else if (activeTab === 'alerts') {
         const title = document.createElement('div');
         title.className = 'setting-title';
-        title.textContent = 'Indicator Alerts & Mobile Push Notifications';
+        title.textContent = 'Indicator Alerts & Closed-App Push Notifications';
         card.appendChild(title);
 
         const info = document.createElement('div');
         info.className = 'info-banner';
         info.textContent =
-          'Enable device push notifications for installed mobile PWA & desktop browsers, test alert chimes, and manage alert triggers across all active indicators.';
+          'Receive real background push notifications even when the app or browser tab is closed. Our server scans your active indicators 24/7 and pushes BUY/SELL/EXIT alerts directly to your device.';
         card.appendChild(info);
 
         const deviceBlock = document.createElement('div');
@@ -1945,6 +1971,10 @@ export function createUIController(callbacks) {
         deviceHead.textContent = 'Device Push Permission & Audio';
         deviceBlock.appendChild(deviceHead);
 
+        const statusHint = document.createElement('div');
+        statusHint.className = 'setting-desc';
+        statusHint.style.marginBottom = '4px';
+
         const permRow = document.createElement('div');
         permRow.style.cssText = 'display: flex; flex-wrap: wrap; gap: 8px;';
 
@@ -1952,21 +1982,57 @@ export function createUIController(callbacks) {
         permBtn.type = 'button';
         permBtn.className = 'primary-btn';
         permBtn.style.cssText = 'flex: 1; min-width: 190px; justify-content: center;';
-        const syncPermBtn = () => {
-          const st = getNotificationPermissionState();
-          permBtn.textContent =
-            st === 'granted'
-              ? '✓ Push Notifications Enabled'
-              : st === 'denied'
-                ? '⚠ Push Blocked in Browser Settings'
-                : st === 'unsupported'
-                  ? '⚠ Browser Push Unsupported (In-App Active)'
-                  : '🔔 Enable Push Notifications';
+
+        const standaloneBtn = document.createElement('a');
+        standaloneBtn.href = typeof window !== 'undefined' ? window.location.href : '/';
+        standaloneBtn.target = '_blank';
+        standaloneBtn.rel = 'noopener noreferrer';
+        standaloneBtn.className = 'primary-btn hidden';
+        standaloneBtn.style.cssText = 'flex: 1; min-width: 210px; justify-content: center; text-decoration: none;';
+        standaloneBtn.textContent = '↗ Open Standalone App to Enable Push';
+
+        const syncPermBtn = async () => {
+          const diag = await getPushDiagnostics();
+          if (diag.perm === 'granted') {
+            permBtn.classList.remove('hidden');
+            standaloneBtn.classList.add('hidden');
+            permBtn.textContent = diag.webPushActive
+              ? '✓ Background Push Active (Closed-App Ready)'
+              : '✓ Push Enabled (Click to Sync Background Push)';
+            statusHint.textContent =
+              'Device push subscription is active. Alerts will deliver to your lock screen even when the app is completely closed.';
+          } else if (diag.perm === 'iframe_restricted') {
+            permBtn.classList.add('hidden');
+            standaloneBtn.classList.remove('hidden');
+            statusHint.textContent =
+              'Browser security blocks notifications inside preview frames even if enabled in Browser Settings. Open Standalone App in its own tab (or Install PWA) to activate native closed-app push notifications.';
+          } else if (diag.perm === 'denied') {
+            permBtn.classList.remove('hidden');
+            standaloneBtn.classList.add('hidden');
+            permBtn.textContent = '↻ Re-check Browser Permission';
+            statusHint.textContent =
+              'Browser site permission is still blocked for this origin. Click the lock/tune icon beside the address bar → Notifications → Allow, then tap Re-check.';
+          } else if (diag.perm === 'unsupported') {
+            permBtn.classList.remove('hidden');
+            standaloneBtn.classList.add('hidden');
+            permBtn.textContent = '⚠ Browser Push Unsupported';
+            statusHint.textContent =
+              'This browser does not support Web Push notifications. In-app banners and audio chimes remain active while open.';
+          } else {
+            permBtn.classList.remove('hidden');
+            standaloneBtn.classList.add('hidden');
+            permBtn.textContent = '🔔 Enable Background Push Notifications';
+            statusHint.textContent =
+              'Tap Enable to subscribe this device for 24/7 closed-app push notifications.';
+          }
         };
         syncPermBtn();
+        subscribePermissionChanges(() => {
+          syncPermBtn();
+        });
         permBtn.addEventListener('click', async () => {
           await requestNotificationPermission();
-          syncPermBtn();
+          await syncPermBtn();
         });
 
         const testBtn = document.createElement('button');
@@ -1978,8 +2044,8 @@ export function createUIController(callbacks) {
           sendTestPushNotification(snapshot.activeMeta?.symbol || 'Devansh');
         });
 
-        permRow.append(permBtn, testBtn);
-        deviceBlock.appendChild(permRow);
+        permRow.append(permBtn, standaloneBtn, testBtn);
+        deviceBlock.append(statusHint, permRow);
 
         const prefs = getNotificationPrefs();
         const chkGlobal = makeCheckbox(
@@ -1997,6 +2063,7 @@ export function createUIController(callbacks) {
           saveNotificationPrefs({ soundEnabled: chkSound.input.checked });
         });
         deviceBlock.append(chkGlobal.row, chkSound.row);
+
         card.appendChild(deviceBlock);
 
         const indBlock = document.createElement('div');

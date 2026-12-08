@@ -1,12 +1,36 @@
 /**
- * Devansh Indicator Push Notifications & Audio Alerts Manager
+ * Devansh Indicator Push Notifications & Background Alert Sync Manager
  *
- * Manages Web Notifications permission requests, Service Worker mobile PWA push alerts,
- * audio chimes, and live signal transition detection for every active indicator.
+ * Manages 100% first-party:
+ *   1. Native Web Push (VAPID) + Service Worker background push when app is CLOSED
+ *   2. Smart embedded-iframe detection + live Browser Permissions watcher
+ *   3. In-app toast banners & synthesized Web Audio chimes
  */
 
 const STORAGE_NOTIF_PREFS_KEY = 'devansh_notif_prefs_v1';
+const STORAGE_DEVICE_ID_KEY = 'devansh_push_device_id_v1';
 const lastSignalByInstance = new Map(); // `${symbol}::${instanceKey}` -> { barTime, signalType }
+const permListeners = new Set();
+
+let latestAlertConfig = null;
+let syncTimer = null;
+let bgSubscribed = false;
+
+function getOrCreateDeviceId() {
+  try {
+    let id = localStorage.getItem(STORAGE_DEVICE_ID_KEY);
+    if (!id) {
+      id =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `dev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+      localStorage.setItem(STORAGE_DEVICE_ID_KEY, id);
+    }
+    return id;
+  } catch {
+    return 'dev_default';
+  }
+}
 
 function loadNotificationPrefs() {
   const defaults = { globalEnabled: true, soundEnabled: true };
@@ -34,19 +58,223 @@ export function saveNotificationPrefs(partial = {}) {
   } catch {
     // Ignore storage quota errors
   }
+  if (latestAlertConfig) {
+    scheduleBackgroundSync();
+  }
   return next;
+}
+
+export function isEmbeddedIframe() {
+  try {
+    return typeof window !== 'undefined' && window.self !== window.top;
+  } catch {
+    return true;
+  }
 }
 
 export function getNotificationPermissionState() {
   if (typeof window === 'undefined' || !('Notification' in window)) {
     return 'unsupported';
   }
-  return Notification.permission;
+  const rawPerm = Notification.permission;
+  if (rawPerm !== 'granted' && isEmbeddedIframe()) {
+    return 'iframe_restricted';
+  }
+  return rawPerm;
+}
+
+export async function getPushDiagnostics() {
+  const perm = getNotificationPermissionState();
+  let subActive = bgSubscribed;
+
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window) {
+    try {
+      const reg = await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise((r) => setTimeout(() => r(null), 600)),
+      ]);
+      if (reg?.pushManager) {
+        const sub = await reg.pushManager.getSubscription();
+        subActive = Boolean(sub);
+        bgSubscribed = subActive;
+      }
+    } catch {
+      // Ignore probe error
+    }
+  }
+
+  return {
+    perm,
+    isIframe: isEmbeddedIframe(),
+    webPushActive: perm === 'granted' && subActive,
+    backgroundReady: perm === 'granted' && subActive,
+  };
+}
+
+export function subscribePermissionChanges(cb) {
+  if (typeof cb !== 'function') return () => {};
+  permListeners.add(cb);
+  return () => permListeners.delete(cb);
+}
+
+function notifyPermListeners() {
+  for (const cb of permListeners) {
+    try {
+      cb(getNotificationPermissionState());
+    } catch {
+      // Ignore listener failure
+    }
+  }
+}
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
+async function getServiceWorkerReg() {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return null;
+  try {
+    await navigator.serviceWorker.register('/sw.js').catch(() => {});
+    return await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise((resolve) => setTimeout(() => resolve(null), 1500)),
+    ]);
+  } catch {
+    return null;
+  }
+}
+
+export async function ensureBackgroundPushSubscribed(forceResubscribe = false) {
+  const deviceId = getOrCreateDeviceId();
+
+  let subscription = null;
+  if (
+    typeof window !== 'undefined' &&
+    'Notification' in window &&
+    Notification.permission === 'granted' &&
+    'PushManager' in window
+  ) {
+    try {
+      const reg = await getServiceWorkerReg();
+      if (reg?.pushManager) {
+        subscription = await reg.pushManager.getSubscription();
+        if (!subscription || forceResubscribe) {
+          const keyRes = await fetch('/api/push/vapid-public-key');
+          if (keyRes.ok) {
+            const { publicKey } = await keyRes.json();
+            if (publicKey) {
+              if (subscription && forceResubscribe) {
+                await subscription.unsubscribe().catch(() => {});
+              }
+              subscription = await reg.pushManager.subscribe({
+                userVisibleOnly: true,
+                applicationServerKey: urlBase64ToUint8Array(publicKey),
+              });
+            }
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('[Push] WebPush subscription failed:', err);
+    }
+  }
+
+  bgSubscribed = Boolean(subscription);
+  if (!subscription) {
+    return { ok: false, webPush: false };
+  }
+
+  try {
+    const res = await fetch('/api/push/subscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: deviceId,
+        subscription: subscription.toJSON(),
+        config: latestAlertConfig || undefined,
+      }),
+    });
+    if (res.ok) {
+      const json = await res.json();
+      return { ok: true, webPush: Boolean(json.hasWebPush) };
+    }
+  } catch {
+    // Ignore transient network errors
+  }
+  return { ok: Boolean(subscription), webPush: Boolean(subscription) };
+}
+
+function scheduleBackgroundSync() {
+  if (syncTimer) clearTimeout(syncTimer);
+  syncTimer = setTimeout(async () => {
+    const prefs = loadNotificationPrefs();
+    const canSyncWebPush =
+      typeof window !== 'undefined' &&
+      'Notification' in window &&
+      Notification.permission === 'granted';
+
+    if (!canSyncWebPush && !bgSubscribed) return;
+
+    if (canSyncWebPush && !bgSubscribed) {
+      await ensureBackgroundPushSubscribed(false);
+      return;
+    }
+
+    try {
+      await fetch('/api/push/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: getOrCreateDeviceId(),
+          config: {
+            ...(latestAlertConfig || {}),
+            globalEnabled: prefs.globalEnabled !== false,
+          },
+        }),
+      });
+    } catch {
+      // Ignore sync error
+    }
+  }, 850);
+}
+
+export function syncBackgroundAlertsConfig(config) {
+  if (!config || typeof config !== 'object') return;
+  const prefs = loadNotificationPrefs();
+  latestAlertConfig = {
+    ...config,
+    globalEnabled: prefs.globalEnabled !== false,
+  };
+  scheduleBackgroundSync();
 }
 
 export function initNotificationsManager() {
   if (typeof window === 'undefined') return;
-  // Ready for user gesture permission trigger
+
+  if (typeof navigator !== 'undefined' && navigator.permissions?.query) {
+    navigator.permissions
+      .query({ name: 'notifications' })
+      .then((permStatus) => {
+        permStatus.onchange = async () => {
+          if (Notification.permission === 'granted') {
+            await ensureBackgroundPushSubscribed(false);
+          }
+          notifyPermListeners();
+        };
+      })
+      .catch(() => {});
+  }
+
+  if ('Notification' in window && Notification.permission === 'granted') {
+    ensureBackgroundPushSubscribed(false);
+  }
 }
 
 async function dispatchSystemNotification(titleText, bodyText, tag = 'devansh-indicator-alert') {
@@ -62,15 +290,10 @@ async function dispatchSystemNotification(titleText, bodyText, tag = 'devansh-in
     vibrate: [180, 90, 180],
   };
   try {
-    if ('serviceWorker' in navigator) {
-      const reg = await Promise.race([
-        navigator.serviceWorker.ready,
-        new Promise((resolve) => setTimeout(() => resolve(null), 900)),
-      ]);
-      if (reg && typeof reg.showNotification === 'function') {
-        await reg.showNotification(titleText, options);
-        return true;
-      }
+    const reg = await getServiceWorkerReg();
+    if (reg && typeof reg.showNotification === 'function') {
+      await reg.showNotification(titleText, options);
+      return true;
     }
   } catch {
     // Fall back to Notification constructor if available
@@ -85,23 +308,37 @@ async function dispatchSystemNotification(titleText, bodyText, tag = 'devansh-in
 
 export async function requestNotificationPermission() {
   if (typeof window === 'undefined' || !('Notification' in window)) {
-    showNotificationToast('Push notifications are not supported on this browser — in-app & audio alerts remain active.');
+    showNotificationToast('Browser Push notifications are not supported on this browser — in-app & audio alerts remain active.');
     return false;
   }
+
+  if (isEmbeddedIframe() && Notification.permission !== 'granted') {
+    showNotificationToast('Preview iframe blocks push — click "Open Standalone App" to enable OS lock-screen alerts.');
+    notifyPermListeners();
+    return false;
+  }
+
   try {
     const perm = await Notification.requestPermission();
     if (perm === 'granted') {
-      showNotificationToast('Push Notifications enabled! Alerts will now notify your device.');
+      const subRes = await ensureBackgroundPushSubscribed(false);
+      notifyPermListeners();
+      showNotificationToast(
+        subRes.webPush
+          ? 'Background Push Active! Alerts will deliver even when the app is closed.'
+          : 'Push Notifications enabled on this device.'
+      );
       await dispatchSystemNotification(
         'Devansh Push Alerts Active',
-        'Mobile & desktop indicator alerts are now enabled on this device.',
+        'Background indicator alerts are now enabled even when the app is closed.',
         'devansh-push-enabled'
       );
       return true;
     }
+    notifyPermListeners();
     showNotificationToast(
       perm === 'denied'
-        ? 'Notifications blocked in browser settings. Enable site notifications to receive device push alerts.'
+        ? 'Site notifications are blocked in your browser. Click the lock icon near the URL bar -> Notifications -> Allow.'
         : 'Notification permission dismissed.'
     );
     return false;
@@ -114,17 +351,46 @@ export async function requestNotificationPermission() {
 export async function sendTestPushNotification(symbolName = 'Devansh') {
   const prefs = loadNotificationPrefs();
   if (prefs.soundEnabled) playAlertChime();
-  const msg = `${symbolName}: Test indicator push notification is working cleanly.`;
+
+  let serverDelivered = false;
+  if (bgSubscribed || getNotificationPermissionState() === 'granted') {
+    try {
+      await ensureBackgroundPushSubscribed(false);
+      const res = await fetch('/api/push/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: getOrCreateDeviceId(), symbolName }),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        serverDelivered = Boolean(json.ok);
+      }
+    } catch {
+      // Fallback to local test
+    }
+  }
+
+  if (serverDelivered) {
+    showNotificationToast(`${symbolName}: Background server push sent! It works even when the app is closed.`);
+    return true;
+  }
+
+  const msg = `${symbolName}: In-app & audio alert tested!`;
   showNotificationToast(msg);
-  const delivered = await dispatchSystemNotification(
+  const localDelivered = await dispatchSystemNotification(
     `${symbolName} Test Alert`,
     msg,
     'devansh-test-alert'
   );
-  if (!delivered && getNotificationPermissionState() !== 'granted') {
-    showNotificationToast('In-app banner & audio tested! Tap "Enable Push Notifications" above for OS/lock-screen alerts.');
+  if (!localDelivered && getNotificationPermissionState() !== 'granted') {
+    const state = getNotificationPermissionState();
+    showNotificationToast(
+      state === 'iframe_restricted'
+        ? 'In-app banner & audio tested! Open Standalone App in its own tab for closed-app OS alerts.'
+        : 'In-app banner & audio tested! Enable Background Push Notifications for closed-app OS alerts.'
+    );
   }
-  return delivered;
+  return localDelivered;
 }
 
 function classifySignal(valInfo) {
@@ -167,13 +433,11 @@ export function checkAndSendIndicatorAlerts(activeIndicators, indicatorManager, 
     const stateKey = `${symbolName}::${instanceKey}`;
     const prev = lastSignalByInstance.get(stateKey);
 
-    // First observation on load/symbol change establishes baseline without spamming old bars
     if (!prev) {
       lastSignalByInstance.set(stateKey, { barTime: bar.time, signalType });
       continue;
     }
 
-    // Only fire when signal transitions cleanly into a new state (or new candle triggers fresh signal)
     const transitioned = signalType && signalType !== prev.signalType;
     lastSignalByInstance.set(stateKey, { barTime: bar.time, signalType });
 
@@ -247,4 +511,3 @@ export function showNotificationToast(msg) {
     setTimeout(() => toast.remove(), 220);
   }, 4200);
 }
-

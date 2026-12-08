@@ -3,6 +3,13 @@ import type { Request, Response } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
+import {
+  getVapidPublicKey,
+  removeSubscriber,
+  sendTestPushToSubscriber,
+  startBackgroundAlertMonitor,
+  upsertSubscriber,
+} from './serverPush.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -430,8 +437,34 @@ function normalizeYahooChart(rawJson: any, symbol: string, plan: NonNullable<Ret
   };
 }
 
+async function fetchNormalizedChart(symbol: string, rawInterval: string, requestedRange = '') {
+  if (!SYMBOL_REGEX.test(symbol)) {
+    throw new Error('Invalid symbol format');
+  }
+
+  const plan = resolveIntervalPlan(rawInterval);
+  if (!plan) {
+    throw new Error('Unsupported interval format');
+  }
+
+  const range = ALLOWED_RANGES.has(requestedRange)
+    ? requestedRange
+    : DEFAULT_RANGE_BY_INTERVAL[plan.sourceInterval] || '1y';
+
+  const includePrePost = plan.unit === 'm' || plan.unit === 'h';
+  const pathAndQuery = `/v8/finance/chart/${encodeURIComponent(
+    symbol
+  )}?interval=${encodeURIComponent(plan.sourceInterval)}&range=${encodeURIComponent(
+    range
+  )}&includePrePost=${includePrePost}`;
+
+  const raw = await fetchYahooWithFallback(pathAndQuery);
+  return normalizeYahooChart(raw, symbol, plan);
+}
+
 async function startServer() {
   const app = express();
+  app.use(express.json({ limit: '512kb' }));
 
   app.get('/api/chart', async (req: Request, res: Response) => {
     const symbol = String(req.query.symbol || '^NSEI').trim();
@@ -454,25 +487,75 @@ async function startServer() {
       return;
     }
 
-    const range = ALLOWED_RANGES.has(requestedRange)
-      ? requestedRange
-      : DEFAULT_RANGE_BY_INTERVAL[plan.sourceInterval] || '1y';
-
-    const includePrePost = plan.unit === 'm' || plan.unit === 'h';
-    const pathAndQuery = `/v8/finance/chart/${encodeURIComponent(
-      symbol
-    )}?interval=${encodeURIComponent(plan.sourceInterval)}&range=${encodeURIComponent(
-      range
-    )}&includePrePost=${includePrePost}`;
-
     try {
-      const raw = await fetchYahooWithFallback(pathAndQuery);
-      const data = normalizeYahooChart(raw, symbol, plan);
+      const data = await fetchNormalizedChart(symbol, rawInterval, requestedRange);
       res.json(data);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unable to fetch chart data';
       res.status(502).json({ error: message });
     }
+  });
+
+  app.get('/api/push/vapid-public-key', (_req: Request, res: Response) => {
+    res.json({ publicKey: getVapidPublicKey() });
+  });
+
+  app.post('/api/push/subscribe', async (req: Request, res: Response) => {
+    try {
+      const { id, subscription, config } = req.body || {};
+      const record = await upsertSubscriber(
+        { id, subscription, config },
+        (sym, tf) => fetchNormalizedChart(sym, tf)
+      );
+      res.json({
+        ok: Boolean(record),
+        id: record?.id || id || '',
+        hasWebPush: Boolean(record?.subscription?.endpoint),
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to subscribe';
+      res.status(400).json({ error: message });
+    }
+  });
+
+  app.post('/api/push/sync', async (req: Request, res: Response) => {
+    try {
+      const { id, subscription, config } = req.body || {};
+      if (!id) {
+        res.status(400).json({ error: 'Missing device id' });
+        return;
+      }
+      const record = await upsertSubscriber(
+        { id, subscription, config },
+        (sym, tf) => fetchNormalizedChart(sym, tf)
+      );
+      res.json({
+        ok: Boolean(record),
+        id: record?.id || id,
+        hasWebPush: Boolean(record?.subscription?.endpoint),
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to sync alert config';
+      res.status(400).json({ error: message });
+    }
+  });
+
+  app.post('/api/push/unsubscribe', (req: Request, res: Response) => {
+    const idOrEndpoint = String(req.body?.id || req.body?.endpoint || '');
+    if (idOrEndpoint) {
+      removeSubscriber(idOrEndpoint);
+    }
+    res.json({ ok: true });
+  });
+
+  app.post('/api/push/test', async (req: Request, res: Response) => {
+    const { id, symbolName } = req.body || {};
+    if (!id) {
+      res.status(400).json({ ok: false, error: 'Missing device id' });
+      return;
+    }
+    const result = await sendTestPushToSubscriber(String(id), String(symbolName || 'Devansh'));
+    res.json(result);
   });
 
   app.get('/api/search', async (req: Request, res: Response) => {
@@ -528,6 +611,7 @@ async function startServer() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Server listening on http://localhost:${PORT}`);
+    startBackgroundAlertMonitor((sym, tf) => fetchNormalizedChart(sym, tf));
   });
 }
 
