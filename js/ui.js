@@ -2832,6 +2832,68 @@ export function createUIController(callbacks) {
     renderSettingsTab();
   }
 
+  function openConfirmModal({
+    title = 'Confirm Action',
+    message = '',
+    confirmLabel = 'Confirm',
+    cancelLabel = 'Cancel',
+    danger = false,
+    onConfirm = null,
+  } = {}) {
+    openModal(modalSettings);
+    settingsBodyEl.innerHTML = '';
+
+    const card = document.createElement('div');
+    card.className = 'setting-card';
+    card.style.cssText = 'display: flex; flex-direction: column; gap: 14px;';
+
+    const titleEl = document.createElement('div');
+    titleEl.className = 'setting-title';
+    titleEl.textContent = title;
+    card.appendChild(titleEl);
+
+    if (message) {
+      const msgEl = document.createElement('div');
+      msgEl.className = 'setting-desc';
+      msgEl.style.cssText = 'font-size: 13px; line-height: 1.5; color: var(--tv-text);';
+      msgEl.textContent = message;
+      card.appendChild(msgEl);
+    }
+
+    const footer = document.createElement('div');
+    footer.className = 'sheet-footer';
+
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'secondary-btn';
+    cancelBtn.textContent = cancelLabel;
+    cancelBtn.addEventListener('click', closeAllModals);
+
+    const confirmBtn = document.createElement('button');
+    confirmBtn.type = 'button';
+    confirmBtn.className = 'primary-btn';
+    if (danger) {
+      confirmBtn.style.background = '#dc2626';
+      confirmBtn.style.borderColor = '#ef4444';
+      confirmBtn.style.color = '#ffffff';
+    }
+    confirmBtn.textContent = confirmLabel;
+    confirmBtn.addEventListener('click', async () => {
+      confirmBtn.disabled = true;
+      cancelBtn.disabled = true;
+      confirmBtn.textContent = 'Resetting...';
+      try {
+        await onConfirm?.();
+      } catch {
+        closeAllModals();
+      }
+    });
+
+    footer.append(cancelBtn, confirmBtn);
+    card.appendChild(footer);
+    settingsBodyEl.appendChild(card);
+  }
+
   // =========================================================================
   // TradingView Top-Left Legend Updates
   // =========================================================================
@@ -4245,6 +4307,7 @@ export function createUIController(callbacks) {
     openIndicatorSettingsModal,
     openSettingsModal,
     openAppearanceModal,
+    openConfirmModal,
     updateFullscreenUI,
     updateTimeframeUI,
     updateChartTypeUI,

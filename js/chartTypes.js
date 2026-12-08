@@ -53,6 +53,52 @@ export function calculateLatestATR(candles, length = 14) {
   return smartRound(Math.max(rma, 0.0001));
 }
 
+/**
+ * Full Wilder RMA ATR series aligned 1:1 with `candles`.
+ * Earlier warmup bars use cumulative mean TR so early historical days have smooth ATRs,
+ * and the final element matches `calculateLatestATR(candles, length)`.
+ */
+export function calculateATRSeries(candles, length = 14) {
+  if (!Array.isArray(candles) || candles.length === 0) return [];
+  if (candles.length === 1) {
+    return [smartRound(Math.max(candles[0].high - candles[0].low, 0.0001))];
+  }
+
+  const period = Math.max(1, Math.min(Number(length) || 14, candles.length - 1));
+  const trueRanges = new Array(candles.length);
+
+  for (let i = 0; i < candles.length; i++) {
+    const c = candles[i];
+    if (i === 0) {
+      trueRanges[i] = Math.max(0, c.high - c.low);
+    } else {
+      const prevClose = candles[i - 1].close;
+      trueRanges[i] = Math.max(
+        c.high - c.low,
+        Math.abs(c.high - prevClose),
+        Math.abs(c.low - prevClose)
+      );
+    }
+  }
+
+  const out = new Array(candles.length);
+  let sum = 0;
+  for (let i = 0; i < period; i++) {
+    sum += trueRanges[i];
+    out[i] = smartRound(Math.max(sum / (i + 1), 0.0001));
+  }
+
+  let rma = sum / period;
+  out[period - 1] = smartRound(Math.max(rma, 0.0001));
+
+  for (let i = period; i < trueRanges.length; i++) {
+    rma = (rma * (period - 1) + trueRanges[i]) / period;
+    out[i] = smartRound(Math.max(rma, 0.0001));
+  }
+
+  return out;
+}
+
 export const RENKO_AUTO_PRESETS = {
   scalp: 24,
   intraday: 14,
@@ -189,6 +235,82 @@ export function calculateDevendra6h5dATR(
 }
 
 /**
+ * Builds a historical per-day lookup of Dr. Devendra Renko brick sizes so each day's
+ * bricks stay locked to that day's 6H 5D ATR / divisor instead of repainting when today changes.
+ */
+function buildDevendraBoxSchedule(
+  candles,
+  sixHourCandles,
+  dailyCandles,
+  gmtOffsetSeconds = 0,
+  safeDivisor = 12
+) {
+  if (!Array.isArray(candles) || candles.length === 0) {
+    return { entries: [], latestAtr: 0, latestBoxSize: 0 };
+  }
+
+  const endCutoff = candles[candles.length - 1].time;
+  const filterUpTo = (arr) =>
+    Array.isArray(arr) ? arr.filter((c) => c && c.time <= endCutoff) : [];
+
+  const filtered6h = filterUpTo(sixHourCandles);
+  const source6h =
+    filtered6h.length >= 6 ? filtered6h : synthesizeSixHourBars(candles, gmtOffsetSeconds);
+
+  const filteredDaily = filterUpTo(dailyCandles);
+  const sourceDaily =
+    filteredDaily.length >= 6 ? filteredDaily : synthesizeDailyBars(candles);
+
+  const dayMap = new Map(); // dayKey -> { atr, boxSize }
+
+  // 1. Seed older history with Daily 5-period ATR if available
+  if (sourceDaily.length >= 2) {
+    const dPeriod = Math.min(5, sourceDaily.length - 1);
+    const dAtrSeries = calculateATRSeries(sourceDaily, dPeriod);
+    for (let j = 0; j < sourceDaily.length; j++) {
+      const b = sourceDaily[j];
+      const dayKey = Math.floor((b.time + gmtOffsetSeconds) / 86400);
+      const atr = dAtrSeries[j] || 1;
+      const minBox = (b.close || 1) * 0.0002;
+      const box = smartRound(Math.max(atr / safeDivisor, minBox));
+      dayMap.set(dayKey, { atr, boxSize: Math.max(box, minBox, 0.01) });
+    }
+  }
+
+  // 2. Override with exact 6H 5D ATR per trading day (last 6H bar of each day)
+  if (source6h.length >= 6) {
+    const distinctDays = new Set(
+      source6h.map((c) => Math.floor((c.time + gmtOffsetSeconds) / 86400))
+    ).size;
+    const avgBarsPerDay = source6h.length / Math.max(1, distinctDays);
+    const period5Days = Math.max(
+      5,
+      Math.min(source6h.length - 1, Math.round(5 * avgBarsPerDay))
+    );
+    const atr6hSeries = calculateATRSeries(source6h, period5Days);
+    for (let j = 0; j < source6h.length; j++) {
+      const b = source6h[j];
+      const dayKey = Math.floor((b.time + gmtOffsetSeconds) / 86400);
+      const atr = atr6hSeries[j] || 1;
+      const minBox = (b.close || 1) * 0.0002;
+      const box = smartRound(Math.max(atr / safeDivisor, minBox));
+      dayMap.set(dayKey, { atr, boxSize: Math.max(box, minBox, 0.01) });
+    }
+  }
+
+  const entries = Array.from(dayMap.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([dayKey, info]) => ({ dayKey, atr: info.atr, boxSize: info.boxSize }));
+
+  const latest = entries[entries.length - 1] || { atr: 1, boxSize: 1 };
+  return {
+    entries,
+    latestAtr: latest.atr,
+    latestBoxSize: latest.boxSize,
+  };
+}
+
+/**
  * Converts OHLC candles into TradingView-style Renko bricks.
  * Uses unique sequential timestamps for Lightweight Charts while preserving
  * a realTimeMap so the X-axis and crosshair show the exact real date/time.
@@ -248,10 +370,19 @@ export function buildRenko(candles, options = {}) {
     boxMode === 'auto_vol' || (Array.isArray(dailyCandles) && dailyCandles.length >= 6)
       ? calculateDailyVolatility(candles, dailyCandles)
       : 0;
-  const devendraAtr6h =
+  const devendraSchedule =
     boxMode === 'dr_devendra'
-      ? calculateDevendra6h5dATR(candles, sixHourCandles, dailyCandles, gmtOffsetSeconds)
-      : 0;
+      ? buildDevendraBoxSchedule(
+          candles,
+          sixHourCandles,
+          dailyCandles,
+          gmtOffsetSeconds,
+          safeDivisor
+        )
+      : null;
+
+  const devendraAtr6h =
+    boxMode === 'dr_devendra' ? devendraSchedule?.latestAtr || 0 : 0;
   const latestClose = candles[candles.length - 1].close || 1;
   const minSafeBox = latestClose * 0.0002;
   const pctFraction = safePctValue / 100;
@@ -265,11 +396,10 @@ export function buildRenko(candles, options = {}) {
     const vol = dailyVol > 0 ? dailyVol : calculateDailyVolatility(candles, dailyCandles);
     boxSize = roundAutoBrickSize(Math.max(vol / safeBricksPerDay, minSafeBox));
   } else if (boxMode === 'dr_devendra') {
-    const baseAtr =
-      devendraAtr6h > 0
-        ? devendraAtr6h
-        : calculateDevendra6h5dATR(candles, sixHourCandles, dailyCandles, gmtOffsetSeconds);
-    boxSize = smartRound(Math.max(baseAtr / safeDivisor, minSafeBox));
+    boxSize =
+      devendraSchedule?.latestBoxSize > 0
+        ? devendraSchedule.latestBoxSize
+        : smartRound(Math.max(devendraAtr6h / safeDivisor, minSafeBox));
   } else {
     boxSize = atrValue;
   }
@@ -415,13 +545,28 @@ export function buildRenko(candles, options = {}) {
       if (rawBricks.length >= MAX_BRICKS) break;
     }
   } else {
-    const anchor = Math.floor(firstPrice / boxSize) * boxSize;
+    const schedEntries = devendraSchedule?.entries || [];
+    let schedIdx = 0;
+    const getBoxForCandle = (c) => {
+      if (boxMode !== 'dr_devendra' || schedEntries.length === 0) return boxSize;
+      const dayKey = Math.floor((c.time + gmtOffsetSeconds) / 86400);
+      while (schedIdx + 1 < schedEntries.length && schedEntries[schedIdx + 1].dayKey <= dayKey) {
+        schedIdx++;
+      }
+      const chosen = schedEntries[schedIdx]?.boxSize;
+      const localMin = Math.max((c.close || 1) * 0.0002, 0.01);
+      return Number.isFinite(chosen) && chosen > 0 ? Math.max(chosen, localMin) : boxSize;
+    };
+
+    const initialBox = getBoxForCandle(brickSourceCandles[0]);
+    const anchor = Math.floor(firstPrice / initialBox) * initialBox;
     let brickLow = anchor;
     let brickHigh = anchor;
     let direction = 0; // 0 = unset, 1 = up, -1 = down
 
     for (let i = 0; i < brickSourceCandles.length; i++) {
       const c = brickSourceCandles[i];
+      const activeBox = getBoxForCandle(c);
       const price = c.close;
       const realTime = c.time;
       pendingMaxHigh = Math.max(pendingMaxHigh, c.high);
@@ -437,6 +582,7 @@ export function buildRenko(candles, options = {}) {
           realTime,
           startRealTime: prevBrickTime,
           candleCount: candlesElapsed,
+          boxSize: smartRound(Math.abs(close - open)),
           open,
           high: Math.max(open, close),
           low: Math.min(open, close),
@@ -450,18 +596,18 @@ export function buildRenko(candles, options = {}) {
       };
 
       if (direction === 0) {
-        while (price >= brickHigh + boxSize && rawBricks.length < MAX_BRICKS) {
+        while (price >= brickHigh + activeBox && rawBricks.length < MAX_BRICKS) {
           const open = brickHigh;
-          const close = brickHigh + boxSize;
+          const close = brickHigh + activeBox;
           pushStdBrick(open, close);
           brickLow = open;
           brickHigh = close;
           direction = 1;
         }
         if (direction === 0) {
-          while (price <= brickLow - boxSize && rawBricks.length < MAX_BRICKS) {
+          while (price <= brickLow - activeBox && rawBricks.length < MAX_BRICKS) {
             const open = brickLow;
-            const close = brickLow - boxSize;
+            const close = brickLow - activeBox;
             pushStdBrick(open, close);
             brickHigh = open;
             brickLow = close;
@@ -469,34 +615,34 @@ export function buildRenko(candles, options = {}) {
           }
         }
       } else if (direction === 1) {
-        while (price >= brickHigh + boxSize && rawBricks.length < MAX_BRICKS) {
+        while (price >= brickHigh + activeBox && rawBricks.length < MAX_BRICKS) {
           const open = brickHigh;
-          const close = brickHigh + boxSize;
+          const close = brickHigh + activeBox;
           pushStdBrick(open, close);
           brickLow = open;
           brickHigh = close;
         }
         // 2-box reversal from top (1 box below brickLow)
-        while (price <= brickLow - boxSize && rawBricks.length < MAX_BRICKS) {
+        while (price <= brickLow - activeBox && rawBricks.length < MAX_BRICKS) {
           const open = brickLow;
-          const close = brickLow - boxSize;
+          const close = brickLow - activeBox;
           pushStdBrick(open, close);
           brickHigh = open;
           brickLow = close;
           direction = -1;
         }
       } else {
-        while (price <= brickLow - boxSize && rawBricks.length < MAX_BRICKS) {
+        while (price <= brickLow - activeBox && rawBricks.length < MAX_BRICKS) {
           const open = brickLow;
-          const close = brickLow - boxSize;
+          const close = brickLow - activeBox;
           pushStdBrick(open, close);
           brickHigh = open;
           brickLow = close;
         }
         // 2-box reversal from bottom (1 box above brickHigh)
-        while (price >= brickHigh + boxSize && rawBricks.length < MAX_BRICKS) {
+        while (price >= brickHigh + activeBox && rawBricks.length < MAX_BRICKS) {
           const open = brickHigh;
-          const close = brickHigh + boxSize;
+          const close = brickHigh + activeBox;
           pushStdBrick(open, close);
           brickLow = open;
           brickHigh = close;
@@ -541,6 +687,7 @@ export function buildRenko(candles, options = {}) {
       startRealTime: brick.startRealTime,
       durationSec: Math.max(0, brick.realTime - brick.startRealTime),
       candleCount: brick.candleCount,
+      boxSize: brick.boxSize || smartRound(Math.abs(brick.close - brick.open)),
       open: smartRound(brick.open),
       high: smartRound(brick.high),
       low: smartRound(brick.low),

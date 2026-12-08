@@ -1873,27 +1873,78 @@ function setupEventListeners() {
   });
 
   document.getElementById('btn-reset-devansh')?.addEventListener('click', () => {
-    if (confirm('Are you sure you want to reset Devansh? This will clear all local storage, cache, custom timeframes, themes, and saved indicators, restoring factory defaults.')) {
-      try {
-        localStorage.clear();
-        sessionStorage.clear();
-        if ('caches' in window) {
-          caches.keys().then((names) => {
-            names.forEach((name) => caches.delete(name));
-          });
+    ui.openConfirmModal({
+      title: 'Reset Devansh to Factory Defaults?',
+      message:
+        'This restores factory default theme (Dark), default chart & session settings (Session Vertical Line ON/Dashed, World Zones OFF, Pre/After-Market OFF), and clears all saved indicators, alerts, drawings, custom timeframes, cache, and local storage.',
+      confirmLabel: 'Reset Everything',
+      cancelLabel: 'Cancel',
+      danger: true,
+      async onConfirm() {
+        if (livePollTimer) {
+          clearInterval(livePollTimer);
+          livePollTimer = null;
         }
-        if ('serviceWorker' in navigator) {
-          navigator.serviceWorker.getRegistrations().then((registrations) => {
-            for (const reg of registrations) {
-              reg.unregister();
-            }
-          });
+        try {
+          localStorage.clear();
+          sessionStorage.clear();
+        } catch {
+          // Ignore storage errors
         }
-      } catch {
-        // Ignore storage clear errors
-      }
-      window.location.reload();
-    }
+
+        const cleanupTasks = [];
+        try {
+          if ('caches' in window) {
+            cleanupTasks.push(
+              caches.keys().then((names) => Promise.all(names.map((n) => caches.delete(n))))
+            );
+          }
+        } catch {
+          // Ignore cache errors
+        }
+        try {
+          if ('serviceWorker' in navigator) {
+            cleanupTasks.push(
+              navigator.serviceWorker
+                .getRegistrations()
+                .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+            );
+          }
+        } catch {
+          // Ignore SW errors
+        }
+        try {
+          if (window.indexedDB && typeof window.indexedDB.databases === 'function') {
+            cleanupTasks.push(
+              window.indexedDB.databases().then((dbs) =>
+                Promise.all(
+                  (dbs || [])
+                    .filter((d) => d && d.name)
+                    .map(
+                      (d) =>
+                        new Promise((resolve) => {
+                          const req = window.indexedDB.deleteDatabase(d.name);
+                          req.onsuccess = () => resolve();
+                          req.onerror = () => resolve();
+                          req.onblocked = () => resolve();
+                        })
+                    )
+                )
+              )
+            );
+          }
+        } catch {
+          // Ignore IndexedDB errors
+        }
+
+        await Promise.race([
+          Promise.allSettled(cleanupTasks),
+          new Promise((resolve) => setTimeout(resolve, 1500)),
+        ]);
+
+        window.location.replace(window.location.pathname);
+      },
+    });
   });
 
   document.getElementById('btn-retry').addEventListener('click', () => {
