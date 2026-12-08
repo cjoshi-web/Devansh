@@ -16,9 +16,10 @@ import {
   IndicatorManager,
   getIndicatorDefinition,
 } from '../indicators/registry.js';
-import { createUIController } from './ui.js';
-import { formatTimeframeCode, getStepSeconds, isIntradayTimeframe } from './timeframes.js';
+import { createUIController, getCandlePointsDisplay } from './ui.js';
+import { initNotificationsManager, checkAndSendIndicatorAlerts } from './notifications.js';
 import { initPWA } from './pwa.js';
+import { isIntradayTimeframe, getStepSeconds } from './timeframes.js';
 import {
   DEFAULT_APPEARANCE,
   getThemeMeta,
@@ -29,6 +30,11 @@ import {
 import { ensureIconGradientDefs } from './icons.js';
 import { createDrawingManager } from './drawingTools.js';
 import { createReplayController } from './replay.js';
+import {
+  DEFAULT_SESSION_SETTINGS,
+  SessionOverlayPrimitive,
+  computeSessionOverlays,
+} from './sessions.js';
 
 const STORAGE_THEME_KEY = 'chartview_theme';
 const STORAGE_CHART_SETTINGS_KEY = 'devansh_chart_settings_v1';
@@ -90,6 +96,9 @@ const DEFAULT_CHART_SETTINGS = {
   smoothed_chart: {
     maType: 'EMA',
     length: 10,
+  },
+  sessions: {
+    ...DEFAULT_SESSION_SETTINGS,
   },
 };
 
@@ -156,6 +165,11 @@ function isNonLinearBoxType(chartType) {
   );
 }
 
+let nextIndicatorSeq = 1;
+function createIndicatorInstanceId(defId) {
+  return `${defId}__${Date.now().toString(36)}_${nextIndicatorSeq++}`;
+}
+
 const state = {
   theme: initialAppearance.theme || 'dark',
   appearance: initialAppearance,
@@ -209,7 +223,10 @@ function createPaneState(index) {
     mainSeries: null,
     volumeSeries: null,
     candleStylePrimitive: null,
+    sessionPrimitive: null,
+    hoverPtsEl: null,
     indicatorManager: new IndicatorManager(),
+    allRawCandles: [],
     fullRawCandles: [],
     rawCandles: [],
     renkoBars: [],
@@ -507,10 +524,31 @@ function handleTimeframeChange(nextTf) {
   }
 }
 
+function getExtendedHoursStats(pane) {
+  const list = Array.isArray(pane?.allRawCandles) ? pane.allRawCandles : [];
+  let preCount = 0;
+  let postCount = 0;
+  let regularCount = 0;
+  for (const c of list) {
+    if (c?.sessionPhase === 'pre') preCount++;
+    else if (c?.sessionPhase === 'post') postCount++;
+    else regularCount++;
+  }
+  return {
+    preCount,
+    postCount,
+    regularCount,
+    isIntraday: isIntradayTimeframe(pane?.interval),
+  };
+}
+
 function getActiveSettingsSnapshot() {
   const pane = getActivePane();
   return {
     chartType: pane.chartType,
+    activeMeta: pane.meta,
+    activeInterval: pane.interval,
+    extendedHoursStats: getExtendedHoursStats(pane),
     renko: state.renko,
     chartSettings: state.chartSettings,
     currentBoxSize: pane.currentBoxSize,
@@ -551,39 +589,56 @@ const ui = createUIController({
   onChangeSyncOptions(nextSync) {
     state.syncOptions = { ...state.syncOptions, ...nextSync };
   },
-  async onToggleIndicator(id) {
-    const idx = state.activeIndicators.findIndex((item) => item.id === id);
-    if (idx >= 0) {
-      state.activeIndicators.splice(idx, 1);
-    } else {
-      const def = getIndicatorDefinition(id);
-      if (def) {
-        state.activeIndicators.push({
-          id,
-          visible: true,
-          params: { ...def.defaultParams },
-        });
-      }
-    }
+  async onAddIndicator(defId) {
+    const def = getIndicatorDefinition(defId);
+    if (!def) return;
+    state.activeIndicators.push({
+      instanceId: createIndicatorInstanceId(defId),
+      id: defId,
+      visible: true,
+      params: { ...def.defaultParams },
+    });
     await Promise.all(getVisiblePanes().map((p) => applyActiveIndicatorsForPane(p)));
     refreshPrimaryLegend();
   },
-  async onRemoveIndicator(id) {
-    const idx = state.activeIndicators.findIndex((item) => item.id === id);
+  async onToggleIndicator(defId) {
+    await this.onAddIndicator(defId);
+  },
+  async onRemoveLastIndicator(defId) {
+    let idx = -1;
+    for (let i = state.activeIndicators.length - 1; i >= 0; i--) {
+      if (state.activeIndicators[i].id === defId) {
+        idx = i;
+        break;
+      }
+    }
     if (idx < 0) return;
     state.activeIndicators.splice(idx, 1);
     await Promise.all(getVisiblePanes().map((p) => applyActiveIndicatorsForPane(p)));
     refreshPrimaryLegend();
   },
-  async onToggleIndicatorVisibility(id) {
-    const item = state.activeIndicators.find((i) => i.id === id);
+  async onRemoveIndicator(instanceKey) {
+    const idx = state.activeIndicators.findIndex(
+      (item) => (item.instanceId || item.id) === instanceKey
+    );
+    if (idx < 0) return;
+    state.activeIndicators.splice(idx, 1);
+    await Promise.all(getVisiblePanes().map((p) => applyActiveIndicatorsForPane(p)));
+    refreshPrimaryLegend();
+  },
+  async onToggleIndicatorVisibility(instanceKey) {
+    const item = state.activeIndicators.find(
+      (i) => (i.instanceId || i.id) === instanceKey
+    );
     if (!item) return;
     item.visible = !item.visible;
     await Promise.all(getVisiblePanes().map((p) => applyActiveIndicatorsForPane(p)));
     refreshPrimaryLegend();
   },
-  async onUpdateIndicatorParams(id, params) {
-    const item = state.activeIndicators.find((i) => i.id === id);
+  async onUpdateIndicatorParams(instanceKey, params) {
+    const item = state.activeIndicators.find(
+      (i) => (i.instanceId || i.id) === instanceKey
+    );
     if (!item) return;
     item.params = { ...item.params, ...params };
     item.visible = true;
@@ -599,12 +654,67 @@ const ui = createUIController({
   },
   async onUpdateChartSettings(category, nextCfg, opts = {}) {
     if (!category || !DEFAULT_CHART_SETTINGS[category]) return;
+    const prevSessions = state.chartSettings.sessions || DEFAULT_SESSION_SETTINGS;
     if (opts.reset) {
       state.chartSettings[category] = { ...DEFAULT_CHART_SETTINGS[category] };
     } else if (nextCfg && typeof nextCfg === 'object') {
       state.chartSettings[category] = { ...state.chartSettings[category], ...nextCfg };
     }
     saveChartSettings(state.chartSettings);
+    if (category === 'sessions') {
+      const nextSessions = state.chartSettings.sessions || DEFAULT_SESSION_SETTINGS;
+      const extHoursChanged =
+        Boolean(prevSessions.showPreMarket) !== Boolean(nextSessions.showPreMarket) ||
+        Boolean(prevSessions.showAfterMarket) !== Boolean(nextSessions.showAfterMarket);
+
+      for (const p of getVisiblePanes()) {
+        if (extHoursChanged && Array.isArray(p.allRawCandles) && p.allRawCandles.length > 0) {
+          p.fullRawCandles = filterCandlesByExtendedHours(
+            p.allRawCandles,
+            nextSessions,
+            p.interval
+          );
+          if (replayController?.isReplayActive() && p.index === activePaneIndex) {
+            replayController.onDataReloaded();
+          } else {
+            p.rawCandles = p.fullRawCandles;
+            await renderPaneChartSeries(p);
+
+            // If user just enabled Pre-Market (or After-Market), ensure the most recent revealed session is visible
+            const enabledPre = !prevSessions.showPreMarket && nextSessions.showPreMarket;
+            const enabledPost = !prevSessions.showAfterMarket && nextSessions.showAfterMarket;
+            if ((enabledPre || enabledPost) && Array.isArray(p.renderedBars) && p.renderedBars.length > 0 && p.chart) {
+              const targetPhase = enabledPre && !nextSessions.showAfterMarket ? 'pre' : enabledPost ? 'post' : 'pre';
+              const phaseByTime = new Map();
+              for (const c of p.rawCandles) {
+                if (c?.sessionPhase) phaseByTime.set(c.time, c.sessionPhase);
+              }
+              let lastMatchIdx = -1;
+              for (let i = p.renderedBars.length - 1; i >= 0; i--) {
+                const bar = p.renderedBars[i];
+                const rt = p.realTimeMap?.get(bar.time) ?? bar.realTime ?? bar.time;
+                if ((bar.sessionPhase || phaseByTime.get(rt)) === targetPhase) {
+                  lastMatchIdx = i;
+                  break;
+                }
+              }
+              if (lastMatchIdx >= 0) {
+                const len = p.renderedBars.length;
+                const span = Math.max(90, Math.min(260, len - lastMatchIdx + 45));
+                p.chart.timeScale().setVisibleLogicalRange({
+                  from: Math.max(0, len - span),
+                  to: len + 3,
+                });
+              }
+            }
+          }
+        } else {
+          syncSessionOverlayPrimitiveForPane(p);
+          p.chart?.applyOptions({});
+        }
+      }
+      return;
+    }
     for (const p of getVisiblePanes()) {
       await ensureRenkoAuxCandlesIfNeeded(p);
       await renderPaneChartSeries(p);
@@ -613,8 +723,8 @@ const ui = createUIController({
   getActiveIndicators() {
     return state.activeIndicators;
   },
-  getIndicatorResult(id) {
-    return getActivePane().indicatorManager.getIndicatorResult(id);
+  getIndicatorResult(instanceKey) {
+    return getActivePane().indicatorManager.getIndicatorResult(instanceKey);
   },
   getAppearance() {
     return { ...state.appearance };
@@ -670,9 +780,42 @@ function initPaneChart(pane) {
     },
   });
 
+  if (!pane.hoverPtsEl && pane.el) {
+    const tip = document.createElement('div');
+    tip.className = 'candle-hover-pts hidden';
+    tip.setAttribute('aria-hidden', 'true');
+    pane.el.appendChild(tip);
+    pane.hoverPtsEl = tip;
+  }
+
+  const updateHoverPointsTooltip = (param) => {
+    const tip = pane.hoverPtsEl;
+    if (!tip) return;
+    if (!param || !param.point || !pane.hoveredBar) {
+      tip.classList.add('hidden');
+      return;
+    }
+    const ptsInfo = getCandlePointsDisplay(pane.hoveredBar);
+    if (!ptsInfo) {
+      tip.classList.add('hidden');
+      return;
+    }
+    tip.textContent = ptsInfo.text;
+    tip.className = `candle-hover-pts ${ptsInfo.cls}`;
+    const hostW = pane.containerEl?.clientWidth || pane.el?.clientWidth || 600;
+    const hostH = pane.containerEl?.clientHeight || pane.el?.clientHeight || 400;
+    const tipW = tip.offsetWidth || 120;
+    const rawX = Number(param.point.x);
+    const rawY = Number(param.point.y);
+    const left = rawX + 16 + tipW > hostW - 60 ? Math.max(8, rawX - tipW - 14) : Math.max(8, rawX + 14);
+    const top = Math.max(8, Math.min(hostH - 36, rawY - 34));
+    tip.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;
+  };
+
   pane.chart.subscribeCrosshairMove((param) => {
     if (!param || !param.time || !pane.mainSeries) {
       pane.hoveredBar = null;
+      updateHoverPointsTooltip(null);
       if (pane.index === 0) refreshPrimaryLegend();
       else updatePaneBadge(pane);
       syncCrosshairFromPane(pane, null);
@@ -687,6 +830,7 @@ function initPaneChart(pane) {
     } else {
       pane.hoveredBar = null;
     }
+    updateHoverPointsTooltip(param);
     if (pane.index === 0) refreshPrimaryLegend();
     else updatePaneBadge(pane);
     syncCrosshairFromPane(pane, param);
@@ -830,6 +974,83 @@ function syncCandleStylePrimitiveForPane(pane) {
   }
 }
 
+function filterCandlesByExtendedHours(candles, sessionCfg, interval) {
+  if (!Array.isArray(candles) || candles.length === 0) return [];
+  if (!isIntradayTimeframe(interval)) return candles;
+  const showPre = Boolean(sessionCfg?.showPreMarket);
+  const showPost = Boolean(sessionCfg?.showAfterMarket);
+  if (showPre && showPost) return candles;
+  const filtered = candles.filter((c) => {
+    const phase = c.sessionPhase || 'regular';
+    if (phase === 'pre') return showPre;
+    if (phase === 'post') return showPost;
+    return true;
+  });
+  return filtered.length > 0 ? filtered : candles;
+}
+
+function syncSessionOverlayPrimitiveForPane(pane) {
+  if (!pane?.mainSeries) return;
+  const sessionCfg = state.chartSettings?.sessions || DEFAULT_SESSION_SETTINGS;
+
+  const anyEnabled =
+    sessionCfg.showSessionBreaks !== false ||
+    Boolean(sessionCfg.showPreMarket) ||
+    Boolean(sessionCfg.showAfterMarket) ||
+    Boolean(sessionCfg.showSydneySession) ||
+    Boolean(sessionCfg.showAsiaSession) ||
+    Boolean(sessionCfg.showHongKongSession) ||
+    Boolean(sessionCfg.showIndiaSession) ||
+    Boolean(sessionCfg.showEuropeSession) ||
+    Boolean(sessionCfg.showLondonSession) ||
+    Boolean(sessionCfg.showNewYorkSession) ||
+    Boolean(sessionCfg.showOverlapSession);
+
+  if (!anyEnabled || !Array.isArray(pane.renderedBars) || pane.renderedBars.length === 0) {
+    if (pane.sessionPrimitive) {
+      pane.sessionPrimitive.setData({ breaks: [], zones: [], totalBars: 0, settings: sessionCfg, isDark: true });
+      try {
+        pane.mainSeries.detachPrimitive(pane.sessionPrimitive);
+      } catch {
+        // Ignore
+      }
+      pane.sessionPrimitive = null;
+    }
+    return;
+  }
+
+  const { breaks, zones, totalBars } = computeSessionOverlays({
+    bars: pane.renderedBars,
+    rawCandles: pane.rawCandles,
+    realTimeMap: pane.realTimeMap,
+    interval: pane.interval,
+    meta: pane.meta,
+    settings: sessionCfg,
+  });
+
+  if (breaks.length === 0 && zones.length === 0) {
+    if (pane.sessionPrimitive) {
+      pane.sessionPrimitive.setData({ breaks: [], zones: [], totalBars: 0, settings: sessionCfg, isDark: true });
+    }
+    return;
+  }
+
+  const themeMeta = getThemeMeta(state.theme);
+  if (!pane.sessionPrimitive) {
+    pane.sessionPrimitive = new SessionOverlayPrimitive();
+    if (typeof pane.mainSeries.attachPrimitive === 'function') {
+      pane.mainSeries.attachPrimitive(pane.sessionPrimitive);
+    }
+  }
+  pane.sessionPrimitive.setData({
+    breaks,
+    zones,
+    totalBars,
+    settings: sessionCfg,
+    isDark: Boolean(themeMeta?.isDark),
+  });
+}
+
 function applyAppearance(partial = {}, { rerenderSeries = false } = {}) {
   const prevIndicatorStyle = state.appearance?.indicatorStyle;
   const next = { ...state.appearance, ...partial };
@@ -888,6 +1109,7 @@ function applyAppearance(partial = {}, { rerenderSeries = false } = {}) {
       } else {
         syncCandleStylePrimitiveForPane(pane);
       }
+      syncSessionOverlayPrimitiveForPane(pane);
       if (pane.chart) pane.chart.applyOptions({});
     }
 
@@ -1175,7 +1397,7 @@ async function applyActiveIndicatorsForPane(pane) {
   const isReplay = replayController?.isReplayActive() && pane.index === activePaneIndex;
   const cutoffTime = isReplay && pane.rawCandles.length > 0 ? pane.rawCandles.at(-1).time : Infinity;
 
-  const { barColors, dashboardData, matrixData } = pane.indicatorManager.applyIndicators({
+  const { barColors, dashboardData, matrixData, swingHighwayData } = pane.indicatorManager.applyIndicators({
     chart: pane.chart,
     mainSeries: pane.mainSeries,
     chartType: pane.chartType,
@@ -1190,7 +1412,12 @@ async function applyActiveIndicatorsForPane(pane) {
     getCandlesForTimeframe: (tf) => {
       const resolvedTf = !tf || tf === 'chart' ? pane.interval : tf;
       if (resolvedTf === pane.interval) return pane.rawCandles;
-      const cached = state.mtfCandlesCache.get(`${pane.symbol}::${resolvedTf}`) || [];
+      const rawCached = state.mtfCandlesCache.get(`${pane.symbol}::${resolvedTf}`) || [];
+      const cached = filterCandlesByExtendedHours(
+        rawCached,
+        state.chartSettings?.sessions,
+        resolvedTf
+      );
       return Number.isFinite(cutoffTime) ? cached.filter((c) => c.time <= cutoffTime) : cached;
     },
     buildRenkoForIndicator: (tf, renkoOpts) => {
@@ -1198,7 +1425,11 @@ async function applyActiveIndicatorsForPane(pane) {
       const rawSource =
         resolvedTf === pane.interval
           ? pane.rawCandles
-          : state.mtfCandlesCache.get(`${pane.symbol}::${resolvedTf}`) || [];
+          : filterCandlesByExtendedHours(
+              state.mtfCandlesCache.get(`${pane.symbol}::${resolvedTf}`) || [],
+              state.chartSettings?.sessions,
+              resolvedTf
+            );
       const sourceCandles =
         Number.isFinite(cutoffTime) && resolvedTf !== pane.interval
           ? rawSource.filter((c) => c.time <= cutoffTime)
@@ -1272,6 +1503,10 @@ async function applyActiveIndicatorsForPane(pane) {
   if (pane.index === 0) {
     ui.updateDashboard(dashboardData);
     ui.updateRenkoMatrix(matrixData);
+    ui.updateSwingHighway(swingHighwayData);
+
+    const lastBar = pane.renderedBars[pane.renderedBars.length - 1];
+    checkAndSendIndicatorAlerts(state.activeIndicators, pane.indicatorManager, lastBar, pane.meta.name || pane.symbol);
   }
 }
 
@@ -1321,6 +1556,14 @@ async function renderPaneChartSeries(pane) {
         // Ignore
       }
       pane.candleStylePrimitive = null;
+    }
+    if (pane.sessionPrimitive) {
+      try {
+        pane.mainSeries.detachPrimitive(pane.sessionPrimitive);
+      } catch {
+        // Ignore
+      }
+      pane.sessionPrimitive = null;
     }
     pane.chart.removeSeries(pane.mainSeries);
     pane.mainSeries = null;
@@ -1374,6 +1617,7 @@ async function renderPaneChartSeries(pane) {
   pane.lastBarColors = null;
   pane.mainSeries.setData(buildSeriesDataForPane(pane, null));
   syncCandleStylePrimitiveForPane(pane);
+  syncSessionOverlayPrimitiveForPane(pane);
   if (pane.index === 0) drawingManager?.attachPrimitive();
   if (pane.index === activePaneIndex) replayController?.attachCutPrimitive();
 
@@ -1440,6 +1684,7 @@ async function updatePaneReplayFrame(pane, replayIdx) {
   pane.lastBarColors = null;
   pane.mainSeries.setData(buildSeriesDataForPane(pane, null));
   syncCandleStylePrimitiveForPane(pane);
+  syncSessionOverlayPrimitiveForPane(pane);
 
   if (pane.volumeSeries) {
     const appCfg = state.appearance || DEFAULT_APPEARANCE;
@@ -1496,14 +1741,20 @@ function startLivePolling() {
         pane.meta.regularMarketPrice = data.regularMarketPrice || candles.at(-1).close;
         pane.meta.previousClose = data.previousClose || pane.meta.previousClose;
 
-        pane.fullRawCandles = candles;
-        pane.rawCandles = candles;
+        pane.allRawCandles = candles;
+        pane.fullRawCandles = filterCandlesByExtendedHours(
+          candles,
+          state.chartSettings?.sessions,
+          pane.interval
+        );
+        pane.rawCandles = pane.fullRawCandles;
 
         computeTransformedDataForPane(pane);
         pane.hasCustomBarColors = false;
         pane.lastBarColors = null;
         pane.mainSeries.setData(buildSeriesDataForPane(pane, null));
         syncCandleStylePrimitiveForPane(pane);
+        syncSessionOverlayPrimitiveForPane(pane);
 
         if (pane.volumeSeries) {
           const appCfg = state.appearance || DEFAULT_APPEARANCE;
@@ -1544,8 +1795,13 @@ async function loadPaneMarketData(pane) {
     });
 
     const candles = Array.isArray(data.candles) ? data.candles : [];
-    pane.fullRawCandles = candles;
-    pane.rawCandles = candles;
+    pane.allRawCandles = candles;
+    pane.fullRawCandles = filterCandlesByExtendedHours(
+      candles,
+      state.chartSettings?.sessions,
+      pane.interval
+    );
+    pane.rawCandles = pane.fullRawCandles;
     state.mtfCandlesCache.set(`${pane.symbol}::${pane.interval}`, candles);
     pane.meta = {
       symbol: data.symbol || pane.symbol,
@@ -1589,6 +1845,10 @@ function setupEventListeners() {
     replayController?.toggleReplayMode();
   });
 
+  document.getElementById('btn-alerts')?.addEventListener('click', () => {
+    ui.openSettingsModal(getActiveSettingsSnapshot(), 'alerts');
+  });
+
   document.getElementById('btn-chart-settings').addEventListener('click', () => {
     ui.openSettingsModal(getActiveSettingsSnapshot());
   });
@@ -1597,7 +1857,7 @@ function setupEventListeners() {
     const pane = panes[0];
     if (CONFIGURABLE_CHART_TYPES.has(pane.chartType)) {
       setActivePane(0);
-      ui.openSettingsModal(getActiveSettingsSnapshot());
+      ui.openSettingsModal(getActiveSettingsSnapshot(), pane.chartType);
     }
   });
 
@@ -1609,6 +1869,30 @@ function setupEventListeners() {
     state.mtfCandlesCache.clear();
     for (const p of getVisiblePanes()) {
       loadPaneMarketData(p);
+    }
+  });
+
+  document.getElementById('btn-reset-devansh')?.addEventListener('click', () => {
+    if (confirm('Are you sure you want to reset Devansh? This will clear all local storage, cache, custom timeframes, themes, and saved indicators, restoring factory defaults.')) {
+      try {
+        localStorage.clear();
+        sessionStorage.clear();
+        if ('caches' in window) {
+          caches.keys().then((names) => {
+            names.forEach((name) => caches.delete(name));
+          });
+        }
+        if ('serviceWorker' in navigator) {
+          navigator.serviceWorker.getRegistrations().then((registrations) => {
+            for (const reg of registrations) {
+              reg.unregister();
+            }
+          });
+        }
+      } catch {
+        // Ignore storage clear errors
+      }
+      window.location.reload();
     }
   });
 
@@ -1722,6 +2006,7 @@ function bootstrap() {
   loadPaneMarketData(panes[0]);
   startLivePolling();
   initPWA();
+  initNotificationsManager();
 }
 
 bootstrap();

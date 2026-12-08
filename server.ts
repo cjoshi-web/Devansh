@@ -45,6 +45,8 @@ const YAHOO_HEADERS = {
   Accept: 'application/json',
 };
 
+type SessionPhase = 'pre' | 'regular' | 'post';
+
 interface Candle {
   time: number;
   open: number;
@@ -52,6 +54,122 @@ interface Candle {
   low: number;
   close: number;
   volume: number;
+  sessionPhase?: SessionPhase;
+}
+
+interface TradingPeriodRange {
+  start: number;
+  end: number;
+}
+
+function flattenTradingPeriods(raw: unknown): TradingPeriodRange[] {
+  if (!Array.isArray(raw)) return [];
+  const out: TradingPeriodRange[] = [];
+  const stack: unknown[] = [...raw];
+  while (stack.length > 0) {
+    const item = stack.shift();
+    if (Array.isArray(item)) {
+      stack.push(...item);
+    } else if (
+      item &&
+      typeof item === 'object' &&
+      Number.isFinite((item as TradingPeriodRange).start) &&
+      Number.isFinite((item as TradingPeriodRange).end)
+    ) {
+      out.push({
+        start: Number((item as TradingPeriodRange).start),
+        end: Number((item as TradingPeriodRange).end),
+      });
+    }
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
+
+function inModWindow(modSec: number, startMod: number, endMod: number): boolean {
+  if (startMod === endMod) return false;
+  if (startMod < endMod) {
+    return modSec >= startMod && modSec < endMod;
+  }
+  return modSec >= startMod || modSec < endMod;
+}
+
+function resolveSessionPhase(
+  timeSec: number,
+  gmtOffsetSeconds: number,
+  meta: any,
+  isIntraday: boolean
+): SessionPhase {
+  if (!isIntraday) return 'regular';
+
+  const symbol = String(meta?.symbol || '').toUpperCase();
+  const exchange = String(meta?.exchangeName || meta?.fullExchangeName || '').toUpperCase();
+  if (
+    exchange === 'CCC' ||
+    exchange.includes('CRYPTO') ||
+    /-(USD|USDT|USDC|EUR|BTC|ETH|INR)$/i.test(symbol)
+  ) {
+    return 'regular';
+  }
+
+  const tp = meta?.tradingPeriods || {};
+  const regularRanges = flattenTradingPeriods(tp.regular);
+  const preRanges = flattenTradingPeriods(tp.pre);
+  const postRanges = flattenTradingPeriods(tp.post);
+
+  const ctp = meta?.currentTradingPeriod || {};
+  const refRegular =
+    (ctp.regular && Number.isFinite(ctp.regular.start) && Number.isFinite(ctp.regular.end)
+      ? ctp.regular
+      : null) || regularRanges.at(-1);
+
+  if (refRegular && refRegular.end - refRegular.start >= 82800) {
+    return 'regular';
+  }
+
+  // 1. Exact Unix range check against recent Yahoo tradingPeriods
+  for (const r of regularRanges) {
+    if (timeSec >= r.start && timeSec < r.end) return 'regular';
+  }
+  for (const r of preRanges) {
+    if (timeSec >= r.start && timeSec < r.end) return 'pre';
+  }
+  for (const r of postRanges) {
+    if (timeSec >= r.start && timeSec < r.end) return 'post';
+  }
+
+  // 2. Fallback to exchange-local time-of-day windows for historical bars older than tradingPeriods
+  const toMod = (sec: number) => (((sec + gmtOffsetSeconds) % 86400) + 86400) % 86400;
+  const barMod = toMod(timeSec);
+
+  const refPre =
+    (ctp.pre && Number.isFinite(ctp.pre.start) && Number.isFinite(ctp.pre.end) ? ctp.pre : null) ||
+    preRanges.at(-1);
+  const refPost =
+    (ctp.post && Number.isFinite(ctp.post.start) && Number.isFinite(ctp.post.end) ? ctp.post : null) ||
+    postRanges.at(-1);
+
+  if (refRegular) {
+    const regStartMod = toMod(refRegular.start);
+    const regEndMod = toMod(refRegular.end);
+    if (inModWindow(barMod, regStartMod, regEndMod)) return 'regular';
+
+    if (refPre) {
+      const preStartMod = toMod(refPre.start);
+      const preEndMod = toMod(refPre.end);
+      if (inModWindow(barMod, preStartMod, preEndMod)) return 'pre';
+    }
+    if (refPost) {
+      const postStartMod = toMod(refPost.start);
+      const postEndMod = toMod(refPost.end);
+      if (inModWindow(barMod, postStartMod, postEndMod)) return 'post';
+    }
+
+    if (regStartMod < regEndMod) {
+      return barMod < regStartMod ? 'pre' : 'post';
+    }
+  }
+
+  return 'regular';
 }
 
 function resolveIntervalPlan(rawInterval: string) {
@@ -113,24 +231,26 @@ function resampleCandles(
 
   if (unit === 'm' || unit === 'h') {
     const stepSec = unit === 'm' ? count * 60 : count * 3600;
-    let currentDayKey = -1;
-    let dayAnchorTime = 0;
+    let currentDayPhaseKey = '';
+    let phaseAnchorTime = 0;
     let currentBucketKey = '';
     let bucket: Candle | null = null;
 
     for (const c of candles) {
       const dayKey = Math.floor((c.time + gmtOffsetSeconds) / 86400);
-      if (dayKey !== currentDayKey) {
-        currentDayKey = dayKey;
-        dayAnchorTime = c.time;
+      const phase = c.sessionPhase || 'regular';
+      const dayPhaseKey = `${dayKey}:${phase}`;
+      if (dayPhaseKey !== currentDayPhaseKey) {
+        currentDayPhaseKey = dayPhaseKey;
+        phaseAnchorTime = c.time;
       }
-      const idx = Math.floor((c.time - dayAnchorTime) / stepSec);
-      const bucketKey = `${dayKey}:${idx}`;
+      const idx = Math.floor((c.time - phaseAnchorTime) / stepSec);
+      const bucketKey = `${dayPhaseKey}:${idx}`;
 
       if (!bucket || bucketKey !== currentBucketKey) {
         if (bucket) grouped.push(bucket);
         currentBucketKey = bucketKey;
-        bucket = { ...c };
+        bucket = { ...c, sessionPhase: phase };
       } else {
         bucket.high = Math.max(bucket.high, c.high);
         bucket.low = Math.min(bucket.low, c.low);
@@ -234,6 +354,10 @@ function normalizeYahooChart(rawJson: any, symbol: string, plan: NonNullable<Ret
   const seenTimes = new Set<number>();
   const rawCandles: Candle[] = [];
 
+  const rawGmtOffset = Number(meta.gmtoffset ?? 0);
+  const safeGmtOffset = Number.isFinite(rawGmtOffset) ? rawGmtOffset : 0;
+  const isIntraday = plan.unit === 'm' || plan.unit === 'h';
+
   for (let i = 0; i < timestamps.length; i++) {
     if (
       timestamps[i] == null ||
@@ -276,14 +400,14 @@ function normalizeYahooChart(rawJson: any, symbol: string, plan: NonNullable<Ret
       low: Math.min(low, open, close),
       close,
       volume: Number.isFinite(volume) ? volume : 0,
+      sessionPhase: resolveSessionPhase(time, safeGmtOffset, meta, isIntraday),
     });
   }
 
   rawCandles.sort((a, b) => a.time - b.time);
 
-  const gmtOffset = Number(meta.gmtoffset ?? 0);
   const candles = plan.needsResample
-    ? resampleCandles(rawCandles, plan.count, plan.unit, Number.isFinite(gmtOffset) ? gmtOffset : 0)
+    ? resampleCandles(rawCandles, plan.count, plan.unit, safeGmtOffset)
     : rawCandles;
 
   const prevClose = Number(
@@ -291,8 +415,6 @@ function normalizeYahooChart(rawJson: any, symbol: string, plan: NonNullable<Ret
       meta.regularMarketPreviousClose ??
       (rawCandles.length >= 2 ? rawCandles[rawCandles.length - 2].close : meta.chartPreviousClose ?? 0)
   );
-
-  const safeGmtOffset = Number.isFinite(gmtOffset) ? gmtOffset : 0;
 
   return {
     provider: 'yahoo',
@@ -336,11 +458,12 @@ async function startServer() {
       ? requestedRange
       : DEFAULT_RANGE_BY_INTERVAL[plan.sourceInterval] || '1y';
 
+    const includePrePost = plan.unit === 'm' || plan.unit === 'h';
     const pathAndQuery = `/v8/finance/chart/${encodeURIComponent(
       symbol
     )}?interval=${encodeURIComponent(plan.sourceInterval)}&range=${encodeURIComponent(
       range
-    )}&includePrePost=false`;
+    )}&includePrePost=${includePrePost}`;
 
     try {
       const raw = await fetchYahooWithFallback(pathAndQuery);

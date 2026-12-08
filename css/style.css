@@ -2576,6 +2576,128 @@ body {
 }
 
 /* ==========================================================================
+   Swing Highway Multi-Timeframe RSI Scanner HUD
+   ========================================================================== */
+
+.swing-highway-hud {
+  position: absolute;
+  bottom: 32px;
+  right: 78px;
+  z-index: 12;
+  width: 256px;
+  border: 1px solid var(--tv-border);
+  border-radius: 12px;
+  background-color: var(--tv-legend-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: var(--tv-shadow), inset 0 1px 0 var(--tv-specular);
+  overflow: hidden;
+  pointer-events: auto;
+  font-family: var(--tv-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.swing-highway-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--tv-border);
+  background-color: var(--tv-surface-hover);
+  font-family: var(--tv-font);
+}
+
+.swing-highway-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--tv-text);
+  white-space: nowrap;
+}
+
+.swing-highway-badge {
+  font-family: var(--tv-mono);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.swing-highway-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--tv-text-muted);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.swing-highway-toggle:hover {
+  background-color: var(--tv-border);
+  color: var(--tv-text);
+}
+
+.swing-highway-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.swing-highway-table th {
+  padding: 5px 9px 3px;
+  font-family: var(--tv-font);
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--tv-text-muted);
+  text-align: left;
+  border-bottom: 1px solid var(--tv-border);
+}
+
+.swing-highway-table th:last-child,
+.swing-highway-table td:last-child {
+  text-align: right;
+}
+
+.swing-highway-table td {
+  padding: 5px 9px;
+  border-bottom: 1px solid var(--tv-border);
+  color: var(--tv-text);
+  font-weight: 600;
+}
+
+.swing-highway-tf-code {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--tv-text-muted);
+}
+
+.swing-highway-foot {
+  padding: 6px 10px;
+  font-family: var(--tv-font);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-align: center;
+}
+
+.swing-highway-foot.is-pass {
+  color: var(--tv-up);
+  background-color: rgba(16, 185, 129, 0.12);
+}
+
+.swing-highway-foot.is-wait {
+  color: var(--tv-text-muted);
+}
+
+/* ==========================================================================
    Mobile App Shell (Thumb-Zone Dock, Compact Topbar <= 15% combined height)
    ========================================================================== */
 
@@ -2825,6 +2947,14 @@ body {
     left: 8px;
     width: 224px;
     max-width: calc(100vw - 72px);
+  }
+
+  .swing-highway-hud {
+    bottom: 12px;
+    right: 64px;
+    left: auto;
+    width: 224px;
+    max-width: calc(100vw - 74px);
   }
 
   .modal-backdrop {
@@ -3194,6 +3324,67 @@ body {
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
+}
+
+.ind-active-count-badge {
+  font-family: var(--tv-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--tv-accent);
+  background-color: var(--tv-accent-soft, rgba(41, 98, 255, 0.14));
+  border: 1px solid rgba(41, 98, 255, 0.28);
+  padding: 1px 7px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.ind-add-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--tv-border-strong);
+  border-radius: 8px;
+  background-color: var(--tv-surface);
+  color: var(--tv-text);
+  font-family: var(--tv-font);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 100ms ease;
+}
+
+.ind-add-btn:hover {
+  background-color: var(--tv-accent);
+  border-color: var(--tv-accent);
+  color: #ffffff;
+}
+
+.ind-add-btn.has-instances {
+  background-color: var(--tv-accent);
+  border-color: var(--tv-accent);
+  color: #ffffff;
+}
+
+.ind-add-btn.has-instances:hover {
+  filter: brightness(1.08);
+}
+
+.ind-add-btn:active {
+  transform: scale(0.96);
+}
+
+.ind-add-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.ind-lib-minus-btn:hover {
+  color: var(--tv-down);
+  border-color: var(--tv-down);
 }
 
 /* ==========================================================================
@@ -3683,26 +3874,172 @@ body {
   border: 1px solid var(--tv-border);
 }
 
+.ui-preview-glassmorphism .ui-style-demo {
+  background:
+    radial-gradient(circle at 20% 20%, rgba(56, 189, 248, 0.45), transparent 55%),
+    radial-gradient(circle at 80% 80%, rgba(168, 85, 247, 0.45), transparent 55%),
+    rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  backdrop-filter: blur(8px);
+}
+.ui-preview-glassmorphism .demo-pill {
+  background: rgba(255, 255, 255, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 7px;
+}
+.ui-preview-glassmorphism .demo-knob {
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 2px 10px rgba(56, 189, 248, 0.45);
+}
+
+.ui-preview-maximalism .ui-style-demo {
+  background: linear-gradient(125deg, #f43f5e 0%, #f59e0b 32%, #10b981 66%, #6366f1 100%);
+  border: 2px solid #fde047;
+  box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.28);
+}
+.ui-preview-maximalism .demo-pill {
+  background: rgba(15, 23, 42, 0.65);
+  border: 1.5px solid #ffffff;
+  border-radius: 999px;
+}
+.ui-preview-maximalism .demo-knob {
+  background: #fde047;
+  border: 2px solid #0f172a;
+}
+
 /* ==========================================================================
    6 Global UI Surface Aesthetics ([data-ui-style])
    ========================================================================== */
 
-/* 1. LIQUID GLASS (Transparency, deep blur, specular edge reflections) */
+/* 1. LIQUID GLASS (iOS 26 / Tahoe refractive liquid glass, deep blur & specular edge light) */
 [data-ui-style="liquid_glass"] .topbar,
 [data-ui-style="liquid_glass"] .app-rail,
 [data-ui-style="liquid_glass"] .mobile-dock,
 [data-ui-style="liquid_glass"] .modal-sheet,
-[data-ui-style="liquid_glass"] .tv-popover {
-  backdrop-filter: blur(22px) saturate(175%);
-  -webkit-backdrop-filter: blur(22px) saturate(175%);
-  box-shadow: var(--tv-shadow), inset 0 1px 0 var(--tv-specular);
+[data-ui-style="liquid_glass"] .tv-popover,
+[data-ui-style="liquid_glass"] .chart-legend,
+[data-ui-style="liquid_glass"] .drawing-toolbar,
+[data-ui-style="liquid_glass"] .kis-dashboard,
+[data-ui-style="liquid_glass"] .renko-matrix,
+[data-ui-style="liquid_glass"] .swing-highway-hud {
+  backdrop-filter: blur(26px) saturate(200%);
+  -webkit-backdrop-filter: blur(26px) saturate(200%);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow:
+    0 18px 42px rgba(0, 0, 0, 0.22),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.12);
+}
+
+[data-ui-style="liquid_glass"] .modal-sheet,
+[data-ui-style="liquid_glass"] .appearance-bento-card {
+  border-radius: 22px;
 }
 
 [data-ui-style="liquid_glass"] .tv-btn,
 [data-ui-style="liquid_glass"] .rail-btn,
-[data-ui-style="liquid_glass"] .appearance-bento-card {
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.01) 100%);
-  box-shadow: inset 0 1px 0 var(--tv-specular);
+[data-ui-style="liquid_glass"] .appearance-bento-card,
+[data-ui-style="liquid_glass"] .setting-card {
+  background-image: linear-gradient(165deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.02) 55%, rgba(255, 255, 255, 0.06) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+
+[data-ui-style="liquid_glass"] .tv-btn,
+[data-ui-style="liquid_glass"] .rail-btn {
+  border-radius: 999px;
+}
+
+/* 1B. GLASS MORPHISM (Frosted translucent panes, ambient orbs & crisp 1px glass rims) */
+[data-ui-style="glassmorphism"] .chart-stage {
+  background-image:
+    radial-gradient(circle at 14% 18%, rgba(56, 189, 248, 0.14) 0%, transparent 45%),
+    radial-gradient(circle at 86% 78%, rgba(168, 85, 247, 0.14) 0%, transparent 45%);
+}
+
+[data-ui-style="glassmorphism"] .topbar,
+[data-ui-style="glassmorphism"] .app-rail,
+[data-ui-style="glassmorphism"] .mobile-dock,
+[data-ui-style="glassmorphism"] .modal-sheet,
+[data-ui-style="glassmorphism"] .tv-popover,
+[data-ui-style="glassmorphism"] .chart-legend,
+[data-ui-style="glassmorphism"] .drawing-toolbar,
+[data-ui-style="glassmorphism"] .kis-dashboard,
+[data-ui-style="glassmorphism"] .renko-matrix,
+[data-ui-style="glassmorphism"] .swing-highway-hud {
+  background-color: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(20px) saturate(165%);
+  -webkit-backdrop-filter: blur(20px) saturate(165%);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 14px 36px rgba(2, 6, 23, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+[data-ui-style="glassmorphism"] .appearance-bento-card,
+[data-ui-style="glassmorphism"] .setting-card,
+[data-ui-style="glassmorphism"] .ui-style-card,
+[data-ui-style="glassmorphism"] .theme-swatch-card,
+[data-ui-style="glassmorphism"] .tv-btn {
+  background-color: rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+[data-ui-style="glassmorphism"][data-theme="light"] .topbar,
+[data-ui-style="glassmorphism"][data-theme="light"] .modal-sheet,
+[data-ui-style="glassmorphism"][data-theme="light"] .tv-popover,
+[data-ui-style="glassmorphism"][data-theme="light"] .mobile-dock,
+[data-ui-style="glassmorphism"][data-theme="light"] .chart-legend,
+[data-ui-style="glassmorphism"][data-theme="zenvest"] .topbar,
+[data-ui-style="glassmorphism"][data-theme="zenvest"] .modal-sheet,
+[data-ui-style="glassmorphism"][data-theme="platinum_slate"] .topbar,
+[data-ui-style="glassmorphism"][data-theme="platinum_slate"] .modal-sheet,
+[data-ui-style="glassmorphism"][data-theme="ivory_cream"] .topbar,
+[data-ui-style="glassmorphism"][data-theme="ivory_cream"] .modal-sheet {
+  background-color: rgba(255, 255, 255, 0.62);
+  border-color: rgba(255, 255, 255, 0.78);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+/* 1C. MAXIMALISM (Vibrant multi-stop gradients, expressive neon/chromatic borders & rich energy) */
+[data-ui-style="maximalism"] .chart-stage {
+  background-image:
+    radial-gradient(ellipse 60% 50% at 15% 15%, rgba(244, 63, 94, 0.16) 0%, transparent 60%),
+    radial-gradient(ellipse 55% 50% at 85% 20%, rgba(245, 158, 11, 0.14) 0%, transparent 60%),
+    radial-gradient(ellipse 65% 55% at 50% 90%, rgba(99, 102, 241, 0.18) 0%, transparent 60%);
+}
+
+[data-ui-style="maximalism"] .topbar,
+[data-ui-style="maximalism"] .mobile-dock,
+[data-ui-style="maximalism"] .modal-sheet,
+[data-ui-style="maximalism"] .tv-popover,
+[data-ui-style="maximalism"] .appearance-bento-card {
+  background-image: linear-gradient(
+    130deg,
+    rgba(244, 63, 94, 0.14) 0%,
+    rgba(245, 158, 11, 0.1) 35%,
+    rgba(16, 185, 129, 0.1) 68%,
+    rgba(99, 102, 241, 0.14) 100%
+  );
+  border: 1.5px solid var(--tv-accent);
+  box-shadow: 0 14px 34px rgba(99, 102, 241, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.26);
+}
+
+[data-ui-style="maximalism"] .tv-btn.active,
+[data-ui-style="maximalism"] .tf-btn.active,
+[data-ui-style="maximalism"] .primary-btn,
+[data-ui-style="maximalism"] .candle-style-chip.active,
+[data-ui-style="maximalism"] .settings-tab-pill.active {
+  background-image: linear-gradient(120deg, #f43f5e, #f59e0b, #6366f1);
+  border-color: transparent;
+  color: #ffffff !important;
+  box-shadow: 0 6px 18px rgba(244, 63, 94, 0.32);
+}
+
+[data-ui-style="maximalism"] .ui-style-card.active,
+[data-ui-style="maximalism"] .theme-swatch-card.active {
+  border-width: 2px;
+  border-color: #f59e0b;
+  box-shadow: 0 0 18px rgba(245, 158, 11, 0.35);
 }
 
 /* 2. NEUMORPHISM (Soft UI: matching surface + extruded outer & pressed inner shadows) */
@@ -3764,7 +4101,8 @@ body {
 
 [data-ui-style="neumorphism"] .indicator-legend-row,
 [data-ui-style="neumorphism"] .kis-dashboard,
-[data-ui-style="neumorphism"] .renko-matrix {
+[data-ui-style="neumorphism"] .renko-matrix,
+[data-ui-style="neumorphism"] .swing-highway-hud {
   background-color: var(--tv-bg);
   border-color: transparent;
   box-shadow: 5px 5px 12px var(--neu-dark), -3px -3px 9px var(--neu-light);
@@ -3775,7 +4113,8 @@ body {
 [data-ui-style="claymorphism"] .tv-popover,
 [data-ui-style="claymorphism"] .appearance-bento-card,
 [data-ui-style="claymorphism"] .kis-dashboard,
-[data-ui-style="claymorphism"] .renko-matrix {
+[data-ui-style="claymorphism"] .renko-matrix,
+[data-ui-style="claymorphism"] .swing-highway-hud {
   border-radius: 20px;
   border-color: transparent;
   box-shadow:
@@ -4298,24 +4637,40 @@ body {
    18 Additional Global UI Surface Aesthetics ([data-ui-style])
    ========================================================================== */
 
-/* 7. SPATIAL UI (VisionOS 3D floating glass, rounded pills & top specular glow) */
+/* 7. SPATIAL UI (VisionOS 3D floating glass planes, ambient glow & elevated hover) */
+[data-ui-style="spatial_vision"] .topbar {
+  margin: 6px 10px 0;
+  border-radius: 999px;
+}
+[data-ui-style="spatial_vision"] .mobile-dock {
+  margin: 0 10px 8px;
+  border-radius: 999px;
+}
 [data-ui-style="spatial_vision"] .topbar,
 [data-ui-style="spatial_vision"] .app-rail,
 [data-ui-style="spatial_vision"] .mobile-dock,
 [data-ui-style="spatial_vision"] .modal-sheet,
-[data-ui-style="spatial_vision"] .tv-popover {
-  backdrop-filter: blur(28px) saturate(190%);
-  -webkit-backdrop-filter: blur(28px) saturate(190%);
-  border: 1px solid rgba(255, 255, 255, 0.26);
-  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.28), inset 0 1.5px 0 rgba(255, 255, 255, 0.45);
+[data-ui-style="spatial_vision"] .tv-popover,
+[data-ui-style="spatial_vision"] .chart-legend,
+[data-ui-style="spatial_vision"] .drawing-toolbar {
+  backdrop-filter: blur(30px) saturate(195%);
+  -webkit-backdrop-filter: blur(30px) saturate(195%);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 24px 52px rgba(0, 0, 0, 0.3), inset 0 1.5px 0 rgba(255, 255, 255, 0.48);
 }
 [data-ui-style="spatial_vision"] .modal-sheet,
 [data-ui-style="spatial_vision"] .appearance-bento-card {
-  border-radius: 22px;
+  border-radius: 24px;
 }
 [data-ui-style="spatial_vision"] .tv-btn,
 [data-ui-style="spatial_vision"] .rail-btn {
   border-radius: 999px;
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+[data-ui-style="spatial_vision"] .tv-btn:hover,
+[data-ui-style="spatial_vision"] .rail-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.4);
 }
 
 /* 8. NEOBRUTALISM (Thick crisp borders, sharp zero-blur offset hard shadows) */
@@ -4326,7 +4681,8 @@ body {
 [data-ui-style="neobrutalism"] .tv-popover,
 [data-ui-style="neobrutalism"] .appearance-bento-card,
 [data-ui-style="neobrutalism"] .kis-dashboard,
-[data-ui-style="neobrutalism"] .renko-matrix {
+[data-ui-style="neobrutalism"] .renko-matrix,
+[data-ui-style="neobrutalism"] .swing-highway-hud {
   border: 2px solid var(--tv-text) !important;
   border-radius: 6px !important;
   box-shadow: 4px 4px 0 var(--tv-text) !important;
@@ -4350,13 +4706,21 @@ body {
   box-shadow: 0 0 0 var(--tv-text);
 }
 
-/* 9. MINIMALIST BENTO (Ultra-clean hairline borders, airy light/dark cards) */
+/* 9. MINIMALISM (Ultra-clean hairline borders, shadowless quiet architectural clarity) */
 [data-ui-style="minimal_bento"] .topbar,
 [data-ui-style="minimal_bento"] .app-rail,
+[data-ui-style="minimal_bento"] .mobile-dock,
 [data-ui-style="minimal_bento"] .modal-sheet,
-[data-ui-style="minimal_bento"] .appearance-bento-card {
+[data-ui-style="minimal_bento"] .appearance-bento-card,
+[data-ui-style="minimal_bento"] .tv-popover {
   border: 1px solid var(--tv-border);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  box-shadow: none;
+  background-image: none;
+}
+[data-ui-style="minimal_bento"] .tv-btn,
+[data-ui-style="minimal_bento"] .rail-btn {
+  box-shadow: none;
+  border-radius: 7px;
 }
 [data-ui-style="minimal_bento"] .ind-modern-list {
   display: grid;
@@ -5923,3 +6287,139 @@ body {
     grid-column: span 1;
   }
 }
+
+/* Session Separators & Global Session Zones Settings */
+.session-section-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--tv-border);
+  border-radius: 10px;
+  background-color: var(--tv-surface);
+}
+
+.session-section-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--tv-text-muted);
+}
+
+.session-zone-row {
+  justify-content: space-between;
+}
+
+.session-zone-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.session-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.session-dot-sydney {
+  background-color: #14b8a6;
+  box-shadow: 0 0 8px rgba(20, 184, 166, 0.5);
+}
+
+.session-dot-asia {
+  background-color: #38bdf8;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.5);
+}
+
+.session-dot-hongkong {
+  background-color: #ec4899;
+  box-shadow: 0 0 8px rgba(236, 72, 153, 0.5);
+}
+
+.session-dot-india {
+  background-color: #f97316;
+  box-shadow: 0 0 8px rgba(249, 115, 22, 0.5);
+}
+
+.session-dot-europe {
+  background-color: #6366f1;
+  box-shadow: 0 0 8px rgba(99, 102, 241, 0.5);
+}
+
+.session-dot-london {
+  background-color: #f59e0b;
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.5);
+}
+
+.session-dot-ny {
+  background-color: #a855f7;
+  box-shadow: 0 0 8px rgba(168, 85, 247, 0.5);
+}
+
+.session-dot-overlap {
+  background-color: #22c55e;
+  box-shadow: 0 0 8px rgba(34, 197, 94, 0.5);
+}
+
+.session-zone-hours {
+  font-size: 11px;
+  color: var(--tv-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hovered Candle Points Readout (Green for bullish, Red for bearish) */
+.candle-pts-up {
+  color: #22c55e;
+}
+
+.candle-pts-down {
+  color: #ef4444;
+}
+
+[data-theme="light"] .candle-pts-up,
+[data-theme="zenvest"] .candle-pts-up,
+[data-theme="platinum_slate"] .candle-pts-up,
+[data-theme="ivory_cream"] .candle-pts-up {
+  color: #16a34a;
+}
+
+[data-theme="light"] .candle-pts-down,
+[data-theme="zenvest"] .candle-pts-down,
+[data-theme="platinum_slate"] .candle-pts-down,
+[data-theme="ivory_cream"] .candle-pts-down {
+  color: #dc2626;
+}
+
+.legend-candle-pts {
+  font-family: var(--tv-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.candle-hover-pts {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 18;
+  pointer-events: none;
+  padding: 4px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--tv-border);
+  background-color: var(--tv-legend-bg);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+  font-family: var(--tv-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  will-change: transform;
+}
+
+

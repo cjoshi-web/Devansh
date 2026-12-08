@@ -102,6 +102,9 @@ export const ICONS = {
   // Refresh: Clean circular dual-arc sync
   refresh: `<svg width="16" height="16" ${SVG_BASE}><path d="M20.5 11.5A8.5 8.5 0 0 0 6.2 5.7L3.5 8.5"/><path d="M3.5 4v4.5H8"/><path d="M3.5 12.5a8.5 8.5 0 0 0 14.3 5.8l2.7-2.8"/><path d="M20.5 20v-4.5H16"/></svg>`,
 
+  // Reset / Power Clean (Circular arrow with cross/dot)
+  resetDevansh: `<svg width="16" height="16" ${SVG_BASE}><path d="M3.5 12a8.5 8.5 0 1 1 2.5 6l-2 2"/><path d="M3.5 16V20h4"/><circle cx="12" cy="12" r="3" fill="currentColor" fill-opacity="0.18"/></svg>`,
+
   // Fit Chart: Outward precision frame arrows
   fit: `<svg width="16" height="16" ${SVG_BASE}><path d="M15 3.5h5.5V9M9 20.5H3.5V15M20.5 3.5l-6.2 6.2M3.5 20.5l6.2-6.2"/></svg>`,
 
@@ -109,8 +112,10 @@ export const ICONS = {
   eye: `<svg width="15" height="15" ${SVG_BASE}><path class="ico-duo" d="M2.2 12s3.5-6.5 9.8-6.5S21.8 12 21.8 12s-3.5 6.5-9.8 6.5S2.2 12 2.2 12Z" fill="currentColor" fill-opacity="0.12"/><circle cx="12" cy="12" r="2.8"/></svg>`,
   eyeOff: `<svg width="15" height="15" ${SVG_BASE}><path d="M10.5 6.2A10 10 0 0 1 12 6c6.3 0 9.8 6 9.8 6a14 14 0 0 1-2.5 3.4"/><path d="M6.7 6.8C4 8.4 2.2 12 2.2 12s3.5 6 9.8 6c1.5 0 2.9-.3 4.1-.9"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><line x1="3" y1="3" x2="21" y2="21"/></svg>`,
 
-  // Close, Chevron, Check
+  // Close, Plus, Minus, Chevron, Check
   close: `<svg width="16" height="16" ${SVG_BASE}><path d="M17.5 6.5 6.5 17.5M6.5 6.5l11 11"/></svg>`,
+  plus: `<svg width="15" height="15" ${SVG_BASE}><path d="M12 5v14M5 12h14"/></svg>`,
+  minus: `<svg width="15" height="15" ${SVG_BASE}><path d="M5 12h14"/></svg>`,
   chevronDown: `<svg width="14" height="14" ${SVG_BASE}><path d="m6 9.5 6 5.5 6-5.5"/></svg>`,
   check: `<svg width="15" height="15" ${SVG_BASE}><path d="M19.5 6.5 9.5 17 4.5 12"/></svg>`,
 
@@ -127,6 +132,9 @@ export const ICONS = {
 
   // Download / Install App
   download: `<svg width="15" height="15" ${SVG_BASE}><path d="M12 3.5v11.5"/><path d="m7.5 11 4.5 4.5 4.5-4.5"/><path d="M4 17.5v1.8A1.7 1.7 0 0 0 5.7 21h12.6a1.7 1.7 0 0 0 1.7-1.7v-1.8"/></svg>`,
+
+  // Bell: Push Notifications & Alerts
+  bell: `<svg width="16" height="16" ${SVG_BASE}><path class="ico-duo" d="M6.3 9.8a5.7 5.7 0 1 1 11.4 0c0 4.5 2 5.9 2 5.9H4.3s2-1.4 2-5.9Z" fill="currentColor" fill-opacity="0.16"/><path d="M10.2 19.2a2.1 2.1 0 0 0 3.6 0"/></svg>`,
 
   // Drawing Tools
   drawCursor: `<svg width="17" height="17" ${SVG_BASE}><path d="M12 3.2v5.3M12 15.5v5.3M3.2 12h5.3M15.5 12h5.3"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg>`,

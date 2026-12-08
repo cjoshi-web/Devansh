@@ -22,9 +22,11 @@ import { eliteShikharIndicator } from './eliteShikhar.js';
 import { keepItSimpleOldIndicator } from './keepItSimpleOld.js';
 import { rsi50StepLineIndicator } from './rsi50StepLine.js';
 import { smoothingSupertrendIndicator } from './smoothingSupertrend.js';
+import { swingHighwayIndicator } from './swingHighway.js';
 
 export const AVAILABLE_INDICATORS = [
   eliteShikharIndicator,
+  swingHighwayIndicator,
   rsi50StepLineIndicator,
   ema9_15CloudIndicator,
   ema10SmartCloudIndicator,
@@ -1605,11 +1607,12 @@ class OverlayZonePrimitive {
                   continue;
                 }
 
-                const stackKey = `${sig.time}:${sig.isBuy ? 'B' : 'S'}`;
+                const isBelow = sig.isBelow !== undefined ? sig.isBelow : sig.isBuy;
+                const stackKey = `${sig.time}:${isBelow ? 'B' : 'A'}`;
                 const stackIdx = stackCounter.get(stackKey) || 0;
                 stackCounter.set(stackKey, stackIdx + 1);
 
-                const labelText = sig.isBuy ? 'BUY' : 'SELL';
+                const labelText = sig.text || (sig.isBuy ? 'BUY' : 'SELL');
                 const textW = ctx.measureText(labelText).width;
                 const badgeW = Math.round(textW + 14);
                 const badgeH = 19;
@@ -1620,11 +1623,12 @@ class OverlayZonePrimitive {
                 const rawCol = sig.color || (sig.isBuy ? '#059669' : '#e11d48');
                 const rgb = parseColorRgb(rawCol);
                 const lum = (0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b) / 255;
-                const topCol = lum > 0.72 ? shiftColorRgb(rawCol, -45, 0.98) : shiftColorRgb(rawCol, 28, 0.98);
-                const botCol = lum > 0.72 ? shiftColorRgb(rawCol, -85, 0.99) : shiftColorRgb(rawCol, -26, 0.99);
+                const topCol = lum > 0.72 ? shiftColorRgb(rawCol, -30, 0.98) : shiftColorRgb(rawCol, 28, 0.98);
+                const botCol = lum > 0.72 ? shiftColorRgb(rawCol, -65, 0.99) : shiftColorRgb(rawCol, -26, 0.99);
+                const textCol = lum > 0.68 ? '#0f172a' : '#ffffff';
 
                 const left = Math.round(x - badgeW / 2);
-                const badgeTop = sig.isBuy
+                const badgeTop = isBelow
                   ? Math.round(y + gap + ptrH)
                   : Math.round(y - gap - ptrH - badgeH);
                 const badgeBot = badgeTop + badgeH;
@@ -1632,7 +1636,7 @@ class OverlayZonePrimitive {
                 ctx.save();
                 ctx.shadowColor = colorWithAlpha(rawCol, 0.45);
                 ctx.shadowBlur = 8;
-                ctx.shadowOffsetY = sig.isBuy ? 2 : -2;
+                ctx.shadowOffsetY = isBelow ? 2 : -2;
 
                 const grad = ctx.createLinearGradient(0, badgeTop, 0, badgeBot);
                 grad.addColorStop(0, topCol);
@@ -1642,7 +1646,7 @@ class OverlayZonePrimitive {
                 // Draw rounded badge + directional pointer triangle
                 const r = 5;
                 ctx.beginPath();
-                if (sig.isBuy) {
+                if (isBelow) {
                   const tipY = badgeTop - ptrH;
                   ctx.moveTo(left + r, badgeTop);
                   ctx.lineTo(x - ptrHalfW, badgeTop);
@@ -1680,7 +1684,7 @@ class OverlayZonePrimitive {
                 ctx.lineWidth = 1;
                 ctx.stroke();
 
-                ctx.fillStyle = '#ffffff';
+                ctx.fillStyle = textCol;
                 ctx.fillText(labelText, Math.round(x), Math.round(badgeTop + badgeH / 2 + 0.5));
                 ctx.restore();
               }
@@ -1771,6 +1775,7 @@ export class IndicatorManager {
     let mergedBarColors = null;
     let dashboardData = null;
     let matrixData = null;
+    let swingHighwayData = null;
 
     const barByTime = new Map();
     for (const b of bars) {
@@ -1782,6 +1787,7 @@ export class IndicatorManager {
       const def = getIndicatorDefinition(instance.id);
       if (!def) continue;
 
+      const instanceKey = instance.instanceId || instance.id;
       const output = def.calculate(bars, instance.params, {
         chartType,
         interval,
@@ -1793,7 +1799,7 @@ export class IndicatorManager {
         buildRenkoForIndicator,
         getCandlesForTimeframe,
       });
-      this.computedResults.set(instance.id, output);
+      this.computedResults.set(instanceKey, output);
 
       for (const line of output.lines || []) {
         const lineSeries = chart.addLineSeries({
@@ -1825,16 +1831,19 @@ export class IndicatorManager {
       if (Array.isArray(output.markers)) {
         for (const m of output.markers) {
           const rawTxt = String(m.text || '').trim().toLowerCase();
-          if (rawTxt.includes('buy') || rawTxt.includes('sell')) {
+          if (rawTxt.includes('buy') || rawTxt.includes('sell') || rawTxt.includes('exit')) {
             const isBuy = rawTxt.includes('buy');
+            const isExit = rawTxt.includes('exit');
+            const isBelow = isExit ? m.position === 'belowBar' : isBuy;
             const bar = barByTime.get(m.time);
-            const fallbackPrice = bar ? (isBuy ? bar.low : bar.high) : null;
+            const fallbackPrice = bar ? (isBelow ? bar.low : bar.high) : null;
             if (Number.isFinite(fallbackPrice)) {
               allSignals.push({
                 time: m.time,
                 isBuy,
-                text: isBuy ? 'BUY' : 'SELL',
-                color: m.color || (isBuy ? '#059669' : '#e11d48'),
+                isBelow,
+                text: isExit ? 'EXIT' : isBuy ? 'BUY' : 'SELL',
+                color: m.color || (isExit ? '#64748b' : isBuy ? '#059669' : '#e11d48'),
                 price: fallbackPrice,
               });
             }
@@ -1873,6 +1882,9 @@ export class IndicatorManager {
       if (output.matrixData) {
         matrixData = output.matrixData;
       }
+      if (output.swingHighwayData) {
+        swingHighwayData = output.swingHighwayData;
+      }
     }
 
     const isStyledLines = indicatorStyle !== 'classic' && indicatorStyle !== 'minimal_hairline';
@@ -1898,11 +1910,11 @@ export class IndicatorManager {
     allMarkers.sort((a, b) => a.time - b.time);
     mainSeries.setMarkers(allMarkers);
 
-    return { barColors: mergedBarColors, dashboardData, matrixData };
+    return { barColors: mergedBarColors, dashboardData, matrixData, swingHighwayData };
   }
 
-  getLegendValue(id, time) {
-    const result = this.computedResults.get(id);
+  getLegendValue(instanceKey, time) {
+    const result = this.getIndicatorResult(instanceKey);
     if (!result) return null;
     if (time != null && result.legendMap?.has(time)) {
       return result.legendMap.get(time);
@@ -1910,7 +1922,16 @@ export class IndicatorManager {
     return result.latestSummary || null;
   }
 
-  getIndicatorResult(id) {
-    return this.computedResults.get(id) || null;
+  getIndicatorResult(instanceKey) {
+    if (!instanceKey) return null;
+    if (this.computedResults.has(instanceKey)) {
+      return this.computedResults.get(instanceKey);
+    }
+    for (const [k, val] of this.computedResults.entries()) {
+      if (k === instanceKey || k.startsWith(`${instanceKey}__`)) {
+        return val;
+      }
+    }
+    return null;
   }
 }

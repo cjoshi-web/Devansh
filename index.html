@@ -129,11 +129,20 @@
               <span class="tv-icon tv-chevron desktop-only-inline" id="icon-layout-chevron"></span>
             </button>
             <button
+              id="btn-alerts"
+              class="tv-btn tv-icon-only"
+              type="button"
+              title="Alerts &amp; Push Notifications"
+              aria-label="Alerts and Push Notifications"
+            >
+              <span class="tv-icon" id="icon-alerts"></span>
+            </button>
+            <button
               id="btn-chart-settings"
               class="tv-btn tv-icon-only desktop-only-flex"
               type="button"
-              title="Chart Type Settings"
-              aria-label="Chart Type Settings"
+              title="Chart &amp; Session Settings"
+              aria-label="Chart and Session Settings"
             >
               <span class="tv-icon" id="icon-settings"></span>
             </button>
@@ -154,6 +163,16 @@
               aria-label="Refresh Market Data"
             >
               <span class="tv-icon" id="icon-refresh"></span>
+            </button>
+            <button
+              id="btn-reset-devansh"
+              class="tv-btn tv-appearance-btn"
+              type="button"
+              title="Reset Devansh (Clear All Storage & Cache)"
+              aria-label="Reset Devansh"
+            >
+              <span class="tv-icon" id="icon-reset-devansh"></span>
+              <span class="btn-label desktop-only-inline">Reset Devansh</span>
             </button>
             <button
               id="btn-pwa-install"
@@ -227,9 +246,11 @@
                   <span id="legend-title" class="legend-symbol-name">NIFTY 50</span>
                   <span class="legend-sep" aria-hidden="true">·</span>
                   <span id="legend-tf" class="legend-meta">30m</span>
+                  <span id="legend-ext-badge" class="legend-meta hidden" title="Extended Trading Hours"></span>
                   <span class="legend-sep" aria-hidden="true">·</span>
                   <span id="legend-exchange" class="legend-meta">NSE</span>
                   <span id="legend-price-wrap" class="legend-price-wrap"></span>
+                  <span id="legend-candle-pts" class="legend-candle-pts"></span>
                   <button
                     id="btn-legend-collapse"
                     type="button"
@@ -260,6 +281,9 @@
 
               <!-- Optional MTF Renko Matrix & Brick Progress HUD -->
               <aside id="renko-mtf-matrix" class="renko-matrix hidden" aria-label="MTF Renko Matrix and Brick Progress"></aside>
+
+              <!-- Optional Swing Highway MTF RSI Scanner HUD -->
+              <aside id="swing-highway-hud" class="swing-highway-hud hidden" aria-label="Swing Highway MTF RSI Scanner"></aside>
             </section>
 
             <section id="pane-1" class="chart-pane hidden" data-pane="1">
@@ -572,7 +596,7 @@
       >
         <div class="sheet-handle" aria-hidden="true"></div>
         <div class="sheet-header">
-          <h2 id="settings-modal-title" class="sheet-title">Chart Type Settings</h2>
+          <h2 id="settings-modal-title" class="sheet-title">Chart &amp; Session Settings</h2>
           <button type="button" class="tv-btn tv-icon-only modal-close" aria-label="Close settings">
             <span class="tv-icon close-icon-slot"></span>
           </button>

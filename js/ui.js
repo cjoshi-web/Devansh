@@ -35,6 +35,18 @@ import {
   removeCustomTimeframe,
   toggleFavoriteTimeframe,
 } from './timeframes.js';
+import {
+  DEFAULT_SESSION_SETTINGS,
+  GLOBAL_SESSION_DEFS,
+  classifyAssetMarket,
+} from './sessions.js';
+import {
+  requestNotificationPermission,
+  sendTestPushNotification,
+  getNotificationPermissionState,
+  getNotificationPrefs,
+  saveNotificationPrefs,
+} from './notifications.js';
 
 export function formatPrice(value) {
   if (!Number.isFinite(value)) return '—';
@@ -44,6 +56,27 @@ export function formatPrice(value) {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   });
+}
+
+export function getCandlePointsDisplay(bar) {
+  if (!bar || !Number.isFinite(bar.open) || !Number.isFinite(bar.close)) return null;
+  const isUp = bar.close >= bar.open;
+  const bodyDiff = bar.close - bar.open;
+  const high = Number.isFinite(bar.high) ? bar.high : Math.max(bar.open, bar.close);
+  const low = Number.isFinite(bar.low) ? bar.low : Math.min(bar.open, bar.close);
+  const rangePts = Math.max(0, high - low);
+  const isBox = Math.abs(rangePts - Math.abs(bodyDiff)) < 1e-6;
+  const sign = bodyDiff >= 0 ? '+' : '';
+  const text = isBox
+    ? `${sign}${formatPrice(bodyDiff)} pts`
+    : `${formatPrice(rangePts)} pts (${sign}${formatPrice(bodyDiff)})`;
+  return {
+    isUp,
+    cls: isUp ? 'candle-pts-up' : 'candle-pts-down',
+    rangePts,
+    bodyDiff,
+    text,
+  };
 }
 
 export function createUIController(callbacks) {
@@ -89,10 +122,12 @@ export function createUIController(callbacks) {
     'icon-replay': ICONS.replay,
     'icon-layout': ICONS.layoutGrid,
     'icon-layout-chevron': ICONS.chevronDown,
+    'icon-alerts': ICONS.bell,
     'icon-appearance': ICONS.palette,
     'icon-fullscreen': ICONS.fullscreen,
     'icon-exit-fullscreen': ICONS.fullscreenExit,
     'icon-pwa-install': ICONS.download,
+    'icon-reset-devansh': ICONS.resetDevansh,
     'mob-icon-search': ICONS.search,
     'mob-icon-tf': ICONS.clock,
     'mob-icon-type': ICONS.renko,
@@ -950,7 +985,11 @@ export function createUIController(callbacks) {
 
   function renderIndicatorsLibrary() {
     const activeList = callbacks.getActiveIndicators?.() || [];
-    const activeIds = new Set(activeList.map((i) => i.id));
+    const activeByDef = new Map();
+    for (const inst of activeList) {
+      if (!activeByDef.has(inst.id)) activeByDef.set(inst.id, []);
+      activeByDef.get(inst.id).push(inst);
+    }
     const favIds = getFavoriteIndicators();
     const query = (indicatorsSearchInput?.value || '').trim().toLowerCase();
 
@@ -959,6 +998,7 @@ export function createUIController(callbacks) {
       { id: 'Active', label: 'Active' },
       { id: 'Favorites', label: 'Favorites' },
       { id: 'Renko & Volatility', label: 'Renko & Volatility' },
+      { id: 'Trend & Momentum', label: 'Trend & Momentum' },
       { id: 'Support & Resistance', label: 'S/R & Channels' },
       { id: 'Institutional & Zones', label: 'Institutional & Zones' },
     ];
@@ -966,7 +1006,7 @@ export function createUIController(callbacks) {
     function matchesCategory(def, catId) {
       if (catId === 'All') return true;
       if (catId === 'Favorites') return favIds.has(def.id);
-      if (catId === 'Active') return activeIds.has(def.id);
+      if (catId === 'Active') return (activeByDef.get(def.id)?.length || 0) > 0;
       return (def.category || 'Renko & Volatility') === catId;
     }
 
@@ -1013,8 +1053,19 @@ export function createUIController(callbacks) {
       return;
     }
 
+    const addOneInstance = async (defId) => {
+      if (callbacks.onAddIndicator) {
+        await callbacks.onAddIndicator(defId);
+      } else {
+        await callbacks.onToggleIndicator?.(defId);
+      }
+      renderIndicatorsLibrary();
+    };
+
     for (const def of filtered) {
-      const isEnabled = activeIds.has(def.id);
+      const matchingInstances = activeByDef.get(def.id) || [];
+      const activeCount = matchingInstances.length;
+      const isEnabled = activeCount > 0;
       const isFav = favIds.has(def.id);
 
       const row = document.createElement('div');
@@ -1034,6 +1085,13 @@ export function createUIController(callbacks) {
       nameSpan.className = 'ind-modern-name';
       nameSpan.textContent = def.name;
       titleLine.appendChild(nameSpan);
+
+      if (activeCount > 0) {
+        const countBadge = document.createElement('span');
+        countBadge.className = 'ind-active-count-badge';
+        countBadge.textContent = `${activeCount}× on chart`;
+        titleLine.appendChild(countBadge);
+      }
 
       const catTag = document.createElement('span');
       catTag.className = 'ind-modern-cat-tag';
@@ -1064,41 +1122,60 @@ export function createUIController(callbacks) {
       actions.appendChild(favBtn);
 
       if (isEnabled) {
+        const latestInst = matchingInstances[matchingInstances.length - 1];
+        const latestKey = latestInst.instanceId || latestInst.id;
+
         const gearBtn = document.createElement('button');
         gearBtn.type = 'button';
         gearBtn.className = 'ind-lib-icon-btn';
-        gearBtn.title = `${def.name} Settings`;
-        gearBtn.setAttribute('aria-label', `${def.name} Settings`);
+        gearBtn.title =
+          activeCount > 1
+            ? `Configure latest ${def.name} (#${activeCount})`
+            : `${def.name} Settings`;
+        gearBtn.setAttribute('aria-label', gearBtn.title);
         gearBtn.innerHTML = ICONS.settings;
         gearBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          openIndicatorSettingsModal(def.id);
+          openIndicatorSettingsModal(latestKey);
         });
         actions.appendChild(gearBtn);
+
+        const minusBtn = document.createElement('button');
+        minusBtn.type = 'button';
+        minusBtn.className = 'ind-lib-icon-btn ind-lib-minus-btn';
+        minusBtn.title =
+          activeCount > 1 ? `Remove last ${def.name} instance` : `Remove ${def.name}`;
+        minusBtn.setAttribute('aria-label', minusBtn.title);
+        minusBtn.innerHTML = ICONS.minus;
+        minusBtn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          if (callbacks.onRemoveLastIndicator) {
+            await callbacks.onRemoveLastIndicator(def.id);
+          } else {
+            await callbacks.onRemoveIndicator?.(latestKey);
+          }
+          renderIndicatorsLibrary();
+        });
+        actions.appendChild(minusBtn);
       }
 
-      const toggleBtn = document.createElement('button');
-      toggleBtn.type = 'button';
-      toggleBtn.className = `toggle-switch ${isEnabled ? 'on' : ''}`;
-      toggleBtn.setAttribute('role', 'switch');
-      toggleBtn.setAttribute('aria-checked', String(isEnabled));
-      toggleBtn.setAttribute('aria-label', `${isEnabled ? 'Remove' : 'Add'} ${def.name}`);
-      const knob = document.createElement('span');
-      knob.className = 'toggle-knob';
-      toggleBtn.appendChild(knob);
-      toggleBtn.addEventListener('click', async (e) => {
+      const addBtn = document.createElement('button');
+      addBtn.type = 'button';
+      addBtn.className = `ind-add-btn ${isEnabled ? 'has-instances' : ''}`;
+      addBtn.title = isEnabled ? `Add another ${def.name}` : `Add ${def.name}`;
+      addBtn.setAttribute('aria-label', addBtn.title);
+      addBtn.innerHTML = `${ICONS.plus}<span>Add</span>`;
+      addBtn.addEventListener('click', async (e) => {
         e.stopPropagation();
-        await callbacks.onToggleIndicator(def.id);
-        renderIndicatorsLibrary();
+        await addOneInstance(def.id);
       });
-      actions.appendChild(toggleBtn);
+      actions.appendChild(addBtn);
 
       row.appendChild(info);
       row.appendChild(actions);
 
       row.addEventListener('click', async () => {
-        await callbacks.onToggleIndicator(def.id);
-        renderIndicatorsLibrary();
+        await addOneInstance(def.id);
       });
 
       indicatorsBodyEl.appendChild(row);
@@ -1118,21 +1195,64 @@ export function createUIController(callbacks) {
     setTimeout(() => indicatorsSearchInput?.focus(), 40);
   }
 
-  function openIndicatorSettingsModal(indicatorId) {
-    const def = getIndicatorDefinition(indicatorId);
-    if (!def) return;
+  function openIndicatorSettingsModal(instanceKey) {
     const activeList = callbacks.getActiveIndicators?.() || [];
-    const instance = activeList.find((i) => i.id === def.id);
+    const instance =
+      activeList.find((i) => (i.instanceId || i.id) === instanceKey) ||
+      activeList.find((i) => i.id === instanceKey);
     if (!instance) return;
+    const def = getIndicatorDefinition(instance.id);
+    if (!def) return;
+    const resolvedKey = instance.instanceId || instance.id;
+    const sameTypeList = activeList.filter((i) => i.id === def.id);
+    const instanceNum = sameTypeList.indexOf(instance) + 1;
 
     const params = { ...def.defaultParams, ...instance.params };
+    const alertParams = instance.params?.alerts || { enabled: true, notifyOn: 'all' };
+
     openModal(modalIndicatorSettings);
-    indicatorSettingsTitleEl.textContent = def.name;
+    indicatorSettingsTitleEl.textContent =
+      sameTypeList.length > 1 ? `${def.name} (#${instanceNum})` : def.name;
     indicatorSettingsTabsEl.innerHTML = '';
     indicatorSettingsBodyEl.innerHTML = '';
     indicatorSettingsFooterEl.innerHTML = '';
 
-    const indResult = callbacks.getIndicatorResult?.(def.id);
+    const tabs = [
+      { id: 'Inputs', label: 'Inputs' },
+      { id: 'Style', label: 'Style' },
+      { id: 'Alerts', label: '🔔 Push Alerts' },
+    ];
+
+    let activeSettingTab = 'Inputs';
+    const tabElements = {};
+
+    for (const t of tabs) {
+      const tabBtn = document.createElement('button');
+      tabBtn.type = 'button';
+      tabBtn.className = `tv-tab-btn ${activeSettingTab === t.id ? 'active' : ''}`;
+      tabBtn.textContent = t.label;
+      tabBtn.addEventListener('click', () => {
+        activeSettingTab = t.id;
+        for (const [id, el] of Object.entries(tabElements)) {
+          el.classList.toggle('hidden', id !== activeSettingTab);
+        }
+        for (const b of indicatorSettingsTabsEl.querySelectorAll('.tv-tab-btn')) {
+          b.classList.toggle('active', b === tabBtn);
+        }
+      });
+      indicatorSettingsTabsEl.appendChild(tabBtn);
+    }
+
+    const panes = {};
+    for (const t of tabs) {
+      const pane = document.createElement('div');
+      pane.className = `tv-tab-pane ${activeSettingTab === t.id ? '' : 'hidden'}`;
+      panes[t.id] = pane;
+      tabElements[t.id] = pane;
+      indicatorSettingsBodyEl.appendChild(pane);
+    }
+
+    const indResult = callbacks.getIndicatorResult?.(resolvedKey);
     const resultInfo = indResult?.renkoInfo;
     if (resultInfo && Number.isFinite(resultInfo.boxSize) && resultInfo.boxSize > 0) {
       const banner = document.createElement('div');
@@ -1348,159 +1468,113 @@ export function createUIController(callbacks) {
     }
 
     const schema = Array.isArray(def.paramSchema) ? def.paramSchema : [];
-    const hasGroups = schema.some((f) => Boolean(f.group));
+    const inputsGrid = document.createElement('div');
+    inputsGrid.className = 'form-grid';
+    const inputsExtras = [];
 
-    if (hasGroups) {
-      const tabSpecs =
-        def.id === 'keep_it_simple'
-          ? [
-              { id: 'Core', label: 'Core & Signals', match: (g) => /^(0[1-7])\./.test(g) },
-              { id: 'Zones', label: 'Zones & Dashboard', match: (g) => !/^(0[1-7])\./.test(g) },
-            ]
-          : def.id === 'keep_it_simple_old'
-            ? [
-                { id: 'Core', label: 'Source & Step', match: (g) => /^(0[1-6])\./.test(g) },
-                { id: 'MAs', label: 'MAs & RSI-50', match: (g) => !/^(0[1-6])\./.test(g) },
-              ]
-            : def.id === 'elite_shikhar'
-              ? [
-                  { id: 'Engine', label: 'Source & Renko', match: (g) => /^(0[1-5])\./.test(g) },
-                  { id: 'Visual', label: 'Glow & Cluster', match: (g) => /^(0[6-9]|12)\./.test(g) },
-                  { id: 'Decision', label: 'S/R & Patterns', match: (g) => /^(10|11)\./.test(g) },
-                ]
-              : [{ id: 'Inputs', label: 'Inputs', match: () => true }];
+    const styleGrid = document.createElement('div');
+    styleGrid.className = 'form-grid';
+    const styleExtras = [];
 
-      const groupOrder = [];
-      const groupMap = new Map();
-      for (const field of schema) {
-        const gName = field.group || 'General';
-        if (!groupMap.has(gName)) {
-          groupMap.set(gName, []);
-          groupOrder.push(gName);
-        }
-        groupMap.get(gName).push(field);
-      }
-
-      const panes = {};
-      for (const spec of tabSpecs) {
-        const pane = document.createElement('div');
-        pane.className = 'tv-tab-pane';
-        panes[spec.id] = pane;
-        indicatorSettingsBodyEl.appendChild(pane);
-      }
-
-      groupOrder.forEach((gName, gIdx) => {
-        const details = document.createElement('details');
-        details.className = 'ind-group-details';
-        if (gIdx < 2) details.open = true;
-
-        const summary = document.createElement('summary');
-        summary.className = 'ind-group-summary';
-        summary.textContent = gName;
-        details.appendChild(summary);
-
-        const body = document.createElement('div');
-        body.className = 'ind-group-body';
-
-        const groupExtras = [];
-        const groupGrid = document.createElement('div');
-        groupGrid.className = 'form-grid';
-
-        for (const field of groupMap.get(gName)) {
-          renderFieldControl(field, groupGrid, groupExtras);
-        }
-
-        for (const blk of groupExtras) body.appendChild(blk);
-        if (groupGrid.children.length > 0) body.appendChild(groupGrid);
-        details.appendChild(body);
-
-        const targetSpec = tabSpecs.find((s) => s.match(gName)) || tabSpecs[0];
-        panes[targetSpec.id].appendChild(details);
-      });
-
-      if (tabSpecs.length > 1) {
-        indicatorSettingsTabsEl.classList.remove('hidden');
-        let activeTab = tabSpecs[0].id;
-        const syncTabs = () => {
-          indicatorSettingsTabsEl.querySelectorAll('.tv-tab-btn').forEach((b) => {
-            b.classList.toggle('active', b.getAttribute('data-tab') === activeTab);
-          });
-          for (const spec of tabSpecs) {
-            panes[spec.id].classList.toggle('hidden', spec.id !== activeTab);
-          }
-        };
-        for (const spec of tabSpecs) {
-          const tBtn = document.createElement('button');
-          tBtn.type = 'button';
-          tBtn.className = 'tv-tab-btn';
-          tBtn.setAttribute('data-tab', spec.id);
-          tBtn.setAttribute('role', 'tab');
-          tBtn.textContent = spec.label;
-          tBtn.addEventListener('click', () => {
-            activeTab = spec.id;
-            syncTabs();
-          });
-          indicatorSettingsTabsEl.appendChild(tBtn);
-        }
-        syncTabs();
+    for (const field of schema) {
+      const tab = field.tab || 'Inputs';
+      if (tab === 'Style') {
+        renderFieldControl(field, styleGrid, styleExtras);
       } else {
-        indicatorSettingsTabsEl.classList.add('hidden');
-      }
-    } else {
-      const tabNames = [];
-      for (const f of schema) {
-        const t = f.tab || 'Inputs';
-        if (!tabNames.includes(t)) tabNames.push(t);
-      }
-
-      const panes = {};
-      for (const tName of tabNames) {
-        const pane = document.createElement('div');
-        pane.className = 'tv-tab-pane';
-        const grid = document.createElement('div');
-        grid.className = 'form-grid';
-        const extras = [];
-
-        for (const field of schema) {
-          if ((field.tab || 'Inputs') !== tName) continue;
-          renderFieldControl(field, grid, extras);
-        }
-
-        if (grid.children.length > 0) pane.appendChild(grid);
-        for (const blk of extras) pane.appendChild(blk);
-        panes[tName] = pane;
-        indicatorSettingsBodyEl.appendChild(pane);
-      }
-
-      if (tabNames.length > 1) {
-        indicatorSettingsTabsEl.classList.remove('hidden');
-        let activeTab = tabNames[0];
-        const syncTabs = () => {
-          indicatorSettingsTabsEl.querySelectorAll('.tv-tab-btn').forEach((b) => {
-            b.classList.toggle('active', b.getAttribute('data-tab') === activeTab);
-          });
-          for (const tName of tabNames) {
-            panes[tName].classList.toggle('hidden', tName !== activeTab);
-          }
-        };
-        for (const tName of tabNames) {
-          const tBtn = document.createElement('button');
-          tBtn.type = 'button';
-          tBtn.className = 'tv-tab-btn';
-          tBtn.setAttribute('data-tab', tName);
-          tBtn.setAttribute('role', 'tab');
-          tBtn.textContent = tName;
-          tBtn.addEventListener('click', () => {
-            activeTab = tName;
-            syncTabs();
-          });
-          indicatorSettingsTabsEl.appendChild(tBtn);
-        }
-        syncTabs();
-      } else {
-        indicatorSettingsTabsEl.classList.add('hidden');
+        renderFieldControl(field, inputsGrid, inputsExtras);
       }
     }
+
+    panes['Inputs'].appendChild(inputsGrid);
+    if (inputsExtras.length > 0) {
+      const extraBox = document.createElement('div');
+      extraBox.className = 'form-group-column';
+      for (const ex of inputsExtras) extraBox.appendChild(ex);
+      panes['Inputs'].appendChild(extraBox);
+    }
+
+    panes['Style'].appendChild(styleGrid);
+    if (styleExtras.length > 0) {
+      const extraBox = document.createElement('div');
+      extraBox.className = 'form-group-column';
+      for (const ex of styleExtras) extraBox.appendChild(ex);
+      panes['Style'].appendChild(extraBox);
+    }
+
+    // Build Push Alerts tab pane
+    const alertsPane = panes['Alerts'];
+    const alertCard = document.createElement('div');
+    alertCard.className = 'setting-card';
+    alertCard.style.cssText = 'display: flex; flex-direction: column; gap: 14px;';
+
+    const alertHeader = document.createElement('div');
+    alertHeader.innerHTML = `
+      <div style="font-weight: 700; font-size: 14px; color: var(--tv-text); margin-bottom: 4px;">Mobile Push Notifications for ${def.name}</div>
+      <div style="font-size: 12px; color: var(--tv-text-muted); line-height: 1.4;">Get instant device push alerts and audio chimes whenever this indicator triggers a BUY, SELL, or EXIT signal.</div>
+    `;
+    alertCard.appendChild(alertHeader);
+
+    const permBtn = document.createElement('button');
+    permBtn.type = 'button';
+    permBtn.className = 'secondary-btn';
+    permBtn.style.cssText = 'width: 100%; justify-content: center; gap: 8px; font-weight: 600;';
+    const refreshPermBtnLabel = () => {
+      const st = getNotificationPermissionState();
+      permBtn.textContent =
+        st === 'granted'
+          ? '✓ Push Notifications Enabled'
+          : st === 'denied'
+            ? '⚠ Notifications Blocked in Browser Settings'
+            : st === 'unsupported'
+              ? '⚠ In-App & Audio Alerts Only (Browser Push Unsupported)'
+              : '🔔 Enable Mobile / Desktop Push Notifications';
+    };
+    refreshPermBtnLabel();
+    permBtn.addEventListener('click', async () => {
+      await requestNotificationPermission();
+      refreshPermBtnLabel();
+    });
+    alertCard.appendChild(permBtn);
+
+    const alertChkRow = document.createElement('label');
+    alertChkRow.className = 'checkbox-row';
+    const alertChk = document.createElement('input');
+    alertChk.type = 'checkbox';
+    alertChk.checked = alertParams.enabled !== false;
+    const alertChkSpan = document.createElement('span');
+    alertChkSpan.textContent = `Enable Active Alerts for ${def.name}`;
+    alertChkRow.appendChild(alertChk);
+    alertChkRow.appendChild(alertChkSpan);
+    alertCard.appendChild(alertChkRow);
+
+    const notifyOnField = document.createElement('div');
+    notifyOnField.className = 'form-field';
+    const notifyOnLbl = document.createElement('label');
+    notifyOnLbl.className = 'form-label';
+    notifyOnLbl.textContent = 'Trigger On Signal Type';
+    const notifyOnSel = document.createElement('select');
+    notifyOnSel.className = 'form-select';
+    notifyOnSel.innerHTML = `
+      <option value="all">All Signals (Buy, Sell & Exit)</option>
+      <option value="entries">Entries Only (Buy & Sell)</option>
+      <option value="exits">Exits Only (Flat / Exit)</option>
+    `;
+    notifyOnSel.value = alertParams.notifyOn || 'all';
+    notifyOnField.appendChild(notifyOnLbl);
+    notifyOnField.appendChild(notifyOnSel);
+    alertCard.appendChild(notifyOnField);
+
+    const testAlertBtn = document.createElement('button');
+    testAlertBtn.type = 'button';
+    testAlertBtn.className = 'secondary-btn';
+    testAlertBtn.style.cssText = 'width: 100%; justify-content: center; gap: 8px; font-weight: 600;';
+    testAlertBtn.textContent = '🔊 Send Test Push & Sound Alert';
+    testAlertBtn.addEventListener('click', () => {
+      sendTestPushNotification(def.name);
+    });
+    alertCard.appendChild(testAlertBtn);
+
+    alertsPane.appendChild(alertCard);
 
     syncConditionalFields();
 
@@ -1509,7 +1583,7 @@ export function createUIController(callbacks) {
     resetBtn.className = 'secondary-btn';
     resetBtn.textContent = 'Defaults';
     resetBtn.addEventListener('click', () => {
-      callbacks.onUpdateIndicatorParams(def.id, { ...def.defaultParams });
+      callbacks.onUpdateIndicatorParams(resolvedKey, { ...def.defaultParams });
       closeAllModals();
     });
 
@@ -1544,7 +1618,13 @@ export function createUIController(callbacks) {
           updatedParams[field.key] = el.checked;
         }
       }
-      callbacks.onUpdateIndicatorParams(def.id, updatedParams);
+      callbacks.onUpdateIndicatorParams(resolvedKey, {
+        ...updatedParams,
+        alerts: {
+          enabled: alertChk.checked,
+          notifyOn: notifyOnSel.value,
+        },
+      });
       closeAllModals();
     });
 
@@ -1555,12 +1635,14 @@ export function createUIController(callbacks) {
   }
 
   // =========================================================================
-  // Tabbed Chart Type Settings Modal (Renko, P&F, Line Break, Kagi, Volume & Profiles)
+  // Tabbed Chart & Session Settings Modal
   // =========================================================================
-  function openSettingsModal(snapshot) {
+  function openSettingsModal(snapshot, preferredTab = null) {
     openModal(modalSettings);
     const allSettings = snapshot.chartSettings || {};
     const configurableTabs = [
+      { id: 'sessions', label: 'Sessions & Zones' },
+      { id: 'alerts', label: '🔔 Alerts & Push' },
       { id: 'renko', label: 'Renko' },
       { id: 'smoothed_chart', label: 'Smoothing Chart' },
       { id: 'point_and_figure', label: 'P&F (X/O)' },
@@ -1571,9 +1653,12 @@ export function createUIController(callbacks) {
       { id: 'session_volume_profile', label: 'Session VP' },
       { id: 'tpo', label: 'TPO Profile' },
     ];
-    let activeTab = configurableTabs.some((t) => t.id === snapshot.chartType)
-      ? snapshot.chartType
-      : 'renko';
+    let activeTab =
+      preferredTab && configurableTabs.some((t) => t.id === preferredTab)
+        ? preferredTab
+        : configurableTabs.some((t) => t.id === snapshot.chartType)
+          ? snapshot.chartType
+          : 'sessions';
 
     function makeField(labelText, controlEl) {
       const wrap = document.createElement('div');
@@ -1650,7 +1735,360 @@ export function createUIController(callbacks) {
       const card = document.createElement('div');
       card.className = 'setting-card';
 
-      if (activeTab === 'renko') {
+      if (activeTab === 'sessions') {
+        const cfg = { ...DEFAULT_SESSION_SETTINGS, ...(allSettings.sessions || {}) };
+        const marketInfo = classifyAssetMarket(snapshot.activeMeta || {});
+
+        const title = document.createElement('div');
+        title.className = 'setting-title';
+        title.textContent = 'Session Lines & Global Session Zones';
+        card.appendChild(title);
+
+        const assetBanner = document.createElement('div');
+        assetBanner.className = 'info-banner';
+        assetBanner.textContent = `Asset Profile: ${snapshot.activeMeta?.symbol || 'Chart'} (${marketInfo.label}) · Works on all chart types`;
+        card.appendChild(assetBanner);
+
+        // 1. Session-Wise Vertical Line Block (Default ON)
+        const breakBlock = document.createElement('div');
+        breakBlock.className = 'session-section-block';
+        const breakHead = document.createElement('div');
+        breakHead.className = 'session-section-title';
+        breakHead.textContent = 'Session End Vertical Separator';
+        breakBlock.appendChild(breakHead);
+
+        const chkBreaks = makeCheckbox(
+          'Show Session-Wise Vertical Line (Default ON)',
+          cfg.showSessionBreaks !== false
+        );
+        breakBlock.appendChild(chkBreaks.row);
+
+        const breakGrid = document.createElement('div');
+        breakGrid.className = 'form-grid';
+        const lineStyleSel = makeSelect(
+          [
+            { value: 'dashed', label: 'Dashed (Subtle)' },
+            { value: 'dotted', label: 'Dotted' },
+            { value: 'solid', label: 'Solid' },
+          ],
+          cfg.breakLineStyle || 'dashed'
+        );
+        const lineOpacityInp = makeNumberInput(
+          Math.round((cfg.breakLineOpacity ?? 0.28) * 100),
+          { min: 6, max: 85, step: 2 }
+        );
+        breakGrid.append(
+          makeField('Line Style', lineStyleSel),
+          makeField('Line Opacity (%)', lineOpacityInp)
+        );
+        breakBlock.appendChild(breakGrid);
+        card.appendChild(breakBlock);
+
+        // 2. Extended Trading Hours (Pre-Market & After-Market, Default OFF)
+        const extHoursBlock = document.createElement('div');
+        extHoursBlock.className = 'session-section-block';
+        const extHead = document.createElement('div');
+        extHead.className = 'session-section-title';
+        extHead.textContent = 'Extended Trading Hours (Default OFF)';
+        extHoursBlock.appendChild(extHead);
+
+        const extStats = snapshot.extendedHoursStats || { preCount: 0, postCount: 0, isIntraday: true };
+        const extStatusBanner = document.createElement('div');
+        extStatusBanner.className = 'info-banner';
+        const symLbl = snapshot.activeMeta?.symbol || 'Chart';
+        const tfLbl = snapshot.activeInterval || '';
+        if (!extStats.isIntraday) {
+          extStatusBanner.textContent = `${symLbl} (${tfLbl}): Extended hours apply to intraday timeframes (1m–4h). Switch to an intraday timeframe to view Pre/After-Market candles.`;
+        } else if (extStats.preCount > 0 || extStats.postCount > 0) {
+          extStatusBanner.textContent = `${symLbl} (${tfLbl}): ${extStats.preCount.toLocaleString()} Pre-Market · ${extStats.postCount.toLocaleString()} After-Market candles ready to show/hide.`;
+        } else {
+          extStatusBanner.textContent = `${symLbl} (${tfLbl}): Exchange feed has 0 Pre/After-Market candles (Indian indices & 24/7 crypto trade regular only; US stocks like AAPL, NVDA, TSLA, SPY have full Pre & Post sessions).`;
+        }
+        extHoursBlock.appendChild(extStatusBanner);
+
+        if (extStats.isIntraday && extStats.preCount === 0 && extStats.postCount === 0) {
+          const loadUsSampleBtn = document.createElement('button');
+          loadUsSampleBtn.type = 'button';
+          loadUsSampleBtn.className = 'secondary-btn';
+          loadUsSampleBtn.style.cssText = 'align-self: flex-start; font-size: 11.5px; padding: 6px 10px; margin-bottom: 4px;';
+          loadUsSampleBtn.textContent = 'Switch to AAPL (Has Pre & After-Market Candles)';
+          loadUsSampleBtn.addEventListener('click', () => {
+            callbacks.onSelectSymbol?.('AAPL');
+            closeAllModals();
+          });
+          extHoursBlock.appendChild(loadUsSampleBtn);
+        }
+
+        const chkPreMarket = makeCheckbox(
+          `Show Pre-Market Candles${extStats.preCount > 0 ? ` (${extStats.preCount})` : ''}`,
+          Boolean(cfg.showPreMarket)
+        );
+        const chkAfterMarket = makeCheckbox(
+          `Show After-Market (Post-Market) Candles${extStats.postCount > 0 ? ` (${extStats.postCount})` : ''}`,
+          Boolean(cfg.showAfterMarket)
+        );
+        extHoursBlock.append(chkPreMarket.row, chkAfterMarket.row);
+        card.appendChild(extHoursBlock);
+
+        // 3. All World Market Session Zones (Default OFF)
+        const zoneBlock = document.createElement('div');
+        zoneBlock.className = 'session-section-block';
+        const zoneHead = document.createElement('div');
+        zoneHead.className = 'session-section-title';
+        zoneHead.textContent = `World Market Session Zones (${GLOBAL_SESSION_DEFS.length} · Default OFF)`;
+        zoneBlock.appendChild(zoneHead);
+
+        const zoneDesc = document.createElement('div');
+        zoneDesc.className = 'setting-desc';
+        zoneDesc.textContent =
+          'Highlight global market trading windows on intraday timeframes (1m–4h) across Candlesticks, Renko, P&F, and all other chart types.';
+        zoneBlock.appendChild(zoneDesc);
+
+        const makeZoneToggle = (def, checked) => {
+          const row = document.createElement('label');
+          row.className = 'checkbox-row session-zone-row';
+
+          const left = document.createElement('span');
+          left.className = 'session-zone-left';
+
+          const chk = document.createElement('input');
+          chk.type = 'checkbox';
+          chk.checked = Boolean(checked);
+
+          const dot = document.createElement('span');
+          dot.className = `session-dot session-dot-${def.id === 'newyork' ? 'ny' : def.id}`;
+
+          const lbl = document.createElement('span');
+          lbl.textContent = def.title;
+
+          left.append(chk, dot, lbl);
+
+          const hours = document.createElement('span');
+          hours.className = 'session-zone-hours';
+          const fmtUtc = (m) => {
+            const hh = Math.floor(m / 60);
+            const mm = m % 60;
+            return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+          };
+          hours.textContent = `${fmtUtc(def.startMinUtc)}–${fmtUtc(def.endMinUtc)} UTC · ${def.istHours}`;
+
+          row.append(left, hours);
+          return { row, input: chk };
+        };
+
+        const zoneInputs = {};
+        for (const def of GLOBAL_SESSION_DEFS) {
+          const toggle = makeZoneToggle(def, cfg[def.settingKey]);
+          zoneInputs[def.settingKey] = toggle.input;
+          zoneBlock.appendChild(toggle.row);
+        }
+
+        const zoneOptsGrid = document.createElement('div');
+        zoneOptsGrid.className = 'form-grid';
+        const zoneOpacityInp = makeNumberInput(
+          Math.round((cfg.zoneOpacity ?? 0.12) * 100),
+          { min: 4, max: 40, step: 1 }
+        );
+        const chkLabels = makeCheckbox('Show Zone Labels', cfg.showSessionLabels !== false);
+        zoneOptsGrid.append(makeField('Zone Fill Opacity (%)', zoneOpacityInp), chkLabels.row);
+        zoneBlock.appendChild(zoneOptsGrid);
+        card.appendChild(zoneBlock);
+
+        const footer = document.createElement('div');
+        footer.className = 'sheet-footer';
+        const resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.className = 'secondary-btn';
+        resetBtn.textContent = 'Reset Default';
+        resetBtn.addEventListener('click', () => {
+          callbacks.onUpdateChartSettings?.('sessions', null, { reset: true });
+          closeAllModals();
+        });
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'primary-btn';
+        saveBtn.textContent = 'Apply Settings';
+        saveBtn.addEventListener('click', () => {
+          const nextSessions = {
+            showSessionBreaks: chkBreaks.input.checked,
+            breakLineStyle: lineStyleSel.value,
+            breakLineOpacity: Math.max(0.06, Math.min(0.85, (Number(lineOpacityInp.value) || 34) / 100)),
+            showPreMarket: Boolean(chkPreMarket.input.checked),
+            showAfterMarket: Boolean(chkAfterMarket.input.checked),
+            showSessionLabels: chkLabels.input.checked,
+            zoneOpacity: Math.max(0.04, Math.min(0.4, (Number(zoneOpacityInp.value) || 12) / 100)),
+          };
+          for (const def of GLOBAL_SESSION_DEFS) {
+            nextSessions[def.settingKey] = Boolean(zoneInputs[def.settingKey]?.checked);
+          }
+          callbacks.onUpdateChartSettings?.('sessions', nextSessions);
+          closeAllModals();
+        });
+        footer.append(resetBtn, saveBtn);
+        card.appendChild(footer);
+      } else if (activeTab === 'alerts') {
+        const title = document.createElement('div');
+        title.className = 'setting-title';
+        title.textContent = 'Indicator Alerts & Mobile Push Notifications';
+        card.appendChild(title);
+
+        const info = document.createElement('div');
+        info.className = 'info-banner';
+        info.textContent =
+          'Enable device push notifications for installed mobile PWA & desktop browsers, test alert chimes, and manage alert triggers across all active indicators.';
+        card.appendChild(info);
+
+        const deviceBlock = document.createElement('div');
+        deviceBlock.className = 'session-section-block';
+        const deviceHead = document.createElement('div');
+        deviceHead.className = 'session-section-title';
+        deviceHead.textContent = 'Device Push Permission & Audio';
+        deviceBlock.appendChild(deviceHead);
+
+        const permRow = document.createElement('div');
+        permRow.style.cssText = 'display: flex; flex-wrap: wrap; gap: 8px;';
+
+        const permBtn = document.createElement('button');
+        permBtn.type = 'button';
+        permBtn.className = 'primary-btn';
+        permBtn.style.cssText = 'flex: 1; min-width: 190px; justify-content: center;';
+        const syncPermBtn = () => {
+          const st = getNotificationPermissionState();
+          permBtn.textContent =
+            st === 'granted'
+              ? '✓ Push Notifications Enabled'
+              : st === 'denied'
+                ? '⚠ Push Blocked in Browser Settings'
+                : st === 'unsupported'
+                  ? '⚠ Browser Push Unsupported (In-App Active)'
+                  : '🔔 Enable Push Notifications';
+        };
+        syncPermBtn();
+        permBtn.addEventListener('click', async () => {
+          await requestNotificationPermission();
+          syncPermBtn();
+        });
+
+        const testBtn = document.createElement('button');
+        testBtn.type = 'button';
+        testBtn.className = 'secondary-btn';
+        testBtn.style.cssText = 'justify-content: center;';
+        testBtn.textContent = '🔊 Send Test Alert';
+        testBtn.addEventListener('click', () => {
+          sendTestPushNotification(snapshot.activeMeta?.symbol || 'Devansh');
+        });
+
+        permRow.append(permBtn, testBtn);
+        deviceBlock.appendChild(permRow);
+
+        const prefs = getNotificationPrefs();
+        const chkGlobal = makeCheckbox(
+          'Enable Live Indicator Signal Alerts (Global Master Switch)',
+          prefs.globalEnabled !== false
+        );
+        const chkSound = makeCheckbox(
+          'Play Audio Chime When Signal Triggers',
+          prefs.soundEnabled !== false
+        );
+        chkGlobal.input.addEventListener('change', () => {
+          saveNotificationPrefs({ globalEnabled: chkGlobal.input.checked });
+        });
+        chkSound.input.addEventListener('change', () => {
+          saveNotificationPrefs({ soundEnabled: chkSound.input.checked });
+        });
+        deviceBlock.append(chkGlobal.row, chkSound.row);
+        card.appendChild(deviceBlock);
+
+        const indBlock = document.createElement('div');
+        indBlock.className = 'session-section-block';
+        const activeList = callbacks.getActiveIndicators?.() || [];
+        const indHead = document.createElement('div');
+        indHead.className = 'session-section-title';
+        indHead.textContent = `Per-Indicator Alert Rules (${activeList.length} Active)`;
+        indBlock.appendChild(indHead);
+
+        if (activeList.length === 0) {
+          const emptyDesc = document.createElement('div');
+          emptyDesc.className = 'setting-desc';
+          emptyDesc.textContent =
+            'No indicators are currently added on this chart. Add any indicator to set BUY, SELL, or EXIT push notifications for it.';
+          indBlock.appendChild(emptyDesc);
+
+          const addIndBtn = document.createElement('button');
+          addIndBtn.type = 'button';
+          addIndBtn.className = 'secondary-btn';
+          addIndBtn.style.cssText = 'align-self: flex-start;';
+          addIndBtn.textContent = '+ Open Indicators to Add Alert';
+          addIndBtn.addEventListener('click', () => {
+            closeAllModals();
+            openIndicatorsModal(callbacks.getActiveIndicators?.() || []);
+          });
+          indBlock.appendChild(addIndBtn);
+        } else {
+          for (const inst of activeList) {
+            const def = getIndicatorDefinition(inst.id);
+            if (!def) continue;
+            const resolvedKey = inst.instanceId || inst.id;
+            const alertCfg = inst.params?.alerts || { enabled: true, notifyOn: 'all' };
+
+            const row = document.createElement('div');
+            row.style.cssText =
+              'display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--tv-border); border-radius: 8px; background: rgba(255,255,255,0.02);';
+
+            const chk = makeCheckbox(def.name, alertCfg.enabled !== false);
+            chk.row.style.cssText = 'margin: 0; flex: 1; min-width: 150px;';
+
+            const rightControls = document.createElement('div');
+            rightControls.style.cssText = 'display: flex; align-items: center; gap: 6px;';
+
+            const sigSel = makeSelect(
+              [
+                { value: 'all', label: 'All (Buy/Sell/Exit)' },
+                { value: 'entries', label: 'Entries Only' },
+                { value: 'exits', label: 'Exits Only' },
+              ],
+              alertCfg.notifyOn || 'all'
+            );
+            sigSel.style.cssText = 'padding: 4px 8px; font-size: 12px; min-width: 138px;';
+
+            const commitAlertRule = () => {
+              callbacks.onUpdateIndicatorParams?.(resolvedKey, {
+                alerts: {
+                  enabled: chk.input.checked,
+                  notifyOn: sigSel.value,
+                },
+              });
+            };
+            chk.input.addEventListener('change', commitAlertRule);
+            sigSel.addEventListener('change', commitAlertRule);
+
+            const gearBtn = document.createElement('button');
+            gearBtn.type = 'button';
+            gearBtn.className = 'secondary-btn';
+            gearBtn.style.cssText = 'padding: 4px 8px; font-size: 11.5px;';
+            gearBtn.textContent = 'Config';
+            gearBtn.addEventListener('click', () => {
+              closeAllModals();
+              openIndicatorSettingsModal(resolvedKey);
+            });
+
+            rightControls.append(sigSel, gearBtn);
+            row.append(chk.row, rightControls);
+            indBlock.appendChild(row);
+          }
+        }
+        card.appendChild(indBlock);
+
+        const footer = document.createElement('div');
+        footer.className = 'sheet-footer';
+        const doneBtn = document.createElement('button');
+        doneBtn.type = 'button';
+        doneBtn.className = 'primary-btn';
+        doneBtn.textContent = 'Done';
+        doneBtn.addEventListener('click', closeAllModals);
+        footer.appendChild(doneBtn);
+        card.appendChild(footer);
+      } else if (activeTab === 'renko') {
         const renkoCfg = snapshot.renko;
         const title = document.createElement('div');
         title.className = 'setting-title';
@@ -2413,6 +2851,19 @@ export function createUIController(callbacks) {
     document.getElementById('legend-tf').textContent = formatTimeframeCode(interval);
     document.getElementById('legend-exchange').textContent = meta.exchange || 'Yahoo';
 
+    const extBadgeEl = document.getElementById('legend-ext-badge');
+    if (extBadgeEl) {
+      const sessCfg = chartSettings?.sessions || {};
+      const showPre = Boolean(sessCfg.showPreMarket);
+      const showPost = Boolean(sessCfg.showAfterMarket);
+      if (showPre || showPost) {
+        extBadgeEl.textContent = showPre && showPost ? 'ETH: PRE+POST' : showPre ? 'ETH: PRE' : 'ETH: POST';
+        extBadgeEl.classList.remove('hidden');
+      } else {
+        extBadgeEl.classList.add('hidden');
+      }
+    }
+
     const chartInfoEl = document.getElementById('legend-chart-info');
     if (chartType === 'renko' && renkoInfo) {
       chartInfoEl.classList.remove('hidden');
@@ -2524,7 +2975,12 @@ export function createUIController(callbacks) {
     }
 
     const ohlcRow = document.getElementById('legend-ohlc');
+    const candlePtsEl = document.getElementById('legend-candle-pts');
     ohlcRow.innerHTML = '';
+    if (candlePtsEl) {
+      candlePtsEl.textContent = '';
+      candlePtsEl.className = 'legend-candle-pts';
+    }
     if (bar) {
       const isUp = bar.close >= bar.open;
       const valCls = isUp ? 'val-up' : 'val-down';
@@ -2544,17 +3000,45 @@ export function createUIController(callbacks) {
         span.appendChild(strong);
         ohlcRow.appendChild(span);
       }
+
+      const ptsInfo = getCandlePointsDisplay(bar);
+      if (ptsInfo) {
+        const ptsSpan = document.createElement('span');
+        ptsSpan.className = 'ohlc-item';
+        ptsSpan.textContent = 'Pts';
+        const ptsStrong = document.createElement('strong');
+        ptsStrong.className = ptsInfo.cls;
+        ptsStrong.textContent = ptsInfo.text;
+        ptsSpan.appendChild(ptsStrong);
+        ohlcRow.appendChild(ptsSpan);
+
+        if (candlePtsEl) {
+          candlePtsEl.className = `legend-candle-pts ${ptsInfo.cls}`;
+          candlePtsEl.textContent = `· ${ptsInfo.text}`;
+        }
+      }
     }
 
     const indList = document.getElementById('legend-indicators');
     indList.innerHTML = '';
 
+    const defTotals = new Map();
+    for (const inst of activeIndicators) {
+      defTotals.set(inst.id, (defTotals.get(inst.id) || 0) + 1);
+    }
+    const defOrdinals = new Map();
+
     for (const instance of activeIndicators) {
       const def = getIndicatorDefinition(instance.id);
       if (!def) continue;
 
+      const instanceKey = instance.instanceId || instance.id;
+      const ord = (defOrdinals.get(instance.id) || 0) + 1;
+      defOrdinals.set(instance.id, ord);
+      const multiTag = (defTotals.get(instance.id) || 0) > 1 ? ` #${ord}` : '';
+
       const valInfo = instance.visible
-        ? indicatorManager.getLegendValue(instance.id, bar?.time)
+        ? indicatorManager.getLegendValue(instanceKey, bar?.time)
         : null;
 
       const row = document.createElement('div');
@@ -2568,8 +3052,8 @@ export function createUIController(callbacks) {
 
       const nameEl = document.createElement('span');
       nameEl.className = 'indicator-legend-name clickable';
-      nameEl.title = `Configure ${def.name}`;
-      nameEl.addEventListener('click', () => openIndicatorSettingsModal(instance.id));
+      nameEl.title = `Configure ${def.name}${multiTag}`;
+      nameEl.addEventListener('click', () => openIndicatorSettingsModal(instanceKey));
 
       const resolveModeTag = (p) => {
         const isChartSynced = !p.renkoBoxMode || p.renkoBoxMode === 'chart';
@@ -2592,7 +3076,7 @@ export function createUIController(callbacks) {
           tf === 'chart'
             ? `Renko ${renkoModeTag}`
             : `${formatTimeframeCode(tf)} Renko ${renkoModeTag}`;
-        nameEl.textContent = `${def.shortName} (${revB}B · ${tfTag})`;
+        nameEl.textContent = `${def.shortName}${multiTag} (${revB}B · ${tfTag})`;
       } else if (
         instance.id === 'renko_supertrend' ||
         instance.id === 'renko_zones' ||
@@ -2605,9 +3089,17 @@ export function createUIController(callbacks) {
           tf === 'chart'
             ? `Renko ${renkoModeTag}`
             : `${formatTimeframeCode(tf)} Renko ${renkoModeTag}`;
-        nameEl.textContent = `${def.shortName} (${tfTag})`;
+        const stTag =
+          instance.id === 'renko_supertrend'
+            ? ` · ${instance.params.atrPeriod ?? 10}, ${instance.params.factor ?? 2}`
+            : '';
+        nameEl.textContent = `${def.shortName}${multiTag} (${tfTag}${stTag})`;
+      } else if (instance.id === 'supertrend') {
+        const tf = instance.params.timeframe || 'chart';
+        const tfPrefix = tf === 'chart' ? '' : `${formatTimeframeCode(tf)} · `;
+        nameEl.textContent = `${def.shortName}${multiTag} (${tfPrefix}${instance.params.atrPeriod ?? 10}, ${instance.params.factor ?? 3})`;
       } else if (instance.id === 'smoothing_supertrend') {
-        const res = indicatorManager.getIndicatorResult(instance.id);
+        const res = indicatorManager.getIndicatorResult(instanceKey);
         const sm = res?.smoothingInfo;
         const tf = instance.params.timeframe || 'chart';
         const tfPrefix = tf === 'chart' ? '' : `${formatTimeframeCode(tf)} · `;
@@ -2616,26 +3108,30 @@ export function createUIController(callbacks) {
             ? 'Raw'
             : `${sm.maType} ${sm.length}`
           : `${instance.params.smoothMaType || 'EMA'} ${instance.params.smoothLength ?? 10}`;
-        nameEl.textContent = `${def.shortName} (${tfPrefix}${smLabel})`;
+        nameEl.textContent = `${def.shortName}${multiTag} (${tfPrefix}${smLabel} · ${instance.params.atrPeriod ?? 10}, ${instance.params.factor ?? 2})`;
       } else if (instance.id === 'keep_it_simple') {
-        nameEl.textContent = `${def.shortName} (${instance.params.stepMode || 'Daily ATR %'})`;
+        nameEl.textContent = `${def.shortName}${multiTag} (${instance.params.stepMode || 'Daily ATR %'})`;
       } else if (instance.id === 'keep_it_simple_old') {
-        nameEl.textContent = `${def.shortName} (${instance.params.stepMode || 'Percentage (Compounding)'})`;
+        nameEl.textContent = `${def.shortName}${multiTag} (${instance.params.stepMode || 'Percentage (Compounding)'})`;
       } else if (instance.id === 'elite_shikhar') {
-        nameEl.textContent = `${def.shortName} (${instance.params.esBrickSizeMode || 'ATR'})`;
+        nameEl.textContent = `${def.shortName}${multiTag} (${instance.params.esBrickSizeMode || 'ATR'})`;
       } else if (instance.id === 'smart_ema') {
-        const val = indicatorManager.getLegendValue(instance.id, bar?.time);
+        const val = indicatorManager.getLegendValue(instanceKey, bar?.time);
         const len = val?.effectiveLength ?? (instance.params.normalLength || 20);
         const isSmart = val?.isSmartActive ?? (instance.params.enableSmartMode !== false);
-        nameEl.textContent = isSmart ? `${def.shortName} (${len})` : `${def.shortName} (Normal · ${len})`;
+        nameEl.textContent = isSmart
+          ? `${def.shortName}${multiTag} (${len})`
+          : `${def.shortName}${multiTag} (Normal · ${len})`;
       } else if (instance.id === 'red_bar') {
         const up = instance.params.upperRatio ?? 0.56;
         const low = instance.params.lowerRatio ?? 0.44;
-        nameEl.textContent = `${def.shortName} (${low} - ${up})`;
+        nameEl.textContent = `${def.shortName}${multiTag} (${low} - ${up})`;
       } else if (instance.id === 'rsi_50_step_line') {
-        nameEl.textContent = `${def.shortName} (${instance.params.rsiLength ?? 9})`;
+        nameEl.textContent = `${def.shortName}${multiTag} (${instance.params.rsiLength ?? 9})`;
+      } else if (instance.id === 'swing_highway') {
+        nameEl.textContent = `${def.shortName}${multiTag} (RSI ${instance.params.rsiLength ?? 14})`;
       } else {
-        nameEl.textContent = def.shortName;
+        nameEl.textContent = `${def.shortName}${multiTag}`;
       }
       row.appendChild(nameEl);
 
@@ -2684,6 +3180,20 @@ export function createUIController(callbacks) {
           nextEl.textContent = `Next ${formatPrice(valInfo.contLevel)}`;
           row.appendChild(nextEl);
         }
+      } else if (valInfo && instance.id === 'swing_highway') {
+        const fmtRsi = (v) => (Number.isFinite(v) ? v.toFixed(1) : '—');
+        const mtfEl = document.createElement('span');
+        mtfEl.className = 'legend-meta';
+        mtfEl.textContent =
+          `1M:${fmtRsi(valInfo.mRsi)}${valInfo.mPass ? '✓' : '✗'} ` +
+          `1W:${fmtRsi(valInfo.wRsi)}${valInfo.wPass ? '✓' : '✗'} ` +
+          `1D:${fmtRsi(valInfo.dRsi)}${valInfo.dPass ? '✓' : '✗'}`;
+        row.appendChild(mtfEl);
+
+        const sigEl = document.createElement('span');
+        sigEl.className = `indicator-legend-signal ${valInfo.allPass ? 'val-up' : 'val-down'}`;
+        sigEl.textContent = valInfo.allPass ? 'PASS' : 'WAIT';
+        row.appendChild(sigEl);
       } else if (valInfo && Number.isFinite(valInfo.value)) {
         const valEl = document.createElement('span');
         valEl.className = `indicator-legend-val ${valInfo.direction === 1 ? 'val-up' : 'val-down'}`;
@@ -2712,7 +3222,7 @@ export function createUIController(callbacks) {
       eyeBtn.title = instance.visible ? 'Hide Indicator' : 'Show Indicator';
       eyeBtn.setAttribute('aria-label', eyeBtn.title);
       eyeBtn.innerHTML = instance.visible ? ICONS.eye : ICONS.eyeOff;
-      eyeBtn.addEventListener('click', () => callbacks.onToggleIndicatorVisibility(instance.id));
+      eyeBtn.addEventListener('click', () => callbacks.onToggleIndicatorVisibility(instanceKey));
 
       const gearBtn = document.createElement('button');
       gearBtn.type = 'button';
@@ -2720,15 +3230,15 @@ export function createUIController(callbacks) {
       gearBtn.title = 'Indicator Settings';
       gearBtn.setAttribute('aria-label', 'Indicator Settings');
       gearBtn.innerHTML = ICONS.settings;
-      gearBtn.addEventListener('click', () => openIndicatorSettingsModal(instance.id));
+      gearBtn.addEventListener('click', () => openIndicatorSettingsModal(instanceKey));
 
       const removeBtn = document.createElement('button');
       removeBtn.type = 'button';
       removeBtn.className = 'legend-mini-btn';
-      removeBtn.title = `Remove ${def.shortName}`;
-      removeBtn.setAttribute('aria-label', `Remove ${def.shortName}`);
+      removeBtn.title = `Remove ${def.shortName}${multiTag}`;
+      removeBtn.setAttribute('aria-label', removeBtn.title);
       removeBtn.innerHTML = ICONS.close;
-      removeBtn.addEventListener('click', () => callbacks.onRemoveIndicator?.(instance.id));
+      removeBtn.addEventListener('click', () => callbacks.onRemoveIndicator?.(instanceKey));
 
       actions.appendChild(eyeBtn);
       actions.appendChild(gearBtn);
@@ -2847,7 +3357,7 @@ export function createUIController(callbacks) {
     uiStyleHead.className = 'appearance-section-header';
     const uiStyleTitle = document.createElement('span');
     uiStyleTitle.className = 'appearance-section-title';
-    uiStyleTitle.textContent = 'UI Surface Aesthetic (24)';
+    uiStyleTitle.textContent = `UI Surface Aesthetic (${UI_STYLES.length})`;
     uiStyleHead.appendChild(uiStyleTitle);
     uiStyleSec.appendChild(uiStyleHead);
 
@@ -3635,6 +4145,100 @@ export function createUIController(callbacks) {
     matrixEl.appendChild(progWrap);
   }
 
+  let swingHighwayCollapsed = false;
+
+  function updateSwingHighway(data) {
+    const hudEl = document.getElementById('swing-highway-hud');
+    if (!hudEl) return;
+    if (!data) {
+      hudEl.classList.add('hidden');
+      hudEl.innerHTML = '';
+      return;
+    }
+
+    hudEl.classList.remove('hidden');
+    hudEl.innerHTML = '';
+
+    const head = document.createElement('div');
+    head.className = 'swing-highway-head';
+
+    const title = document.createElement('span');
+    title.className = 'swing-highway-title';
+    title.textContent = 'SWING HIGHWAY';
+
+    const badge = document.createElement('span');
+    badge.className = `swing-highway-badge ${data.allPass ? 'val-up' : 'val-down'}`;
+    badge.textContent = data.allPass ? '3/3 PASS' : `${data.passCount}/3 WAIT`;
+
+    const toggleBtn = document.createElement('button');
+    toggleBtn.type = 'button';
+    toggleBtn.className = 'swing-highway-toggle';
+    toggleBtn.title = swingHighwayCollapsed ? 'Expand Swing Highway' : 'Minimize Swing Highway';
+    toggleBtn.setAttribute('aria-label', toggleBtn.title);
+    toggleBtn.textContent = swingHighwayCollapsed ? '+' : '−';
+    toggleBtn.addEventListener('click', () => {
+      swingHighwayCollapsed = !swingHighwayCollapsed;
+      updateSwingHighway(data);
+    });
+
+    head.appendChild(title);
+    head.appendChild(badge);
+    head.appendChild(toggleBtn);
+    hudEl.appendChild(head);
+
+    if (swingHighwayCollapsed) return;
+
+    const table = document.createElement('table');
+    table.className = 'swing-highway-table';
+    const thead = document.createElement('thead');
+    const hRow = document.createElement('tr');
+    for (const col of ['TF', `RSI(${data.rsiLength})`, 'Rule', 'Status']) {
+      const th = document.createElement('th');
+      th.textContent = col;
+      hRow.appendChild(th);
+    }
+    thead.appendChild(hRow);
+    table.appendChild(thead);
+
+    const tbody = document.createElement('tbody');
+    for (const r of data.rows || []) {
+      const tr = document.createElement('tr');
+
+      const tdTf = document.createElement('td');
+      tdTf.textContent = r.tf;
+      const codeSpan = document.createElement('span');
+      codeSpan.className = 'swing-highway-tf-code';
+      codeSpan.textContent = ` ${r.code}`;
+      tdTf.appendChild(codeSpan);
+
+      const tdRsi = document.createElement('td');
+      tdRsi.className = r.pass ? 'val-up' : 'val-down';
+      tdRsi.textContent = Number.isFinite(r.rsi) ? r.rsi.toFixed(1) : '—';
+
+      const tdRule = document.createElement('td');
+      tdRule.textContent = `${data.operator || '>'} ${r.threshold}`;
+
+      const tdStatus = document.createElement('td');
+      tdStatus.className = r.pass ? 'val-up' : 'val-down';
+      tdStatus.textContent = r.pass ? '✓ PASS' : '✗ FAIL';
+
+      tr.appendChild(tdTf);
+      tr.appendChild(tdRsi);
+      tr.appendChild(tdRule);
+      tr.appendChild(tdStatus);
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    hudEl.appendChild(table);
+
+    const foot = document.createElement('div');
+    foot.className = `swing-highway-foot ${data.allPass ? 'is-pass' : 'is-wait'}`;
+    foot.textContent = data.allPass
+      ? 'HIGHWAY OPEN · ALL 3 ALIGNED'
+      : `WAIT · ${3 - (data.passCount || 0)} CONDITION PENDING`;
+    hudEl.appendChild(foot);
+  }
+
   return {
     openSearchModal,
     openIndicatorsModal,
@@ -3649,6 +4253,7 @@ export function createUIController(callbacks) {
     updateLegend,
     updateDashboard,
     updateRenkoMatrix,
+    updateSwingHighway,
     updateThemeIcon,
     setLoading,
     setError,
