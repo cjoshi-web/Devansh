@@ -1267,6 +1267,25 @@ body {
   height: 100%;
 }
 
+.alt-chart-host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 3;
+}
+
+.alt-chart-inner {
+  width: 100%;
+  height: 100%;
+}
+
+/* Hide TradingView attribution logo */
+.chart-container a[href*="tradingview"],
+.chart-container div[style*="position: absolute"][style*="bottom"] {
+  display: none !important;
+}
+
 .chart-legend {
   position: absolute;
   top: 10px;
@@ -1603,6 +1622,37 @@ body {
 
 .legend-mini-btn:hover {
   background-color: var(--tv-surface-hover);
+  color: var(--tv-text);
+}
+
+.legend-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 21px;
+  padding: 0 7px;
+  margin-right: 3px;
+  border-radius: 5px;
+  border: 1px solid var(--tv-border);
+  background: var(--tv-surface-hover);
+  color: var(--tv-text-muted);
+  font-family: var(--tv-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.legend-mode-toggle.is-renko {
+  border-color: rgba(41, 98, 255, 0.45);
+  background: rgba(41, 98, 255, 0.14);
+  color: var(--tv-accent);
+}
+
+.legend-mode-toggle:hover {
+  border-color: var(--tv-border-strong);
   color: var(--tv-text);
 }
 
@@ -5874,8 +5924,35 @@ body {
 }
 
 /* ==========================================================================
-   Tabbed Chart Type Settings Pills
+   Tabbed Chart Type Settings Pills & Renderer Engine Bar
    ========================================================================== */
+
+.settings-renderer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--tv-border);
+  background: var(--tv-surface-hover);
+  flex-wrap: wrap;
+}
+
+.settings-renderer-bar .segmented-control {
+  flex-shrink: 0;
+}
+
+.renderer-modes-control {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.appearance-control-row-wide {
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+}
 
 .settings-tabs-strip {
   display: flex;
@@ -6240,6 +6317,29 @@ body {
 
 .draw-status-settings:hover {
   transform: translateY(-1px);
+}
+
+.draw-status-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--tv-accent);
+  background: var(--tv-accent);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: transform 120ms ease, filter 120ms ease;
+}
+
+.draw-status-confirm:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
 }
 
 .draw-sel-settings-btn {

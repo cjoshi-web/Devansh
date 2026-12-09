@@ -29,6 +29,8 @@ import {
   getThemeMeta,
   hexToRgba,
   loadSavedAppearance,
+  normalizeRenderMode,
+  resolveRenderProfile,
   saveAppearance,
 } from './appearance.js';
 import { ensureIconGradientDefs } from './icons.js';
@@ -39,6 +41,7 @@ import {
   SessionOverlayPrimitive,
   computeSessionOverlays,
 } from './sessions.js';
+
 
 const STORAGE_THEME_KEY = 'chartview_theme';
 const STORAGE_CHART_SETTINGS_KEY = 'devansh_chart_settings_v1';
@@ -298,8 +301,8 @@ function buildChartOptionsFromAppearance(pane) {
     : 0;
 
   const wmColor = themeMeta.isDark
-    ? 'rgba(226, 232, 240, 0.055)'
-    : 'rgba(15, 23, 42, 0.055)';
+    ? 'rgba(226, 232, 240, 0.11)'
+    : 'rgba(15, 23, 42, 0.09)';
   const wmSymbol = (pane?.meta?.symbol || pane?.symbol || 'DEVANSH').replace(/^\^/, '');
   const wmText = `${wmSymbol} · ${String(pane?.interval || '30m').toUpperCase()}`;
   const isCompactPane = getVisiblePaneCount() > 1;
@@ -784,6 +787,19 @@ function initPaneChart(pane) {
     },
   });
 
+  const removeTvLogo = () => {
+    const links = container.querySelectorAll('a');
+    for (const l of links) {
+      if (l.href?.includes('tradingview') || l.querySelector('svg') || l.textContent?.includes('TradingView')) {
+        l.style.display = 'none';
+        l.remove();
+      }
+    }
+  };
+  removeTvLogo();
+  const logoObserver = new MutationObserver(() => removeTvLogo());
+  logoObserver.observe(container, { childList: true, subtree: true });
+
   if (!pane.hoverPtsEl && pane.el) {
     const tip = document.createElement('div');
     tip.className = 'candle-hover-pts hidden';
@@ -889,9 +905,10 @@ function getSeriesStyleOptionsForPane(pane, isBoxChart) {
     };
   }
 
+  const renderProfile = resolveRenderProfile(appCfg);
   const isCustomCandleStyle =
     isSpecialPrimitiveType(pane.chartType) ||
-    (appCfg.candleStyle && appCfg.candleStyle !== 'classic');
+    renderProfile.useCanvasCandles;
   const showBorders = isBoxChart ? Boolean(appCfg.hollowUp) : Boolean(appCfg.showBorders);
   const showWicks = !isBoxChart && Boolean(appCfg.showWicks);
 
@@ -939,6 +956,7 @@ function getSeriesStyleOptionsForPane(pane, isBoxChart) {
 function syncCandleStylePrimitiveForPane(pane) {
   if (!pane?.mainSeries) return;
   const appCfg = state.appearance || DEFAULT_APPEARANCE;
+  const renderProfile = resolveRenderProfile(appCfg);
   const isRenko = pane.chartType === 'renko';
   const isPnF = pane.chartType === 'point_and_figure';
   const isVolumeCandle = pane.chartType === 'volume_candle';
@@ -959,14 +977,15 @@ function syncCandleStylePrimitiveForPane(pane) {
 
   const shouldAttach =
     isSpecialPrimitiveType(pane.chartType) ||
-    (!isNonCandleSeries && appCfg.candleStyle && appCfg.candleStyle !== 'classic');
+    (renderProfile.useCanvasCandles && !isNonCandleSeries);
 
   if (shouldAttach && pane.renderedBars.length > 0) {
     pane.candleStylePrimitive = new CandleStylePrimitive();
     pane.candleStylePrimitive.setData(
       pane.renderedBars,
       {
-        candleStyle: appCfg.candleStyle || 'neon',
+        candleStyle: renderProfile.candleStyle,
+        disableGlow: renderProfile.disableGlow,
         isRenko,
         isPointAndFigure: isPnF,
         isVolumeCandle,
@@ -1069,7 +1088,9 @@ function syncSessionOverlayPrimitiveForPane(pane) {
 
 function applyAppearance(partial = {}, { rerenderSeries = false } = {}) {
   const prevIndicatorStyle = state.appearance?.indicatorStyle;
+  const prevRenderMode = normalizeRenderMode(state.appearance?.renderMode);
   const next = { ...state.appearance, ...partial };
+  next.renderMode = normalizeRenderMode(next.renderMode);
   state.appearance = next;
   state.theme = next.theme;
   saveAppearance(next);
@@ -1107,6 +1128,9 @@ function applyAppearance(partial = {}, { rerenderSeries = false } = {}) {
     stageEl.classList.toggle('no-bg-glow', !next.chartBgGlow);
   }
 
+  const renderModeChanged = prevRenderMode !== next.renderMode;
+  const nextProfile = resolveRenderProfile(next);
+
   for (const pane of getVisiblePanes()) {
     if (pane.chart) {
       pane.chart.applyOptions(buildChartOptionsFromAppearance(pane));
@@ -1120,7 +1144,10 @@ function applyAppearance(partial = {}, { rerenderSeries = false } = {}) {
     if (pane.mainSeries) {
       const isBoxChart = isNonLinearBoxType(pane.chartType);
       pane.mainSeries.applyOptions(getSeriesStyleOptionsForPane(pane, isBoxChart));
-      if (pane.chartType === 'hollow_candles' && next.candleStyle === 'classic') {
+      if (
+        (pane.chartType === 'hollow_candles' && !nextProfile.useCanvasCandles) ||
+        (renderModeChanged && pane.renderedBars.length > 0)
+      ) {
         applyBarColorsToPaneSeries(pane, pane.lastBarColors, true);
       } else {
         syncCandleStylePrimitiveForPane(pane);
@@ -1129,13 +1156,17 @@ function applyAppearance(partial = {}, { rerenderSeries = false } = {}) {
       if (pane.chart) pane.chart.applyOptions({});
     }
 
-    if (prevIndicatorStyle !== next.indicatorStyle && pane.renderedBars.length > 0) {
+    if ((prevIndicatorStyle !== next.indicatorStyle || renderModeChanged) && pane.renderedBars.length > 0) {
       applyActiveIndicatorsForPane(pane);
     }
 
     if (pane.volumeSeries) {
       pane.volumeSeries.applyOptions({ visible: Boolean(next.showVolume) });
     }
+  }
+
+  if (renderModeChanged) {
+    requestAnimationFrame(() => resizeAllVisibleCharts());
   }
 
   drawingManager?.refresh();
@@ -1147,7 +1178,7 @@ function applyTheme(theme) {
 
 function resizeAllVisibleCharts() {
   for (const pane of getVisiblePanes()) {
-    if (pane.chart && pane.containerEl) {
+    if (pane.chart && pane.containerEl && pane.containerEl.clientWidth > 0 && pane.containerEl.clientHeight > 0) {
       pane.chart.applyOptions({
         width: pane.containerEl.clientWidth,
         height: pane.containerEl.clientHeight,
@@ -1388,15 +1419,20 @@ function applyBarColorsToPaneSeries(pane, barColors, forceReset = false) {
   const hasColors = barColors instanceof Map && barColors.size > 0;
   pane.lastBarColors = hasColors ? barColors : null;
 
+  const renderProfile = resolveRenderProfile(state.appearance || DEFAULT_APPEARANCE);
   const isNonCandleSeries = pane.chartType === 'ohlc_bars' || pane.chartType === 'area_line';
   const isCustomCandleStyle =
     isSpecialPrimitiveType(pane.chartType) ||
-    (!isNonCandleSeries && state.appearance?.candleStyle && state.appearance.candleStyle !== 'classic');
+    (renderProfile.useCanvasCandles && !isNonCandleSeries);
 
   if (isCustomCandleStyle) {
     syncCandleStylePrimitiveForPane(pane);
     if (pane.chart) pane.chart.applyOptions({});
     return;
+  }
+
+  if (pane.candleStylePrimitive) {
+    syncCandleStylePrimitiveForPane(pane);
   }
 
   if (pane.chartType === 'area_line') return;
@@ -1424,7 +1460,8 @@ async function applyActiveIndicatorsForPane(pane) {
     renkoBars: pane.renkoBars,
     renkoConfig: state.renko,
     chartSettings: state.chartSettings,
-    indicatorStyle: state.appearance?.indicatorStyle || 'aurora_mist',
+    indicatorStyle: state.appearance?.indicatorStyle || 'classic',
+    renderMode: state.appearance?.renderMode || 'lightweight',
     getCandlesForTimeframe: (tf) => {
       const resolvedTf = !tf || tf === 'chart' ? pane.interval : tf;
       if (resolvedTf === pane.interval) return pane.rawCandles;

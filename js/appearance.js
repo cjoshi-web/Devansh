@@ -382,7 +382,63 @@ export const ICON_PACKS = [
   { id: 'blueprint_cad', name: 'Blueprint CAD', subtitle: 'Technical wireframe & dashed frames' },
 ];
 
+export const RENDER_MODE_OPTIONS = [
+  {
+    id: 'lightweight',
+    label: 'Lightweight',
+    description: 'TradingView Lightweight Charts (Default) · Pure Canvas engine',
+  },
+  {
+    id: 'hybrid',
+    label: 'Hybrid Canvas',
+    description: 'Lightweight Charts + Custom Canvas Candlestick & Indicator Overlays',
+  },
+  {
+    id: 'hd_crisp',
+    label: 'HD Crisp',
+    description: 'High-DPI retina canvas precision rendering with sharp antialiasing',
+  },
+  {
+    id: 'canvas',
+    label: 'Pure Canvas',
+    description: 'Full custom high-performance canvas rendering pipeline',
+  },
+  {
+    id: 'neon_studio',
+    label: 'Neon Studio',
+    description: 'Cyberpunk neon glow studio renderer with holographic depth',
+  },
+];
+
+export function normalizeRenderMode(mode) {
+  return RENDER_MODE_OPTIONS.some((m) => m.id === mode) ? mode : 'lightweight';
+}
+
+export function resolveRenderProfile(appCfg = {}) {
+  const mode = normalizeRenderMode(appCfg.renderMode);
+  const rawCandle = appCfg.candleStyle || 'classic';
+  const rawIndicator = appCfg.indicatorStyle || 'classic';
+  const isCanvasMode = mode === 'canvas' || mode === 'neon_studio';
+  const isHybrid = mode === 'hybrid';
+  const isHdCrisp = mode === 'hd_crisp';
+  const isLightweight = mode === 'lightweight';
+
+  return {
+    mode,
+    isLightweight,
+    isAltEngine: false,
+    useCanvasCandles:
+      isCanvasMode || (isHybrid && rawCandle !== 'classic') || (isHdCrisp && rawCandle !== 'classic'),
+    useCanvasIndicators:
+      isCanvasMode || (isHybrid && rawIndicator !== 'classic') || (isHdCrisp && rawIndicator !== 'classic'),
+    candleStyle: isCanvasMode && rawCandle === 'classic' ? 'glossy' : rawCandle,
+    indicatorStyle: isCanvasMode && rawIndicator === 'classic' ? 'aurora_mist' : rawIndicator,
+    disableGlow: mode === 'lightweight' && rawCandle === 'classic' && rawIndicator === 'classic',
+  };
+}
+
 export const DEFAULT_APPEARANCE = {
+  renderMode: 'lightweight',       // 'lightweight' | 'hybrid' | 'hd_crisp' | 'canvas' | 'neon_studio'
   theme: 'dark',
   uiStyle: 'aurora_mesh',
   iconPack: 'precision_pro',
@@ -412,7 +468,9 @@ export function loadSavedAppearance() {
       return { ...DEFAULT_APPEARANCE };
     }
     const parsed = JSON.parse(raw);
-    return { ...DEFAULT_APPEARANCE, ...(parsed || {}) };
+    const merged = { ...DEFAULT_APPEARANCE, ...(parsed || {}) };
+    merged.renderMode = normalizeRenderMode(merged.renderMode);
+    return merged;
   } catch {
     return { ...DEFAULT_APPEARANCE };
   }

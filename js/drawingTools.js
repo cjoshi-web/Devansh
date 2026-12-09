@@ -249,9 +249,9 @@ class DrawingToolsPrimitive {
         zOrder: () => 'top',
         renderer: () => ({
           draw: (target) => {
-            if (!manager.drawingsVisible) return;
-            const list = manager.getRenderList();
-            if (list.length === 0) return;
+            const list = manager.drawingsVisible ? manager.getRenderList() : [];
+            const reticle = manager.getPlacementReticle?.() || null;
+            if (list.length === 0 && !reticle) return;
 
             target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
               const timeScale = chart.timeScale();
@@ -263,6 +263,10 @@ class DrawingToolsPrimitive {
                 const isSelected = item.id === manager.selectedId;
                 const isHovered = item.id === manager.hoveredId;
                 this._renderDrawing(ctx, timeScale, series, W, H, item, isSelected, isHovered);
+              }
+
+              if (reticle) {
+                this._renderPlacementReticle(ctx, timeScale, series, W, H, reticle);
               }
             });
           },
@@ -277,6 +281,68 @@ class DrawingToolsPrimitive {
     const y = series.priceToCoordinate(pt.price);
     if (x == null || y == null || !Number.isFinite(x) || !Number.isFinite(y)) return null;
     return { x, y };
+  }
+
+  _renderPlacementReticle(ctx, timeScale, series, W, H, reticle) {
+    const snappedPx = reticle.anchor ? this._toPx(timeScale, series, reticle.anchor) : null;
+    const hx = snappedPx ? snappedPx.x : reticle.x;
+    const hy = snappedPx ? snappedPx.y : reticle.y;
+    if (!Number.isFinite(hx) || !Number.isFinite(hy)) return;
+
+    const { isDark, accentColor } = this._manager.getThemeColors();
+    const guideCol = accentColor || '#2962ff';
+
+    ctx.save();
+
+    // 1. Vertical & Horizontal Dashed Guide Crosshair Lines
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    ctx.lineWidth = 1.15;
+    ctx.strokeStyle = withAlpha(guideCol, isDark ? 0.72 : 0.68);
+    ctx.beginPath();
+    ctx.moveTo(hx, 0);
+    ctx.lineTo(hx, H);
+    ctx.moveTo(0, hy);
+    ctx.lineTo(W, hy);
+    ctx.stroke();
+
+    // Extra subtle preview emphasis for full-width line or right-ray before first click
+    if (reticle.showRayPreview) {
+      ctx.setLineDash([]);
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = withAlpha(guideCol, 0.55);
+      ctx.beginPath();
+      ctx.moveTo(reticle.tool === 'horizontal_line' ? 0 : hx, hy);
+      ctx.lineTo(W, hy);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 2. TradingView-style Center Target Dot + Halo Ring
+    ctx.beginPath();
+    ctx.arc(hx, hy, 9, 0, Math.PI * 2);
+    ctx.fillStyle = withAlpha(guideCol, 0.18);
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(hx, hy, 4.6, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = guideCol;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(hx, hy, 1.9, 0, Math.PI * 2);
+    ctx.fillStyle = guideCol;
+    ctx.fill();
+
+    // 3. Live Price Pill on Right Edge
+    if (reticle.anchor && Number.isFinite(reticle.anchor.price)) {
+      drawPillLabel(ctx, formatNum(reticle.anchor.price), W - 6, hy, guideCol, '#ffffff', 'right');
+    }
+
+    ctx.restore();
   }
 
   _renderDrawing(ctx, timeScale, series, W, H, d, isSelected, isHovered) {
@@ -743,6 +809,11 @@ export function createDrawingManager({
   let transientMeasure = null;
   let draft = null; // In-progress multi-click drawing
   let dragState = null; // Active move/resize drag in cursor mode
+  let placementReticle = null; // Pre-click crosshair + center dot while drawing tool is active
+  let lastPointerLocal = null; // Last known cursor position over chart container
+  let touchAimConfirmed = false; // Touch: true once user has moved/tapped to position target dot
+  let touchDragCtx = null; // Active touch/pen gesture tracking for aim vs confirm tap
+  let mouseMovedSinceTool = false; // Mouse: true once cursor moves on chart after selecting tool
   let scrollLocked = false;
   let globalFibSettings = loadSavedFibSettings();
 
@@ -758,6 +829,10 @@ export function createDrawingManager({
     },
     getFibDefaults() {
       return globalFibSettings;
+    },
+    getPlacementReticle() {
+      if (activeTool === 'cursor' || dragState) return null;
+      return placementReticle;
     },
     getRenderList() {
       const list = [...getCurrentDrawings()];
@@ -1135,17 +1210,25 @@ export function createDrawingManager({
     }
 
     const label = TOOL_LABELS[activeTool] || activeTool;
-    let hint = 'Click on chart to place';
+    let hint = 'Slide to move dot · Tap/Click to plot';
     if (activeTool === 'measure' || activeTool === 'rectangle' || activeTool === 'fib_retracement') {
-      hint = draft ? 'Click second point to finish' : 'Click & drag or click 2 points';
+      hint = draft
+        ? 'Slide to size Point 2 · Tap or Finish Plot'
+        : 'Slide anywhere to aim dot · Tap or Plot Here';
     } else if (activeTool === 'parallel_channel') {
-      if (!draft) hint = 'Step 1/3: Click start of trendline';
-      else if (draft._step === 2) hint = 'Step 2/3: Click end of trendline';
-      else if (draft._step === 3) hint = 'Step 3/3: Click channel width';
+      if (!draft) {
+        hint = 'Step 1/3 · Slide to aim dot · Tap or Plot Here';
+      } else if (draft._step === 2) {
+        hint = 'Step 2/3 · Slide to aim end · Tap or Set Point 2';
+      } else if (draft._step === 3) {
+        hint = 'Step 3/3 · Slide channel width · Tap or Finish Plot';
+      }
     } else if (activeTool === 'long_position' || activeTool === 'short_position') {
-      hint = draft ? 'Drag to resize, release to place' : 'Tap to place or drag to size freely';
+      hint = draft
+        ? 'Drag to resize, release to place'
+        : 'Slide anywhere to aim dot · Tap or Plot Here';
     } else if (activeTool === 'horizontal_ray' || activeTool === 'horizontal_line') {
-      hint = 'Click price level on chart';
+      hint = 'Slide anywhere to aim level · Tap or Plot Here';
     }
 
     statusPillEl.innerHTML = '';
@@ -1155,6 +1238,27 @@ export function createDrawingManager({
     txt.textContent = `${label} · ${hint}`;
     statusPillEl.appendChild(dot);
     statusPillEl.appendChild(txt);
+
+    if (placementReticle?.anchor) {
+      const plotBtn = document.createElement('button');
+      plotBtn.type = 'button';
+      plotBtn.className = 'draw-status-confirm';
+      plotBtn.textContent = !draft
+        ? 'Plot Here'
+        : draft.type === 'parallel_channel' && draft._step === 2
+          ? 'Set Point 2'
+          : 'Finish Plot';
+      plotBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!placementReticle?.anchor) return;
+        placeOrAdvanceAtAnchor(placementReticle.anchor, {
+          fromConfirmButton: true,
+          x: placementReticle.x,
+          y: placementReticle.y,
+        });
+      });
+      statusPillEl.appendChild(plotBtn);
+    }
 
     if (activeTool === 'fib_retracement') {
       const fibSetBtn = document.createElement('button');
@@ -1172,7 +1276,10 @@ export function createDrawingManager({
     escBtn.type = 'button';
     escBtn.className = 'draw-status-cancel';
     escBtn.textContent = 'Esc';
-    escBtn.addEventListener('click', () => setActiveTool('cursor'));
+    escBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setActiveTool('cursor');
+    });
 
     statusPillEl.appendChild(escBtn);
     statusPillEl.classList.remove('hidden');
@@ -1588,12 +1695,60 @@ export function createDrawingManager({
     selectionBarEl.classList.remove('hidden');
   }
 
+  function getDefaultCenterCoords() {
+    const rect = container?.getBoundingClientRect?.();
+    if (!rect || rect.width < 24 || rect.height < 24) return null;
+    return {
+      x: Math.round(rect.width * 0.46),
+      y: Math.round(rect.height * 0.46),
+    };
+  }
+
+  function setReticleAtLocal(x, y) {
+    const anchor = pixelToAnchor(x, y);
+    if (!anchor) return false;
+    const hadReticle = Boolean(placementReticle);
+    placementReticle = {
+      x,
+      y,
+      anchor,
+      tool: activeTool,
+      showRayPreview: !draft && (activeTool === 'horizontal_line' || activeTool === 'horizontal_ray'),
+    };
+    if (!hadReticle) updateStatusPill();
+    return true;
+  }
+
+  function spawnInitialReticle() {
+    if (activeTool === 'cursor') {
+      placementReticle = null;
+      return;
+    }
+    const target = lastPointerLocal || getDefaultCenterCoords();
+    if (!target || !setReticleAtLocal(target.x, target.y)) {
+      requestAnimationFrame(() => {
+        if (activeTool === 'cursor' || placementReticle) return;
+        const fallback = getDefaultCenterCoords();
+        if (fallback && setReticleAtLocal(fallback.x, fallback.y)) {
+          updateStatusPill();
+          primitive.requestRedraw();
+        }
+      });
+    }
+  }
+
   function setActiveTool(tool) {
     activeTool = tool || 'cursor';
     draft = null;
-    if (activeTool !== 'cursor') {
+    touchAimConfirmed = false;
+    touchDragCtx = null;
+    mouseMovedSinceTool = false;
+    if (activeTool === 'cursor') {
+      placementReticle = null;
+    } else {
       selectedId = null;
       updateSelectionBar();
+      spawnInitialReticle();
     }
     if (container) {
       container.style.cursor = activeTool === 'cursor' ? '' : 'crosshair';
@@ -1630,6 +1785,7 @@ export function createDrawingManager({
     drawingsByCtx[key] = [];
     transientMeasure = null;
     draft = null;
+    placementReticle = null;
     selectedId = null;
     persistDrawings();
     updateSelectionBar();
@@ -1805,6 +1961,195 @@ export function createDrawingManager({
     }
   }
 
+  function updateDraftPreviewAtAnchor(anchor, x = null, y = null) {
+    if (!draft || !anchor) return;
+    if (draft.type === 'horizontal_ray') {
+      draft.p1 = anchor;
+    } else if (draft.type === 'long_position' || draft.type === 'short_position') {
+      const dragDist =
+        x != null && y != null
+          ? Math.hypot(x - (draft._downX ?? x), y - (draft._downY ?? y))
+          : 0;
+      if (dragDist > 8) {
+        draft._hasDragged = true;
+        const isLong = draft.type === 'long_position';
+        const minTick = Math.max(1e-6, Math.abs(draft.p1.price) * 1e-6);
+        draft.p2 = {
+          logical: Math.abs(anchor.logical - draft.p1.logical) >= 0.5 ? anchor.logical : draft.p1.logical + 6,
+          price: draft.p1.price,
+        };
+        if (isLong) {
+          if (anchor.price >= draft.p1.price) {
+            draft.targetPrice = Math.max(draft.p1.price + minTick, anchor.price);
+          } else {
+            draft.stopPrice = Math.min(draft.p1.price - minTick, anchor.price);
+          }
+        } else {
+          if (anchor.price <= draft.p1.price) {
+            draft.targetPrice = Math.min(draft.p1.price - minTick, anchor.price);
+          } else {
+            draft.stopPrice = Math.max(draft.p1.price + minTick, anchor.price);
+          }
+        }
+      }
+    } else if (draft.type === 'parallel_channel') {
+      if (draft._step === 2) {
+        draft.p2 = anchor;
+      } else if (draft._step === 3) {
+        const dl = draft.p2.logical - draft.p1.logical;
+        const t = Math.abs(dl) > 1e-4 ? (anchor.logical - draft.p1.logical) / dl : 0;
+        const linePrice = draft.p1.price + t * (draft.p2.price - draft.p1.price);
+        draft.offsetPrice = anchor.price - linePrice;
+      }
+    } else {
+      draft.p2 = anchor;
+    }
+  }
+
+  function cleanFinishedDraft(d) {
+    const finished = { ...d };
+    delete finished._step;
+    delete finished._downX;
+    delete finished._downY;
+    delete finished._hasDragged;
+    delete finished._isPreview;
+    delete finished._touchStepReady;
+    return finished;
+  }
+
+  function placeOrAdvanceAtAnchor(anchor, opts = {}) {
+    if (!anchor || activeTool === 'cursor') return false;
+    const x = opts.x ?? placementReticle?.x ?? null;
+    const y = opts.y ?? placementReticle?.y ?? null;
+    const immediateOneTap = Boolean(opts.fromTouchConfirm || opts.fromConfirmButton);
+
+    if (activeTool === 'horizontal_line') {
+      commitDrawing({
+        id: uid(),
+        type: 'horizontal_line',
+        p1: anchor,
+        color: '#2962ff',
+      });
+      return true;
+    }
+
+    if (activeTool === 'horizontal_ray') {
+      if (immediateOneTap) {
+        commitDrawing({
+          id: uid(),
+          type: 'horizontal_ray',
+          p1: anchor,
+          color: '#06b6d4',
+        });
+      } else {
+        draft = {
+          id: uid(),
+          type: 'horizontal_ray',
+          p1: anchor,
+          color: '#06b6d4',
+          _downX: x,
+          _downY: y,
+        };
+        primitive.requestRedraw();
+      }
+      return true;
+    }
+
+    if (activeTool === 'long_position' || activeTool === 'short_position') {
+      const isLong = activeTool === 'long_position';
+      const unit = getDefaultUnitPrice(anchor.price);
+      const posObj = {
+        id: uid(),
+        type: activeTool,
+        p1: anchor,
+        p2: { logical: anchor.logical + 14, price: anchor.price },
+        targetPrice: isLong ? anchor.price + unit * 2 : anchor.price - unit * 2,
+        stopPrice: isLong ? anchor.price - unit : anchor.price + unit,
+      };
+      if (immediateOneTap) {
+        commitDrawing(posObj);
+      } else {
+        draft = {
+          ...posObj,
+          _downX: x,
+          _downY: y,
+          _hasDragged: false,
+        };
+        updateStatusPill();
+        primitive.requestRedraw();
+      }
+      return true;
+    }
+
+    if (
+      activeTool === 'measure' ||
+      activeTool === 'rectangle' ||
+      activeTool === 'fib_retracement'
+    ) {
+      if (!draft) {
+        transientMeasure = null;
+        draft = {
+          id: uid(),
+          type: activeTool,
+          p1: anchor,
+          p2: anchor,
+          color: activeTool === 'rectangle' ? '#2962ff' : '#06b6d4',
+          ...(activeTool === 'fib_retracement'
+            ? { fibSettings: cloneFibSettings(globalFibSettings) }
+            : {}),
+          _downX: x,
+          _downY: y,
+          _touchStepReady: false,
+        };
+        if (placementReticle) placementReticle.showRayPreview = false;
+        updateStatusPill();
+        primitive.requestRedraw();
+      } else {
+        draft.p2 = anchor;
+        const finished = cleanFinishedDraft(draft);
+        draft = null;
+        commitDrawing(finished);
+      }
+      return true;
+    }
+
+    if (activeTool === 'parallel_channel') {
+      if (!draft) {
+        draft = {
+          id: uid(),
+          type: 'parallel_channel',
+          p1: anchor,
+          p2: anchor,
+          offsetPrice: 0,
+          color: '#2962ff',
+          _step: 2,
+          _downX: x,
+          _downY: y,
+          _touchStepReady: false,
+        };
+        updateStatusPill();
+        primitive.requestRedraw();
+      } else if (draft._step === 2) {
+        draft.p2 = anchor;
+        draft._step = 3;
+        draft._touchStepReady = false;
+        updateStatusPill();
+        primitive.requestRedraw();
+      } else if (draft._step === 3) {
+        const dl = draft.p2.logical - draft.p1.logical;
+        const t = Math.abs(dl) > 1e-4 ? (anchor.logical - draft.p1.logical) / dl : 0;
+        const linePrice = draft.p1.price + t * (draft.p2.price - draft.p1.price);
+        draft.offsetPrice = anchor.price - linePrice;
+        const finished = cleanFinishedDraft(draft);
+        draft = null;
+        commitDrawing(finished);
+      }
+      return true;
+    }
+
+    return false;
+  }
+
   function handlePointerDown(e) {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     if (!getChart?.() || !getSeries?.()) return;
@@ -1824,116 +2169,36 @@ export function createDrawingManager({
       if (container) container.style.touchAction = 'none';
       tryCapturePointer(e.pointerId);
 
-      if (activeTool === 'horizontal_line') {
-        commitDrawing({
-          id: uid(),
-          type: 'horizontal_line',
-          p1: anchor,
-          color: '#2962ff',
-        });
+      // Touch / Pen: Relative trackpad movement from wherever the target dot currently sits (never jumps under finger!)
+      if (e.pointerType !== 'mouse') {
+        if (!placementReticle) {
+          spawnInitialReticle();
+        }
+        touchDragCtx = {
+          pointerId: e.pointerId,
+          downX: x,
+          downY: y,
+          baseReticleX: placementReticle?.x ?? x,
+          baseReticleY: placementReticle?.y ?? y,
+          maxDist: 0,
+          hadDraftAtDown: Boolean(draft),
+        };
         return;
       }
 
-      if (activeTool === 'horizontal_ray') {
-        draft = {
-          id: uid(),
-          type: 'horizontal_ray',
-          p1: anchor,
-          color: '#06b6d4',
-          _downX: x,
-          _downY: y,
-        };
-        primitive.requestRedraw();
-        return;
-      }
-
-      if (activeTool === 'long_position' || activeTool === 'short_position') {
-        const isLong = activeTool === 'long_position';
-        const unit = getDefaultUnitPrice(anchor.price);
-        draft = {
-          id: uid(),
-          type: activeTool,
-          p1: anchor,
-          p2: { logical: anchor.logical + 14, price: anchor.price },
-          targetPrice: isLong ? anchor.price + unit * 2 : anchor.price - unit * 2,
-          stopPrice: isLong ? anchor.price - unit : anchor.price + unit,
-          _downX: x,
-          _downY: y,
-          _hasDragged: false,
-        };
+      // Desktop Mouse: if user clicked before moving mouse onto chart, position reticle first!
+      if (!mouseMovedSinceTool && !draft) {
+        setReticleAtLocal(x, y);
+        mouseMovedSinceTool = true;
         updateStatusPill();
         primitive.requestRedraw();
         return;
       }
 
-      if (
-        activeTool === 'measure' ||
-        activeTool === 'rectangle' ||
-        activeTool === 'fib_retracement'
-      ) {
-        if (!draft) {
-          transientMeasure = null;
-          draft = {
-            id: uid(),
-            type: activeTool,
-            p1: anchor,
-            p2: anchor,
-            color: activeTool === 'rectangle' ? '#2962ff' : '#06b6d4',
-            ...(activeTool === 'fib_retracement'
-              ? { fibSettings: cloneFibSettings(globalFibSettings) }
-              : {}),
-            _downX: x,
-            _downY: y,
-          };
-          updateStatusPill();
-          primitive.requestRedraw();
-        } else {
-          draft.p2 = anchor;
-          const finished = { ...draft };
-          delete finished._downX;
-          delete finished._downY;
-          delete finished._isPreview;
-          draft = null;
-          commitDrawing(finished);
-        }
-        return;
-      }
-
-      if (activeTool === 'parallel_channel') {
-        if (!draft) {
-          draft = {
-            id: uid(),
-            type: 'parallel_channel',
-            p1: anchor,
-            p2: anchor,
-            offsetPrice: 0,
-            color: '#2962ff',
-            _step: 2,
-            _downX: x,
-            _downY: y,
-          };
-          updateStatusPill();
-          primitive.requestRedraw();
-        } else if (draft._step === 2) {
-          draft.p2 = anchor;
-          draft._step = 3;
-          updateStatusPill();
-          primitive.requestRedraw();
-        } else if (draft._step === 3) {
-          const dl = draft.p2.logical - draft.p1.logical;
-          const t = Math.abs(dl) > 1e-4 ? (anchor.logical - draft.p1.logical) / dl : 0;
-          const linePrice = draft.p1.price + t * (draft.p2.price - draft.p1.price);
-          draft.offsetPrice = anchor.price - linePrice;
-          const finished = { ...draft };
-          delete finished._step;
-          delete finished._downX;
-          delete finished._downY;
-          delete finished._isPreview;
-          draft = null;
-          commitDrawing(finished);
-        }
-        return;
-      }
+      const plotAnchor = placementReticle?.anchor || anchor;
+      const plotX = placementReticle?.x ?? x;
+      const plotY = placementReticle?.y ?? y;
+      placeOrAdvanceAtAnchor(plotAnchor, { x: plotX, y: plotY });
       return;
     }
 
@@ -1973,6 +2238,13 @@ export function createDrawingManager({
   function handlePointerMove(e) {
     if (!getChart?.() || !getSeries?.()) return;
     const { x, y } = getLocalCoords(e.clientX, e.clientY);
+    if (e.pointerType === 'mouse') {
+      const prev = lastPointerLocal;
+      lastPointerLocal = { x, y };
+      if (activeTool !== 'cursor' && (!prev || Math.hypot(x - prev.x, y - prev.y) >= 1.5)) {
+        mouseMovedSinceTool = true;
+      }
+    }
     const anchor = pixelToAnchor(x, y);
 
     if (dragState && anchor) {
@@ -2062,47 +2334,40 @@ export function createDrawingManager({
       return;
     }
 
-    if (draft && anchor) {
-      if (draft.type === 'horizontal_ray') {
-        draft.p1 = anchor;
-      } else if (draft.type === 'long_position' || draft.type === 'short_position') {
-        const dragDist = Math.hypot(x - (draft._downX ?? x), y - (draft._downY ?? y));
-        if (dragDist > 8) {
-          draft._hasDragged = true;
-          const isLong = draft.type === 'long_position';
-          const minTick = Math.max(1e-6, Math.abs(draft.p1.price) * 1e-6);
-          draft.p2 = {
-            logical: Math.abs(anchor.logical - draft.p1.logical) >= 0.5 ? anchor.logical : draft.p1.logical + 6,
-            price: draft.p1.price,
-          };
-          if (isLong) {
-            if (anchor.price >= draft.p1.price) {
-              draft.targetPrice = Math.max(draft.p1.price + minTick, anchor.price);
-            } else {
-              draft.stopPrice = Math.min(draft.p1.price - minTick, anchor.price);
-            }
-          } else {
-            if (anchor.price <= draft.p1.price) {
-              draft.targetPrice = Math.min(draft.p1.price - minTick, anchor.price);
-            } else {
-              draft.stopPrice = Math.max(draft.p1.price + minTick, anchor.price);
-            }
-          }
-        }
-      } else if (draft.type === 'parallel_channel') {
-        if (draft._step === 2) {
-          draft.p2 = anchor;
-        } else if (draft._step === 3) {
-          const dl = draft.p2.logical - draft.p1.logical;
-          const t = Math.abs(dl) > 1e-4 ? (anchor.logical - draft.p1.logical) / dl : 0;
-          const linePrice = draft.p1.price + t * (draft.p2.price - draft.p1.price);
-          draft.offsetPrice = anchor.price - linePrice;
-        }
-      } else {
-        draft.p2 = anchor;
+    // Touch / Pen relative trackpad move: slide anywhere on screen to move the target dot by delta
+    if (e.pointerType !== 'mouse' && touchDragCtx && e.pointerId === touchDragCtx.pointerId) {
+      const dx = x - touchDragCtx.downX;
+      const dy = y - touchDragCtx.downY;
+      const dist = Math.hypot(dx, dy);
+      touchDragCtx.maxDist = Math.max(touchDragCtx.maxDist, dist);
+      if (touchDragCtx.maxDist <= 4) return;
+
+      const rect = container?.getBoundingClientRect?.();
+      const maxW = Math.max(40, (rect?.width || 800) - 6);
+      const maxH = Math.max(40, (rect?.height || 500) - 6);
+      const nextX = Math.max(6, Math.min(maxW, touchDragCtx.baseReticleX + dx));
+      const nextY = Math.max(6, Math.min(maxH, touchDragCtx.baseReticleY + dy));
+      if (setReticleAtLocal(nextX, nextY) && draft && placementReticle?.anchor) {
+        updateDraftPreviewAtAnchor(placementReticle.anchor, nextX, nextY);
       }
       primitive.requestRedraw();
       return;
+    }
+
+    if (activeTool !== 'cursor') {
+      if (e.pointerType !== 'mouse') return;
+      if (anchor) {
+        setReticleAtLocal(x, y);
+      }
+      if (draft && anchor) {
+        updateDraftPreviewAtAnchor(anchor, x, y);
+      }
+      primitive.requestRedraw();
+      return;
+    }
+
+    if (placementReticle) {
+      placementReticle = null;
     }
 
     if (activeTool === 'cursor' && e.pointerType === 'mouse') {
@@ -2138,11 +2403,40 @@ export function createDrawingManager({
       return;
     }
 
+    // Touch / Pen Relative Aim & Tap-Confirm Completion
+    if (e && e.pointerType !== 'mouse' && touchDragCtx && activeTool !== 'cursor') {
+      const ctx = touchDragCtx;
+      touchDragCtx = null;
+
+      if (ctx.maxDist > 7) {
+        // User slid finger anywhere on screen to aim the dot: keep dot locked there without plotting
+        if (draft) {
+          draft._touchStepReady = true;
+        } else {
+          touchAimConfirmed = true;
+        }
+        updateStatusPill();
+        primitive.requestRedraw();
+        setChartScrollEnabled(true);
+        return;
+      }
+
+      // Clean tap: plot right at the currently aimed target dot (never jumps to finger tap coordinates)
+      const plotAnchor = placementReticle?.anchor;
+      if (plotAnchor) {
+        touchAimConfirmed = false;
+        placeOrAdvanceAtAnchor(plotAnchor, {
+          fromTouchConfirm: true,
+          x: placementReticle.x,
+          y: placementReticle.y,
+        });
+      }
+      setChartScrollEnabled(true);
+      return;
+    }
+
     if (draft && draft.type === 'horizontal_ray') {
-      const finished = { ...draft };
-      delete finished._downX;
-      delete finished._downY;
-      delete finished._isPreview;
+      const finished = cleanFinishedDraft(draft);
       draft = null;
       commitDrawing(finished);
       setChartScrollEnabled(true);
@@ -2150,7 +2444,7 @@ export function createDrawingManager({
     }
 
     if (draft && (draft.type === 'long_position' || draft.type === 'short_position')) {
-      const finished = { ...draft };
+      const finished = cleanFinishedDraft(draft);
       // Normalize left->right logical points so p1 is always left anchor & p2 is right edge
       if (finished.p2.logical < finished.p1.logical) {
         const minL = finished.p2.logical;
@@ -2158,17 +2452,13 @@ export function createDrawingManager({
         finished.p1 = { ...finished.p1, logical: minL };
         finished.p2 = { ...finished.p2, logical: Math.max(minL + 2, maxL) };
       }
-      delete finished._downX;
-      delete finished._downY;
-      delete finished._hasDragged;
-      delete finished._isPreview;
       draft = null;
       commitDrawing(finished);
       setChartScrollEnabled(true);
       return;
     }
 
-    // Support drag-to-draw in addition to 2-click placement
+    // Desktop Mouse: Support drag-to-draw in addition to 2-click placement
     if (
       draft &&
       (draft.type === 'measure' || draft.type === 'rectangle' || draft.type === 'fib_retracement') &&
@@ -2180,10 +2470,7 @@ export function createDrawingManager({
       if (dragDist > 10) {
         const anchor = pixelToAnchor(x, y);
         if (anchor) draft.p2 = anchor;
-        const finished = { ...draft };
-        delete finished._downX;
-        delete finished._downY;
-        delete finished._isPreview;
+        const finished = cleanFinishedDraft(draft);
         draft = null;
         commitDrawing(finished);
         setChartScrollEnabled(true);
@@ -2234,6 +2521,7 @@ export function createDrawingManager({
     if (e.key === 'Escape') {
       if (draft) {
         draft = null;
+        touchAimConfirmed = false;
         updateStatusPill();
         primitive.requestRedraw();
         return;
@@ -2281,6 +2569,14 @@ export function createDrawingManager({
     }
   }
 
+  function handlePointerLeave() {
+    lastPointerLocal = null;
+    if (activeTool === 'cursor' && placementReticle) {
+      placementReticle = null;
+      primitive.requestRedraw();
+    }
+  }
+
   buildToolbarDOM();
   container?.addEventListener('touchstart', handleTouchStartCapture, { capture: true, passive: true });
   container?.addEventListener('touchmove', handleTouchMoveCapture, { capture: true, passive: false });
@@ -2288,6 +2584,7 @@ export function createDrawingManager({
   container?.addEventListener('touchcancel', handleTouchEndCapture, { capture: true, passive: true });
   container?.addEventListener('pointerdown', handlePointerDown, { capture: true });
   container?.addEventListener('pointermove', handlePointerMove, { capture: true });
+  container?.addEventListener('pointerleave', handlePointerLeave);
   container?.addEventListener('dblclick', handleDblClick, { capture: true });
   window.addEventListener('pointerup', handlePointerUp);
   window.addEventListener('pointercancel', handlePointerUp);
@@ -2299,6 +2596,14 @@ export function createDrawingManager({
       selectedId = null;
       transientMeasure = null;
       draft = null;
+      touchAimConfirmed = false;
+      touchDragCtx = null;
+      mouseMovedSinceTool = false;
+      if (activeTool !== 'cursor') {
+        spawnInitialReticle();
+      } else {
+        placementReticle = null;
+      }
       updateSelectionBar();
       updateStatusPill();
       primitive.requestRedraw();

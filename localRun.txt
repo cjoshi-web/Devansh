@@ -1,0 +1,17 @@
+Run Project On Local PC With Full Privacy 
+
+* Project Download:
+        AI Studio mathi aakho project ZIP download karine tamara desktop par ek folder ma extract (unzip) kari do.
+
+* Node.js Install (1 var j):
+    Tamara PC par Node.js (nodejs.org mathi LTS version) install hovu joiye.
+
+* Run Code:
+    E folder ne terminal (Command Prompt / VS Code terminal) ma open karo.
+    Ek vaar command nakho: npm install (aeno matlab badhi dependencies aapej download thai jase).
+    Pachi command nakho: npm run dev (ke npm start).
+    Bas aatlu karta j tamaro local server chalu thai jase ane browser ma http://localhost:3000 par tamari aakhi app original data sathe private rite run thava lagse!
+    Bolo, aa ekdam simple ane seedhi method che ne? (Ane dhyan rakhjo, tamari instruction mutjab hu aama haji code ma kai pan change nthi karto, khali steps samjhavu chu).
+
+
+    

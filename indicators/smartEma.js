@@ -188,7 +188,7 @@ export const smartEmaIndicator = {
             lineWidth,
             lineType: 0,
             lastValueVisible: false,
-            data: [{ time: bar.time, value: val }],
+            data: [],
           };
           activeDir = dir;
         }

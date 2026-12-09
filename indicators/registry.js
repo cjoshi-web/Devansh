@@ -18,6 +18,7 @@ import { supertrendIndicator } from './supertrend.js';
 import { renkoSupertrendIndicator } from './renkoSupertrend.js';
 import { ema200ChannelIndicator } from './ema200Channel.js';
 import { smartEmaIndicator } from './smartEma.js';
+import { renkoEmaIndicator } from './renkoEma.js';
 import { redBarIndicator } from './redBar.js';
 import { redBarBiasIndicator } from './redBarBias.js';
 import { ema10SmartCloudIndicator } from './ema10SmartCloud.js';
@@ -27,6 +28,7 @@ import { keepItSimpleOldIndicator } from './keepItSimpleOld.js';
 import { rsi50StepLineIndicator } from './rsi50StepLine.js';
 import { smoothingSupertrendIndicator } from './smoothingSupertrend.js';
 import { swingHighwayIndicator } from './swingHighway.js';
+import { resolveRenderProfile } from '../js/appearance.js';
 
 export const AVAILABLE_INDICATORS = [
   eliteShikharIndicator,
@@ -37,6 +39,7 @@ export const AVAILABLE_INDICATORS = [
   redBarIndicator,
   redBarBiasIndicator,
   smartEmaIndicator,
+  renkoEmaIndicator,
   ema200ChannelIndicator,
   renkoSupertrendIndicator,
   smoothingSupertrendIndicator,
@@ -242,6 +245,7 @@ export class CandleStylePrimitive {
               const barW = Math.max(1.5, Math.min(260, estSpacing * widthRatio));
               const halfW = barW / 2;
 
+              const isHdCrisp = style === 'hd_crisp';
               const isGlossy = style === 'glossy';
               const isGradient = style === 'gradient';
               const isNeon = style === 'neon';
@@ -258,12 +262,14 @@ export class CandleStylePrimitive {
               const isDualCore = style === 'dual_core';
 
               let radius = Math.min(4, barW * 0.22);
-              if (isGradient || isMetal || isCyberScan) radius = Math.min(2.5, barW * 0.16);
+              if (isHdCrisp) radius = Math.min(1.6, barW * 0.14);
+              else if (isGradient || isMetal || isCyberScan) radius = Math.min(2.5, barW * 0.16);
               else if (isBevel || isBrutal || isCrystal) radius = 1.4;
               else if (isPill || isVelvet) radius = Math.min(halfW, 7);
 
               const showWicks = Boolean(opts.showWicks) && !opts.isRenko;
               const showBorders =
+                isHdCrisp ||
                 isGlossy ||
                 isNeon ||
                 isHolo ||
@@ -835,7 +841,7 @@ export class CandleStylePrimitive {
                 }
 
                 ctx.save();
-                if ((isNeon || isOutlineGlow || isAuroraPrism) && barWidth >= 3.5) {
+                if ((isNeon || isOutlineGlow || isAuroraPrism) && !opts.disableGlow && !isHdCrisp && barWidth >= 3.5) {
                   ctx.shadowColor = colorWithAlpha(baseCol, isOutlineGlow ? 0.78 : 0.62);
                   ctx.shadowBlur = Math.min(13, barWidth * 1.05);
                 }
@@ -850,7 +856,7 @@ export class CandleStylePrimitive {
                 } else if (isBrutal) {
                   ctx.fillStyle = shiftColorRgb(baseCol, 14, 1);
                   ctx.fill();
-                } else if (style === 'classic') {
+                } else if (style === 'classic' || isHdCrisp) {
                   ctx.fillStyle = baseCol;
                   ctx.fill();
                 } else {
@@ -1763,13 +1769,18 @@ export class IndicatorManager {
     buildRenkoForIndicator,
     getCandlesForTimeframe,
     activeIndicators,
-    indicatorStyle = 'glossy_gradient',
+    indicatorStyle = 'classic',
+    renderMode = 'lightweight',
   }) {
     this.clearSeries(chart);
     if (!chart || !mainSeries || !Array.isArray(bars) || bars.length === 0) {
       if (mainSeries) mainSeries.setMarkers([]);
       return { barColors: null, dashboardData: null, matrixData: null, swingHighwayData: null, redBarBiasData: null };
     }
+
+    const renderProfile = resolveRenderProfile({ renderMode, indicatorStyle });
+    const isCanvasMode = renderProfile.useCanvasIndicators;
+    const effectiveStyle = renderProfile.indicatorStyle;
 
     const allMarkers = [];
     const allSignals = [];
@@ -1811,19 +1822,30 @@ export class IndicatorManager {
       this.computedResults.set(instanceKey, output);
 
       for (const line of output.lines || []) {
+        const cleanData = [];
+        for (const pt of line.data || []) {
+          if (!pt || pt.time == null || !Number.isFinite(pt.value)) continue;
+          const prev = cleanData[cleanData.length - 1];
+          if (prev && prev.time === pt.time) {
+            prev.value = pt.value;
+          } else if (!prev || pt.time > prev.time) {
+            cleanData.push({ time: pt.time, value: pt.value });
+          }
+        }
+        if (cleanData.length === 0) continue;
         const lineSeries = chart.addLineSeries({
           color: line.color,
-          lineWidth: indicatorStyle === 'minimal_hairline' ? 1 : (line.lineWidth || 2),
+          lineWidth: effectiveStyle === 'minimal_hairline' ? 1 : (line.lineWidth || 2),
           lineType: line.lineType ?? 0,
           lineStyle: line.lineStyle ?? 0,
           priceLineVisible: false,
           lastValueVisible: false,
           crosshairMarkerVisible: false,
         });
-        lineSeries.setData(line.data);
+        lineSeries.setData(cleanData);
         this.seriesRefs.push(lineSeries);
-        if (!line.disableAura) {
-          allLines.push(line);
+        if (isCanvasMode && !line.disableAura) {
+          allLines.push({ ...line, data: cleanData });
         }
       }
 
@@ -1840,7 +1862,7 @@ export class IndicatorManager {
       if (Array.isArray(output.markers)) {
         for (const m of output.markers) {
           const rawTxt = String(m.text || '').trim().toLowerCase();
-          if (rawTxt.includes('buy') || rawTxt.includes('sell') || rawTxt.includes('exit')) {
+          if (isCanvasMode && (rawTxt.includes('buy') || rawTxt.includes('sell') || rawTxt.includes('exit'))) {
             const isBuy = rawTxt.includes('buy');
             const isExit = rawTxt.includes('exit');
             const isBelow = isExit ? m.position === 'belowBar' : isBuy;
@@ -1899,7 +1921,7 @@ export class IndicatorManager {
       }
     }
 
-    const isStyledLines = indicatorStyle !== 'classic' && indicatorStyle !== 'minimal_hairline';
+    const isStyledLines = isCanvasMode && effectiveStyle !== 'classic' && effectiveStyle !== 'minimal_hairline';
     if (
       allZones.length > 0 ||
       allFills.length > 0 ||
@@ -1911,7 +1933,7 @@ export class IndicatorManager {
       (isStyledLines && allLines.length > 0)
     ) {
       this.primitive = new OverlayZonePrimitive();
-      this.primitive.setOverlays(allZones, allFills, allWicks, allVelocityBars, allLines, indicatorStyle, allSignals, allDots, allFloatingLabels);
+      this.primitive.setOverlays(allZones, allFills, allWicks, allVelocityBars, allLines, effectiveStyle, allSignals, allDots, allFloatingLabels);
       this.primitiveSeries = mainSeries;
       if (typeof mainSeries.attachPrimitive === 'function') {
         mainSeries.attachPrimitive(this.primitive);

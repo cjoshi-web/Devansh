@@ -21,6 +21,8 @@ import {
   INDICATOR_STYLES,
   LEGEND_STYLES,
   CANDLE_PRESETS,
+  RENDER_MODE_OPTIONS,
+  normalizeRenderMode,
   getThemeMeta,
 } from './appearance.js';
 import {
@@ -1327,7 +1329,11 @@ export function createUIController(callbacks) {
     function evalShowWhen(cond) {
       if (!cond) return true;
       const controller = inputRefs[cond.key];
-      const currentVal = controller ? controller.value : params[cond.key];
+      const currentVal = controller
+        ? controller.type === 'checkbox'
+          ? controller.checked
+          : controller.value
+        : params[cond.key];
       const baseMatch = Array.isArray(cond.in)
         ? cond.in.includes(currentVal)
         : cond.notEquals !== undefined
@@ -1459,10 +1465,12 @@ export function createUIController(callbacks) {
         const chk = document.createElement('input');
         chk.type = 'checkbox';
         chk.checked = Boolean(params[field.key]);
+        chk.addEventListener('change', syncConditionalFields);
         const span = document.createElement('span');
         span.textContent = field.label;
 
         inputRefs[field.key] = chk;
+        fieldWraps[field.key] = { wrap: lbl, showWhen: field.showWhen };
         lbl.appendChild(chk);
         lbl.appendChild(span);
         targetExtras.push(lbl);
@@ -3260,6 +3268,18 @@ export function createUIController(callbacks) {
         nameEl.textContent = isSmart
           ? `${def.shortName}${multiTag} (${len})`
           : `${def.shortName}${multiTag} (Normal · ${len})`;
+      } else if (instance.id === 'renko_ema') {
+        const maType = instance.params.maType || 'EMA';
+        const len = instance.params.length ?? 5;
+        const isRenko = instance.params.renkoBased !== false;
+        const tf = instance.params.timeframe || 'chart';
+        const tfPrefix = tf === 'chart' ? '' : `${formatTimeframeCode(tf)} · `;
+        if (isRenko) {
+          const renkoModeTag = resolveModeTag(instance.params);
+          nameEl.textContent = `${def.shortName}${multiTag} (${tfPrefix}${maType} ${len} · Renko ${renkoModeTag})`;
+        } else {
+          nameEl.textContent = `${def.shortName}${multiTag} (${tfPrefix}${maType} ${len} · Normal)`;
+        }
       } else if (instance.id === 'red_bar') {
         const up = instance.params.upperRatio ?? 0.56;
         const low = instance.params.lowerRatio ?? 0.44;
@@ -3382,6 +3402,25 @@ export function createUIController(callbacks) {
 
       const actions = document.createElement('span');
       actions.className = 'indicator-row-actions';
+
+      if (instance.id === 'renko_ema') {
+        const isRenkoMode = instance.params.renkoBased !== false;
+        const modeBtn = document.createElement('button');
+        modeBtn.type = 'button';
+        modeBtn.className = `legend-mode-toggle ${isRenkoMode ? 'is-renko' : 'is-normal'}`;
+        modeBtn.title = isRenkoMode
+          ? 'EMA Renko Based: ON (Click to switch to Normal EMA)'
+          : 'EMA Renko Based: OFF (Click to switch to Renko EMA)';
+        modeBtn.textContent = isRenkoMode ? 'EMA Renko Based: ON' : 'EMA Renko Based: OFF';
+        modeBtn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          callbacks.onUpdateIndicatorParams?.(instanceKey, {
+            ...instance.params,
+            renkoBased: !isRenkoMode,
+          });
+        });
+        actions.appendChild(modeBtn);
+      }
 
       const eyeBtn = document.createElement('button');
       eyeBtn.type = 'button';
@@ -3775,7 +3814,7 @@ export function createUIController(callbacks) {
 
     const candleStylesWrap = document.createElement('div');
     candleStylesWrap.className = 'candle-styles-grid';
-    const curCandleStyle = cfg.candleStyle || 'neon';
+    const curCandleStyle = cfg.candleStyle || 'classic';
     for (const cs of CANDLE_STYLES) {
       const b = document.createElement('button');
       b.type = 'button';
@@ -3786,7 +3825,12 @@ export function createUIController(callbacks) {
       txt.textContent = cs.label;
       b.appendChild(mini);
       b.appendChild(txt);
-      b.addEventListener('click', () => updateAndRefresh({ candleStyle: cs.id }));
+      b.addEventListener('click', () =>
+        updateAndRefresh({
+          candleStyle: cs.id,
+          ...(cs.id !== 'classic' ? { renderMode: 'canvas' } : {}),
+        })
+      );
       candleStylesWrap.appendChild(b);
     }
     candleSec.appendChild(candleStylesWrap);
@@ -3799,13 +3843,21 @@ export function createUIController(callbacks) {
 
     const indStylesWrap = document.createElement('div');
     indStylesWrap.className = 'candle-styles-grid';
-    const curIndStyle = cfg.indicatorStyle || 'aurora_mist';
+    const curIndStyle = cfg.indicatorStyle || 'classic';
     for (const is of INDICATOR_STYLES) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = `candle-style-chip ${curIndStyle === is.id ? 'active' : ''}`;
       b.textContent = is.label;
-      b.addEventListener('click', () => updateAndRefresh({ indicatorStyle: is.id }));
+      b.addEventListener('click', () => {
+        const curMode = normalizeRenderMode(cfg.renderMode);
+        const supportsCustomInd =
+          curMode === 'hybrid' || curMode === 'canvas' || curMode === 'neon_studio';
+        updateAndRefresh({
+          indicatorStyle: is.id,
+          ...(is.id !== 'classic' && !supportsCustomInd ? { renderMode: 'canvas' } : {}),
+        });
+      });
       indStylesWrap.appendChild(b);
     }
     candleSec.appendChild(indStylesWrap);
