@@ -52,7 +52,7 @@
             aria-label="Search stock or index symbol"
           >
             <span class="tv-icon" id="icon-search"></span>
-            <span id="topbar-symbol" class="tv-symbol-text">^NSEI</span>
+            <span id="topbar-symbol" class="tv-symbol-text">NIFTY 50</span>
             <span class="kbd-hint" aria-hidden="true">/</span>
             <span class="tv-icon tv-chevron" id="icon-symbol-chevron"></span>
           </button>
@@ -212,6 +212,17 @@
               aria-label="Toggle Light or Dark Theme"
             >
               <span class="tv-icon" id="icon-theme"></span>
+            </button>
+            <button
+              id="btn-mobile-more"
+              class="tv-btn tv-icon-only mobile-only-flex"
+              type="button"
+              title="More Options"
+              aria-label="More Options"
+              aria-haspopup="true"
+              aria-expanded="false"
+            >
+              <span class="tv-icon" id="icon-mobile-more"></span>
             </button>
           </div>
         </div>
@@ -480,6 +491,62 @@
       </div>
 
       <div id="layout-menu" class="tv-popover layout-popover hidden" role="menu"></div>
+
+      <!-- Mobile More Actions Sheet (Three Dots) -->
+      <div id="mobile-more-menu" class="tv-popover mobile-more-popover hidden" role="menu">
+        <div class="popover-handle" aria-hidden="true"></div>
+        <div class="popover-mobile-title">Actions &amp; Tools</div>
+        <button type="button" class="menu-item" id="mob-more-replay" role="menuitem">
+          <span class="menu-left">
+            <span class="tv-icon" id="mob-more-icon-replay"></span>
+            <span>Bar Replay (Backtesting)</span>
+          </span>
+        </button>
+        <button type="button" class="menu-item" id="mob-more-layout" role="menuitem">
+          <span class="menu-left">
+            <span class="tv-icon" id="mob-more-icon-layout"></span>
+            <span>Multi-Chart Grid</span>
+          </span>
+          <span id="mob-more-layout-val" class="menu-val">1x</span>
+        </button>
+        <button type="button" class="menu-item" id="mob-more-alerts" role="menuitem">
+          <span class="menu-left">
+            <span class="tv-icon" id="mob-more-icon-alerts"></span>
+            <span>Alerts &amp; Notifications</span>
+          </span>
+        </button>
+        <button type="button" class="menu-item" id="mob-more-fit" role="menuitem">
+          <span class="menu-left">
+            <span class="tv-icon" id="mob-more-icon-fit"></span>
+            <span>Reset Chart View</span>
+          </span>
+        </button>
+        <button type="button" class="menu-item" id="mob-more-refresh" role="menuitem">
+          <span class="menu-left">
+            <span class="tv-icon" id="mob-more-icon-refresh"></span>
+            <span>Refresh Market Data</span>
+          </span>
+        </button>
+        <button type="button" class="menu-item" id="mob-more-fullscreen" role="menuitem">
+          <span class="menu-left">
+            <span class="tv-icon" id="mob-more-icon-fullscreen"></span>
+            <span>Toggle Fullscreen</span>
+          </span>
+        </button>
+        <button type="button" class="menu-item" id="mob-more-theme" role="menuitem">
+          <span class="menu-left">
+            <span class="tv-icon" id="mob-more-icon-theme"></span>
+            <span>Toggle Light / Dark</span>
+          </span>
+        </button>
+        <div class="menu-divider"></div>
+        <button type="button" class="menu-item text-danger" id="mob-more-reset" role="menuitem">
+          <span class="menu-left">
+            <span class="tv-icon" id="mob-more-icon-reset"></span>
+            <span>Reset Devansh</span>
+          </span>
+        </button>
+      </div>
     </div>
 
     <!-- Modal / Mobile Bottom Sheet Backdrop -->

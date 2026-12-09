@@ -8,7 +8,7 @@
  */
 
 import { ICONS } from './icons.js';
-import { QUICK_SYMBOLS, searchSymbols } from './api.js';
+import { QUICK_SYMBOLS, searchSymbols, getFriendlySymbolName } from './api.js';
 import { RENKO_AUTO_PRESETS } from './chartTypes.js';
 import { MA_TYPE_OPTIONS } from '../indicators/kisMath.js';
 import { AVAILABLE_INDICATORS, getIndicatorDefinition } from '../indicators/registry.js';
@@ -132,6 +132,15 @@ export function createUIController(callbacks) {
     'icon-exit-fullscreen': ICONS.fullscreenExit,
     'icon-pwa-install': ICONS.download,
     'icon-reset-devansh': ICONS.resetDevansh,
+    'icon-mobile-more': ICONS.more,
+    'mob-more-icon-replay': ICONS.replay,
+    'mob-more-icon-layout': ICONS.layoutGrid,
+    'mob-more-icon-alerts': ICONS.bell,
+    'mob-more-icon-fit': ICONS.fit,
+    'mob-more-icon-refresh': ICONS.refresh,
+    'mob-more-icon-fullscreen': ICONS.fullscreen,
+    'mob-more-icon-theme': ICONS.moon,
+    'mob-more-icon-reset': ICONS.resetDevansh,
     'mob-icon-search': ICONS.search,
     'mob-icon-tf': ICONS.clock,
     'mob-icon-type': ICONS.renko,
@@ -698,8 +707,62 @@ export function createUIController(callbacks) {
 
   function updateSymbolUI(symbol) {
     const el = document.getElementById('topbar-symbol');
-    if (el && symbol) el.textContent = symbol;
+    if (el && symbol) el.textContent = getFriendlySymbolName(symbol);
   }
+
+  // =========================================================================
+  // Mobile Topbar Overflow Menu (Three Dots)
+  // =========================================================================
+  const btnMobileMore = document.getElementById('btn-mobile-more');
+  const mobileMoreMenu = document.getElementById('mobile-more-menu');
+
+  function closeMobileMoreMenu() {
+    if (!mobileMoreMenu) return;
+    mobileMoreMenu.classList.add('hidden');
+    btnMobileMore?.setAttribute('aria-expanded', 'false');
+  }
+
+  function toggleMobileMoreMenu() {
+    if (!mobileMoreMenu) return;
+    closeChartTypeMenu();
+    closeTfMenu();
+    closeLayoutMenu();
+    const isHidden = mobileMoreMenu.classList.contains('hidden');
+    if (isHidden) {
+      const curLayout = callbacks.getLayout?.() || '1x1';
+      const shortMap = { '1x1': '1x', '2x1': '2x', '1x2': '2x', '2x2': '4x' };
+      const layoutValEl = document.getElementById('mob-more-layout-val');
+      if (layoutValEl) layoutValEl.textContent = shortMap[curLayout] || '1x';
+
+      positionPopover(btnMobileMore, mobileMoreMenu, 240);
+      mobileMoreMenu.classList.remove('hidden');
+      btnMobileMore?.setAttribute('aria-expanded', 'true');
+    } else {
+      closeMobileMoreMenu();
+    }
+  }
+
+  btnMobileMore?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleMobileMoreMenu();
+  });
+
+  const wireMobileAction = (id, targetId) => {
+    document.getElementById(id)?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeMobileMoreMenu();
+      document.getElementById(targetId)?.click();
+    });
+  };
+
+  wireMobileAction('mob-more-replay', 'btn-replay');
+  wireMobileAction('mob-more-layout', 'btn-layout');
+  wireMobileAction('mob-more-alerts', 'btn-alerts');
+  wireMobileAction('mob-more-fit', 'btn-fit-chart');
+  wireMobileAction('mob-more-refresh', 'btn-refresh');
+  wireMobileAction('mob-more-fullscreen', 'btn-fullscreen');
+  wireMobileAction('mob-more-theme', 'btn-theme-toggle');
+  wireMobileAction('mob-more-reset', 'btn-reset-devansh');
 
   function handleOutsideDismiss(target) {
     if (
@@ -726,6 +789,14 @@ export function createUIController(callbacks) {
     ) {
       closeLayoutMenu();
     }
+    if (
+      mobileMoreMenu &&
+      !mobileMoreMenu.classList.contains('hidden') &&
+      !mobileMoreMenu.contains(target) &&
+      (!btnMobileMore || !btnMobileMore.contains(target))
+    ) {
+      closeMobileMoreMenu();
+    }
   }
 
   document.addEventListener('click', (e) => {
@@ -746,6 +817,7 @@ export function createUIController(callbacks) {
       closeChartTypeMenu();
       closeTfMenu();
       closeLayoutMenu();
+      closeMobileMoreMenu();
       return;
     }
     if (
@@ -871,11 +943,11 @@ export function createUIController(callbacks) {
 
       const sym = document.createElement('span');
       sym.className = 'search-row-symbol';
-      sym.textContent = item.symbol;
+      sym.textContent = getFriendlySymbolName(item.symbol, item.name);
 
       const name = document.createElement('span');
       name.className = 'search-row-name';
-      name.textContent = item.name;
+      name.textContent = item.name !== item.symbol ? item.name : item.symbol;
 
       left.appendChild(sym);
       left.appendChild(name);
@@ -1014,33 +1086,20 @@ export function createUIController(callbacks) {
       return (def.category || 'Renko & Volatility') === catId;
     }
 
-    indicatorsCategoriesEl.innerHTML = '';
-    for (const cat of categories) {
-      const count = AVAILABLE_INDICATORS.filter((d) => matchesCategory(d, cat.id)).length;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `ind-cat-pill ${activeIndicatorCategory === cat.id ? 'active' : ''}`;
-
-      const lblSpan = document.createElement('span');
-      lblSpan.textContent = cat.label;
-      const countSpan = document.createElement('span');
-      countSpan.className = 'ind-cat-pill-count';
-      countSpan.textContent = String(count);
-
-      btn.appendChild(lblSpan);
-      btn.appendChild(countSpan);
-      btn.addEventListener('click', () => {
-        activeIndicatorCategory = cat.id;
-        renderIndicatorsLibrary();
-      });
-      indicatorsCategoriesEl.appendChild(btn);
+    if (indicatorsCategoriesEl) {
+      indicatorsCategoriesEl.style.display = 'none';
     }
 
     const filtered = AVAILABLE_INDICATORS.filter((def) => {
-      if (!matchesCategory(def, activeIndicatorCategory)) return false;
       if (!query) return true;
       const hay = `${def.name} ${def.shortName} ${def.description} ${def.category || ''}`.toLowerCase();
       return hay.includes(query);
+    });
+
+    filtered.sort((a, b) => {
+      const aFav = favIds.has(a.id) ? 1 : 0;
+      const bFav = favIds.has(b.id) ? 1 : 0;
+      return bFav - aFav;
     });
 
     indicatorsBodyEl.innerHTML = '';
@@ -2983,8 +3042,9 @@ export function createUIController(callbacks) {
     activeIndicators,
     indicatorManager,
   }) {
-    document.getElementById('topbar-symbol').textContent = meta.symbol;
-    document.getElementById('legend-title').textContent = meta.name || meta.symbol;
+    const friendlySym = getFriendlySymbolName(meta.symbol, meta.name);
+    document.getElementById('topbar-symbol').textContent = friendlySym;
+    document.getElementById('legend-title').textContent = friendlySym;
     document.getElementById('legend-tf').textContent = formatTimeframeCode(interval);
     document.getElementById('legend-exchange').textContent = meta.exchange || 'Yahoo';
 
@@ -3467,10 +3527,12 @@ export function createUIController(callbacks) {
   }
 
   function updateThemeIcon(theme) {
+    const isDark = getThemeMeta(theme).isDark;
+    const svg = isDark ? ICONS.sun : ICONS.moon;
     const iconEl = document.getElementById('icon-theme');
-    if (iconEl) {
-      iconEl.innerHTML = getThemeMeta(theme).isDark ? ICONS.sun : ICONS.moon;
-    }
+    if (iconEl) iconEl.innerHTML = svg;
+    const mobMoreThemeIcon = document.getElementById('mob-more-icon-theme');
+    if (mobMoreThemeIcon) mobMoreThemeIcon.innerHTML = svg;
   }
 
   function updateFullscreenUI(isFullscreen) {
@@ -3479,6 +3541,8 @@ export function createUIController(callbacks) {
     if (iconEl) iconEl.innerHTML = svg;
     const railIconEl = document.getElementById('rail-icon-fullscreen');
     if (railIconEl) railIconEl.innerHTML = svg;
+    const mobMoreFsIcon = document.getElementById('mob-more-icon-fullscreen');
+    if (mobMoreFsIcon) mobMoreFsIcon.innerHTML = svg;
     document.getElementById('btn-fullscreen')?.classList.toggle('active', isFullscreen);
     document
       .querySelector('[data-rail-action="fullscreen"]')

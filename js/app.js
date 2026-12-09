@@ -9,7 +9,7 @@
  *   - Features: Multi-Chart Split Layout (1x / 2x / 4x + Crosshair Sync) & Bar Replay
  */
 
-import { fetchChartData } from './api.js';
+import { fetchChartData, getFriendlySymbolName } from './api.js';
 import { buildRenko, transformChartData } from './chartTypes.js';
 import {
   CandleStylePrimitive,
@@ -301,10 +301,10 @@ function buildChartOptionsFromAppearance(pane) {
     : 0;
 
   const wmColor = themeMeta.isDark
-    ? 'rgba(226, 232, 240, 0.11)'
-    : 'rgba(15, 23, 42, 0.09)';
-  const wmSymbol = (pane?.meta?.symbol || pane?.symbol || 'DEVANSH').replace(/^\^/, '');
-  const wmText = `${wmSymbol} · ${String(pane?.interval || '30m').toUpperCase()}`;
+    ? 'rgba(226, 232, 240, 0.16)'
+    : 'rgba(15, 23, 42, 0.13)';
+  const wmSymbol = getFriendlySymbolName(pane?.meta?.symbol || pane?.symbol, pane?.meta?.name);
+  const wmText = `${wmSymbol.toUpperCase()} · ${String(pane?.interval || '30m').toUpperCase()}`;
   const isCompactPane = getVisiblePaneCount() > 1;
 
   return {
@@ -463,7 +463,7 @@ function updatePaneBadge(pane) {
   const prev = pane.meta?.previousClose;
   const diff = Number.isFinite(price) && Number.isFinite(prev) && prev > 0 ? price - prev : 0;
   const isUp = diff >= 0;
-  const sym = (pane.meta?.name || pane.symbol || '').replace(/^\^/, '');
+  const sym = getFriendlySymbolName(pane.symbol, pane.meta?.name);
   const tf = formatTimeframeCode(pane.interval);
   const badgeTypeMap = {
     renko: 'Renko',
@@ -1639,7 +1639,9 @@ async function renderPaneChartSeries(pane) {
   computeTransformedDataForPane(pane);
 
   const isIntraday = isIntradayTimeframe(pane.interval);
+  const chartAppearanceOpts = buildChartOptionsFromAppearance(pane);
   pane.chart.applyOptions({
+    watermark: chartAppearanceOpts.watermark,
     timeScale: {
       timeVisible: isIntraday,
       tickMarkFormatter: (time) => {
@@ -1867,7 +1869,7 @@ async function loadPaneMarketData(pane) {
     state.mtfCandlesCache.set(`${pane.symbol}::${pane.interval}`, candles);
     pane.meta = {
       symbol: data.symbol || pane.symbol,
-      name: data.name || pane.symbol,
+      name: getFriendlySymbolName(data.symbol || pane.symbol, data.name),
       exchange: data.exchange || '',
       currency: data.currency || '',
       gmtOffsetSeconds: Number(data.gmtOffsetSeconds ?? 0),

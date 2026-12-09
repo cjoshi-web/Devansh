@@ -45,13 +45,50 @@ export async function searchSymbols(query, provider = DEFAULT_PROVIDER) {
   return Array.isArray(payload.results) ? payload.results : [];
 }
 
+export const FRIENDLY_SYMBOL_NAMES = {
+  '^NSEI': 'NIFTY 50',
+  '^NSEBANK': 'NIFTY Bank',
+  '^BSESN': 'Sensex',
+  'GC=F': 'Gold',
+  'SI=F': 'Silver',
+  'CL=F': 'Crude Oil',
+  'BTC-USD': 'Bitcoin',
+  'ETH-USD': 'Ethereum',
+  'RELIANCE.NS': 'Reliance',
+  'TCS.NS': 'TCS',
+  'HDFCBANK.NS': 'HDFC Bank',
+  'INFY.NS': 'Infosys',
+  'ICICIBANK.NS': 'ICICI Bank',
+  'SBIN.NS': 'SBI',
+  'BHARTIARTL.NS': 'Airtel',
+  'TATAMOTORS.NS': 'Tata Motors',
+  'ITC.NS': 'ITC',
+  'AAPL': 'Apple',
+  'MSFT': 'Microsoft',
+  'NVDA': 'NVIDIA',
+  'GOOGL': 'Google',
+  'TSLA': 'Tesla',
+};
+
+export function getFriendlySymbolName(sym, fallbackName = '') {
+  if (!sym) return fallbackName || 'NIFTY 50';
+  const upper = String(sym).toUpperCase();
+  if (FRIENDLY_SYMBOL_NAMES[upper]) return FRIENDLY_SYMBOL_NAMES[upper];
+  if (fallbackName && fallbackName !== sym) {
+    return fallbackName.replace(/ Limited$| Ltd\.?$| Inc\.?$| Corporation$| Corp\.?$/i, '');
+  }
+  return sym.replace(/^\^/, '').replace(/\.NS$/, '');
+}
+
 export const QUICK_SYMBOLS = [
-  { symbol: '^NSEI', name: 'NIFTY 50 Index', exchange: 'NSE', type: 'Index' },
-  { symbol: '^NSEBANK', name: 'NIFTY Bank Index', exchange: 'NSE', type: 'Index' },
-  { symbol: 'RELIANCE.NS', name: 'Reliance Industries Ltd', exchange: 'NSE', type: 'Equity' },
-  { symbol: 'TCS.NS', name: 'Tata Consultancy Services', exchange: 'NSE', type: 'Equity' },
-  { symbol: 'HDFCBANK.NS', name: 'HDFC Bank Limited', exchange: 'NSE', type: 'Equity' },
-  { symbol: 'INFY.NS', name: 'Infosys Limited', exchange: 'NSE', type: 'Equity' },
-  { symbol: 'AAPL', name: 'Apple Inc.', exchange: 'NASDAQ', type: 'Equity' },
-  { symbol: 'BTC-USD', name: 'Bitcoin USD', exchange: 'CCC', type: 'Crypto' },
+  { symbol: '^NSEI', name: 'NIFTY 50', exchange: 'NSE', type: 'Index' },
+  { symbol: '^NSEBANK', name: 'NIFTY Bank', exchange: 'NSE', type: 'Index' },
+  { symbol: '^BSESN', name: 'Sensex', exchange: 'BSE', type: 'Index' },
+  { symbol: 'GC=F', name: 'Gold', exchange: 'COMEX', type: 'Commodity' },
+  { symbol: 'BTC-USD', name: 'Bitcoin', exchange: 'CCC', type: 'Crypto' },
+  { symbol: 'RELIANCE.NS', name: 'Reliance', exchange: 'NSE', type: 'Equity' },
+  { symbol: 'TCS.NS', name: 'TCS', exchange: 'NSE', type: 'Equity' },
+  { symbol: 'HDFCBANK.NS', name: 'HDFC Bank', exchange: 'NSE', type: 'Equity' },
+  { symbol: 'INFY.NS', name: 'Infosys', exchange: 'NSE', type: 'Equity' },
+  { symbol: 'AAPL', name: 'Apple', exchange: 'NASDAQ', type: 'Equity' },
 ];

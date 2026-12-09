@@ -2895,10 +2895,25 @@ body {
   }
 }
 
+.mobile-only-flex {
+  display: none !important;
+}
+
 @media (max-width: 768px) {
   .desktop-only-flex,
   .app-rail,
   .kbd-hint {
+    display: none !important;
+  }
+
+  .mobile-only-flex {
+    display: inline-flex !important;
+  }
+
+  /* Collapse topbar actions into the three-dot overflow menu */
+  .topbar-scroll-tools > #btn-replay,
+  .topbar-actions > .tv-btn:not(#btn-mobile-more),
+  .topbar-actions > #btn-pwa-install {
     display: none !important;
   }
 
@@ -2959,7 +2974,8 @@ body {
   }
 
   .tv-symbol-text {
-    max-width: 72px;
+    max-width: 125px;
+    font-weight: 700;
     overflow: hidden;
     text-overflow: ellipsis;
   }
@@ -5784,6 +5800,57 @@ body {
   align-items: center;
   justify-content: space-between;
   padding: 6px 8px;
+}
+
+/* Mobile More Actions Popover (Three Dots) */
+.mobile-more-popover {
+  width: 250px;
+  max-width: calc(100vw - 20px);
+  padding: 8px 6px;
+  right: 8px;
+  left: auto !important;
+  border-radius: 14px;
+}
+
+.mobile-more-popover .menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--tv-text);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: background 120ms ease;
+  text-align: left;
+}
+
+.mobile-more-popover .menu-item:hover,
+.mobile-more-popover .menu-item:active {
+  background: var(--tv-surface-hover);
+}
+
+.mobile-more-popover .menu-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mobile-more-popover .menu-val {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--tv-accent);
+  background: var(--tv-surface-hover);
+  padding: 2px 7px;
+  border-radius: 4px;
+}
+
+.mobile-more-popover .text-danger {
+  color: var(--tv-down);
 }
 
 /* ==========================================================================

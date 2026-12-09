@@ -173,4 +173,7 @@ export const ICONS = {
   tpoProfile: `<svg width="16" height="16" ${SVG_BASE}><path d="M4 3.5v17"/><rect x="6.5" y="4.8" width="4" height="3.2" rx="0.7"/><rect x="11.8" y="4.8" width="4" height="3.2" rx="0.7"/><rect class="ico-duo" x="6.5" y="10.2" width="4" height="3.2" rx="0.7" fill="currentColor" fill-opacity="0.3"/><rect x="11.8" y="10.2" width="4" height="3.2" rx="0.7"/><rect x="17" y="10.2" width="3.4" height="3.2" rx="0.7"/><rect x="6.5" y="15.6" width="4" height="3.2" rx="0.7"/></svg>`,
   lineBreak: `<svg width="16" height="16" ${SVG_BASE}><rect x="3" y="12" width="4.5" height="7" rx="1"/><rect x="9.5" y="7" width="4.5" height="6" rx="1"/><rect class="ico-duo" x="16" y="4" width="4.5" height="12" rx="1" fill="currentColor" fill-opacity="0.25"/></svg>`,
   kagiChart: `<svg width="16" height="16" ${SVG_BASE}><polyline points="4 18.5 4 8 10 8 10 15 15.2 15 15.2 5 20.5 5 20.5 12"/><circle cx="15.2" cy="5" r="1.4" fill="currentColor" stroke="none"/></svg>`,
+
+  // Overflow / More Options (Three Dots)
+  more: `<svg width="16" height="16" ${SVG_BASE}><circle cx="5" cy="12" r="1.9" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.9" fill="currentColor" stroke="none"/></svg>`,
 };
