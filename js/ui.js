@@ -941,15 +941,26 @@ export function createUIController(callbacks) {
       const left = document.createElement('div');
       left.className = 'search-row-left';
 
+      const head = document.createElement('div');
+      head.className = 'search-row-head';
+
       const sym = document.createElement('span');
       sym.className = 'search-row-symbol';
-      sym.textContent = getFriendlySymbolName(item.symbol, item.name);
+      const friendlyName = item.name || getFriendlySymbolName(item.symbol, item.fullName || item.name);
+      sym.textContent = friendlyName;
+      head.appendChild(sym);
+
+      const ticker = document.createElement('span');
+      ticker.className = 'search-row-ticker';
+      ticker.textContent = item.symbol;
+      head.appendChild(ticker);
+
+      left.appendChild(head);
 
       const name = document.createElement('span');
       name.className = 'search-row-name';
-      name.textContent = item.name !== item.symbol ? item.name : item.symbol;
-
-      left.appendChild(sym);
+      const sub = item.fullName || (item.name && item.name !== item.symbol ? item.name : item.symbol);
+      name.textContent = sub;
       left.appendChild(name);
 
       const right = document.createElement('span');

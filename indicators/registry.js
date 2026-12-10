@@ -28,9 +28,11 @@ import { keepItSimpleOldIndicator } from './keepItSimpleOld.js';
 import { rsi50StepLineIndicator } from './rsi50StepLine.js';
 import { smoothingSupertrendIndicator } from './smoothingSupertrend.js';
 import { swingHighwayIndicator } from './swingHighway.js';
+import { renkoTimeBoxIndicator } from './renkoTimeBox.js';
 import { resolveRenderProfile } from '../js/appearance.js';
 
 export const AVAILABLE_INDICATORS = [
+  renkoTimeBoxIndicator,
   eliteShikharIndicator,
   swingHighwayIndicator,
   rsi50StepLineIndicator,
