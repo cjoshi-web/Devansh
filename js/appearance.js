@@ -293,6 +293,7 @@ export const CHART_TYPES = [
   { id: 'point_and_figure', label: 'Point & Figure' },
   { id: 'volume_candle', label: 'Volume Candle' },
   { id: 'volume_footprint', label: 'Volume Footprint' },
+  { id: 'exochart', label: 'Exochart' },
   { id: 'session_volume_profile', label: 'Session Vol Profile' },
   { id: 'tpo', label: 'TPO (Market Profile)' },
   { id: 'heatmap', label: 'Heatmap Chart' },

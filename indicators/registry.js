@@ -195,6 +195,7 @@ export class CandleStylePrimitive {
       isHollowCandles: false,
       isVolumeCandle: false,
       isVolumeFootprint: false,
+      isExochart: false,
       isSessionVolProfile: false,
       isTPO: false,
       isHeatmap: false,
@@ -231,6 +232,7 @@ export class CandleStylePrimitive {
       isPointAndFigure,
       isVolumeCandle,
       isVolumeFootprint,
+      isExochart,
       isSessionVolProfile,
       isTPO,
       isHeatmap,
@@ -241,6 +243,7 @@ export class CandleStylePrimitive {
       isPointAndFigure ||
       isVolumeCandle ||
       isVolumeFootprint ||
+      isExochart ||
       isSessionVolProfile ||
       isTPO ||
       isHeatmap ||
@@ -576,6 +579,306 @@ export class CandleStylePrimitive {
                   ctx.restore();
                   return;
                 }
+              }
+
+              // 0B-EXO. Exochart (Institutional Cluster Footprint, VAH/VAL 70%, Golden VPOC, Imbalances & CVD Stats Table)
+              if (opts.isExochart) {
+                const exoMeta = opts.chartMeta || {};
+                const showPoc = exoMeta.showPoc !== false;
+                const showValueArea = exoMeta.showValueArea !== false;
+                const showStatsTable = exoMeta.showStatsTable !== false;
+                const colorTheme = exoMeta.colorTheme || 'exochart_pro';
+                const displayMode = exoMeta.displayMode || 'bid_ask';
+
+                let exoAskCol = isDark ? '#00f2fe' : '#0891b2';
+                let exoBidCol = isDark ? '#ff1361' : '#e11d48';
+                let pocCol = isDark ? '#fbbf24' : '#d97706';
+                let vaLineCol = isDark ? 'rgba(56, 189, 248, 0.85)' : 'rgba(2, 132, 199, 0.80)';
+                let vaBgCol = isDark ? 'rgba(56, 189, 248, 0.08)' : 'rgba(2, 132, 199, 0.06)';
+
+                if (colorTheme === 'matrix') {
+                  exoAskCol = isDark ? '#10b981' : '#059669';
+                  exoBidCol = isDark ? '#ef4444' : '#dc2626';
+                  pocCol = isDark ? '#f59e0b' : '#d97706';
+                  vaLineCol = isDark ? 'rgba(16, 185, 129, 0.85)' : 'rgba(5, 150, 105, 0.80)';
+                  vaBgCol = isDark ? 'rgba(16, 185, 129, 0.08)' : 'rgba(5, 150, 105, 0.06)';
+                } else if (colorTheme === 'icefire') {
+                  exoAskCol = isDark ? '#38bdf8' : '#0284c7';
+                  exoBidCol = isDark ? '#f97316' : '#ea580c';
+                  pocCol = isDark ? '#facc15' : '#ca8a04';
+                  vaLineCol = isDark ? 'rgba(249, 115, 22, 0.85)' : 'rgba(234, 88, 12, 0.80)';
+                  vaBgCol = isDark ? 'rgba(249, 115, 22, 0.08)' : 'rgba(234, 88, 12, 0.06)';
+                }
+
+                const exoW = Math.max(4, Math.min(300, estSpacing * 0.92));
+                const spineW = Math.max(2.5, Math.min(8, exoW * 0.10));
+                const sideMaxW = Math.max(2, (exoW - spineW) / 2 - 2);
+
+                ctx.save();
+                for (let i = 0; i < visible.length; i++) {
+                  const { bar, x } = visible[i];
+                  const rows = bar.exoRows;
+                  const yOpen = series.priceToCoordinate(bar.open);
+                  const yClose = series.priceToCoordinate(bar.close);
+                  const yHigh = series.priceToCoordinate(bar.high);
+                  const yLow = series.priceToCoordinate(bar.low);
+                  if (yOpen == null || yClose == null || yHigh == null || yLow == null) continue;
+
+                  const isCandleUp = bar.close >= bar.open;
+                  const candleCol = isCandleUp ? exoAskCol : exoBidCol;
+                  const topBarY = Math.min(yHigh, yLow);
+                  const botBarY = Math.max(yHigh, yLow);
+
+                  // Institutional dark card background for candle
+                  if (exoW >= 20) {
+                    ctx.fillStyle = isDark ? 'rgba(11, 16, 27, 0.84)' : 'rgba(248, 250, 252, 0.95)';
+                    ctx.fillRect(x - exoW / 2, topBarY, exoW, Math.max(4, botBarY - topBarY));
+                    ctx.strokeStyle = isDark
+                      ? 'rgba(148, 163, 184, 0.28)'
+                      : 'rgba(100, 116, 139, 0.36)';
+                    ctx.lineWidth = 0.85;
+                    ctx.strokeRect(x - exoW / 2, topBarY, exoW, Math.max(4, botBarY - topBarY));
+                  }
+
+                  // Value Area bracket background (VAH to VAL 70%)
+                  if (showValueArea && bar.exoVahPrice != null && bar.exoValPrice != null) {
+                    const yVah = series.priceToCoordinate(bar.exoVahPrice);
+                    const yVal = series.priceToCoordinate(bar.exoValPrice);
+                    if (yVah != null && yVal != null) {
+                      const vaTop = Math.min(yVah, yVal);
+                      const vaBot = Math.max(yVah, yVal);
+                      const vaH = Math.max(2, vaBot - vaTop);
+
+                      ctx.fillStyle = vaBgCol;
+                      ctx.fillRect(x - exoW / 2, vaTop, exoW, vaH);
+
+                      // VAH & VAL boundary lines
+                      ctx.strokeStyle = vaLineCol;
+                      ctx.lineWidth = 1.2;
+                      ctx.setLineDash([3, 2]);
+                      ctx.beginPath();
+                      ctx.moveTo(x - exoW / 2, vaTop);
+                      ctx.lineTo(x + exoW / 2, vaTop);
+                      ctx.moveTo(x - exoW / 2, vaBot);
+                      ctx.lineTo(x + exoW / 2, vaBot);
+                      ctx.stroke();
+                      ctx.setLineDash([]);
+
+                      if (exoW >= 85) {
+                        ctx.font = '700 8px "JetBrains Mono", monospace';
+                        ctx.fillStyle = vaLineCol;
+                        ctx.textAlign = 'left';
+                        ctx.textBaseline = 'bottom';
+                        ctx.fillText('VAH', x - exoW / 2 + 3, vaTop - 1);
+                        ctx.textBaseline = 'top';
+                        ctx.fillText('VAL', x - exoW / 2 + 3, vaBot + 1);
+                      }
+                    }
+                  }
+
+                  // Center hairline wick + candle direction spine
+                  ctx.fillStyle = colorWithAlpha(candleCol, 0.70);
+                  ctx.fillRect(x - 0.75, yHigh, 1.5, Math.max(1, yLow - yHigh));
+                  const sTop = Math.min(yOpen, yClose);
+                  const sBot = Math.max(yOpen, yClose);
+                  ctx.fillStyle = colorWithAlpha(candleCol, 0.95);
+                  ctx.fillRect(x - spineW / 2, sTop, spineW, Math.max(2, sBot - sTop));
+
+                  // Cluster Rows (Bid / Ask profile bars, POC golden box, and numeric labels)
+                  if (Array.isArray(rows) && rows.length > 0) {
+                    const maxRowVol = Math.max(1, bar.exoMaxVol || 1);
+                    const totalPxH = Math.max(8, Math.abs(yLow - yHigh));
+                    const rowPxH = totalPxH / rows.length;
+                    const showText = estSpacing >= 30 && rowPxH >= 11;
+                    const exoFontPx = Math.max(
+                      9.5,
+                      Math.min(13, Math.floor(Math.min(rowPxH * 0.72, exoW * 0.16)))
+                    );
+
+                    for (let r = 0; r < rows.length; r++) {
+                      const row = rows[r];
+                      const yRowTop = series.priceToCoordinate(row.priceHigh);
+                      const yRowBot = series.priceToCoordinate(row.priceLow);
+                      if (yRowTop == null || yRowBot == null) continue;
+
+                      const ry = Math.min(yRowTop, yRowBot) + 0.5;
+                      const rh = Math.max(1.5, Math.abs(yRowBot - yRowTop) - 1);
+                      const isPoc = showPoc && (r === bar.exoPocIdx || Math.abs(row.priceMid - bar.exoPocPrice) < 1e-6);
+
+                      if (displayMode === 'delta') {
+                        const dRatio = Math.min(1, Math.abs(row.delta) / maxRowVol);
+                        const w = Math.max(2, dRatio * (exoW * 0.88));
+                        const dCol = row.delta >= 0 ? exoAskCol : exoBidCol;
+                        const dAlpha =
+                          row.isImbalanceBuy || row.isImbalanceSell
+                            ? isDark ? 0.82 : 0.40
+                            : isDark ? 0.45 : 0.22;
+                        ctx.fillStyle = colorWithAlpha(dCol, dAlpha);
+                        ctx.fillRect(x - w / 2, ry, w, rh);
+                      } else {
+                        const bidFrac = Math.min(1, row.bidVol / maxRowVol);
+                        const askFrac = Math.min(1, row.askVol / maxRowVol);
+                        const bidW = Math.max(1.5, bidFrac * sideMaxW);
+                        const askW = Math.max(1.5, askFrac * sideMaxW);
+
+                        // Sellers / Bid volume bar on left
+                        ctx.fillStyle = colorWithAlpha(
+                          exoBidCol,
+                          row.isImbalanceSell
+                            ? isDark ? 0.85 : 0.45
+                            : isDark ? 0.28 + bidFrac * 0.32 : 0.16 + bidFrac * 0.22
+                        );
+                        ctx.fillRect(x - spineW / 2 - bidW - 1, ry, bidW, rh);
+
+                        // Buyers / Ask volume bar on right
+                        ctx.fillStyle = colorWithAlpha(
+                          exoAskCol,
+                          row.isImbalanceBuy
+                            ? isDark ? 0.85 : 0.45
+                            : isDark ? 0.28 + askFrac * 0.32 : 0.16 + askFrac * 0.22
+                        );
+                        ctx.fillRect(x + spineW / 2 + 1, ry, askW, rh);
+                      }
+
+                      // VPOC (Volume Point of Control) Highlight
+                      if (isPoc && exoW >= 8) {
+                        ctx.fillStyle = colorWithAlpha(pocCol, 0.20);
+                        ctx.fillRect(x - exoW / 2 + 0.5, ry - 0.5, exoW - 1, rh + 1);
+                        ctx.strokeStyle = pocCol;
+                        ctx.lineWidth = 1.35;
+                        ctx.strokeRect(x - exoW / 2 + 0.5, ry - 0.5, exoW - 1, rh + 1);
+
+                        // Horizontal golden ray through center of POC
+                        ctx.strokeStyle = colorWithAlpha(pocCol, 0.85);
+                        ctx.lineWidth = 1;
+                        ctx.beginPath();
+                        ctx.moveTo(x - exoW / 2, ry + rh / 2);
+                        ctx.lineTo(x + exoW / 2, ry + rh / 2);
+                        ctx.stroke();
+                      }
+
+                      // Exact Monospaced Numbers
+                      if (showText) {
+                        ctx.font = `${row.isImbalanceBuy || row.isImbalanceSell ? 700 : 600} ${exoFontPx}px "JetBrains Mono", monospace`;
+                        ctx.textBaseline = 'middle';
+                        const normTxtCol = isDark
+                          ? 'rgba(241, 245, 249, 0.94)'
+                          : 'rgba(15, 23, 42, 0.92)';
+                        const sellImbCol = isDark ? '#fda4af' : '#b91c1c';
+                        const buyImbCol = isDark ? '#6ee7b7' : '#047857';
+
+                        if (displayMode === 'delta') {
+                          ctx.textAlign = 'center';
+                          ctx.fillStyle = normTxtCol;
+                          ctx.fillText(compactVolLabel(row.delta), x, ry + rh / 2);
+                        } else {
+                          ctx.textAlign = 'right';
+                          ctx.fillStyle = row.isImbalanceSell ? sellImbCol : normTxtCol;
+                          ctx.fillText(compactVolLabel(row.bidVol), x - spineW / 2 - 3, ry + rh / 2);
+
+                          ctx.textAlign = 'left';
+                          ctx.fillStyle = row.isImbalanceBuy ? buyImbCol : normTxtCol;
+                          ctx.fillText(compactVolLabel(row.askVol), x + spineW / 2 + 3, ry + rh / 2);
+                        }
+                      }
+                    }
+                  }
+
+                  // Multi-Row Institutional Exocharts Statistics Footer
+                  if (showStatsTable && estSpacing >= 34 && Number.isFinite(bar.exoDelta)) {
+                    const dy = Math.min(maxH - 65, botBarY + 8);
+                    const isDeltaPos = bar.exoDelta >= 0;
+                    const deltaCol = isDeltaPos
+                      ? isDark ? '#4ade80' : '#15803d'
+                      : isDark ? '#f87171' : '#dc2626';
+                    const deltaBg = isDeltaPos
+                      ? isDark ? 'rgba(34, 197, 94, 0.16)' : 'rgba(22, 163, 74, 0.12)'
+                      : isDark ? 'rgba(239, 68, 68, 0.16)' : 'rgba(220, 38, 38, 0.12)';
+
+                    const isCvdPos = (bar.exoCvd || 0) >= 0;
+                    const cvdCol = isCvdPos
+                      ? isDark ? '#38bdf8' : '#0284c7'
+                      : isDark ? '#fb923c' : '#c2410c';
+
+                    const maxAllowedW = Math.max(50, estSpacing - 4);
+                    const boxW = Math.min(180, Math.max(60, Math.min(exoW + 18, maxAllowedW)));
+                    const boxH = 58;
+                    const boxX = x - boxW / 2;
+                    const boxY = dy;
+
+                    const fontSize = boxW >= 120 ? 10.5 : boxW >= 80 ? 9.5 : 8.5;
+
+                    const totalV = bar.volume || (bar.exoTotalAsk || 0) + (bar.exoTotalBid || 0);
+                    const vStr = compactVolLabel(totalV);
+                    const dSign = bar.exoDelta > 0 ? '+' : '';
+                    const dStr = `${dSign}${compactVolLabel(bar.exoDelta)}`;
+                    const cvdSign = (bar.exoCvd || 0) > 0 ? '+' : '';
+                    const cvdStr = `${cvdSign}${compactVolLabel(bar.exoCvd || 0)}`;
+                    const minStr = compactVolLabel(bar.exoMinDelta || 0);
+                    const maxStr = `+${compactVolLabel(bar.exoMaxDelta || 0)}`;
+
+                    const volLabel = boxW >= 120 ? `Vol: ${vStr}` : boxW >= 75 ? `V ${vStr}` : vStr;
+                    const deltaLabel = boxW >= 120 ? `Delta: ${dStr}` : boxW >= 75 ? `Δ ${dStr}` : dStr;
+                    const cvdLabel = boxW >= 120 ? `CVD: ${cvdStr}` : boxW >= 75 ? `CVD ${cvdStr}` : cvdStr;
+                    const minMaxLabel = boxW >= 120 ? `M/M: ${minStr} / ${maxStr}` : `${minStr}/${maxStr}`;
+
+                    if (boxY + boxH <= maxH + 10) {
+                      // Main card container
+                      drawRoundedRectPath(ctx, boxX, boxY, boxW, boxH, 5);
+                      ctx.fillStyle = isDark
+                        ? 'rgba(10, 15, 29, 0.96)'
+                        : 'rgba(255, 255, 255, 0.98)';
+                      ctx.fill();
+                      ctx.strokeStyle = isDark
+                        ? 'rgba(56, 189, 248, 0.32)'
+                        : 'rgba(100, 116, 139, 0.38)';
+                      ctx.lineWidth = 1;
+                      ctx.stroke();
+
+                      // Horizontal dividing lines for 4 rows
+                      const rowH = (boxH - 4) / 4;
+                      ctx.strokeStyle = isDark
+                        ? 'rgba(148, 163, 184, 0.16)'
+                        : 'rgba(100, 116, 139, 0.18)';
+                      for (let rIdx = 1; rIdx < 4; rIdx++) {
+                        ctx.beginPath();
+                        ctx.moveTo(boxX + 3, boxY + 2 + rIdx * rowH);
+                        ctx.lineTo(boxX + boxW - 3, boxY + 2 + rIdx * rowH);
+                        ctx.stroke();
+                      }
+
+                      ctx.font = `700 ${fontSize}px "JetBrains Mono", monospace`;
+                      ctx.textBaseline = 'middle';
+                      ctx.textAlign = 'center';
+
+                      // Row 1: Volume
+                      ctx.fillStyle = isDark ? '#e2e8f0' : '#334155';
+                      ctx.fillText(volLabel, boxX + boxW / 2, boxY + 2 + rowH * 0.5);
+
+                      // Row 2: Delta pill background + text
+                      drawRoundedRectPath(ctx, boxX + 3, boxY + 2 + rowH + 1, boxW - 6, rowH - 2, 2.5);
+                      ctx.fillStyle = deltaBg;
+                      ctx.fill();
+
+                      ctx.font = `800 ${fontSize}px "JetBrains Mono", monospace`;
+                      ctx.fillStyle = deltaCol;
+                      ctx.fillText(deltaLabel, boxX + boxW / 2, boxY + 2 + rowH * 1.5);
+
+                      // Row 3: CVD
+                      ctx.font = `700 ${fontSize}px "JetBrains Mono", monospace`;
+                      ctx.fillStyle = cvdCol;
+                      ctx.fillText(cvdLabel, boxX + boxW / 2, boxY + 2 + rowH * 2.5);
+
+                      // Row 4: Min / Max
+                      ctx.fillStyle = isDark ? '#94a3b8' : '#64748b';
+                      ctx.fillText(minMaxLabel, boxX + boxW / 2, boxY + 2 + rowH * 3.5);
+                    }
+                  }
+                }
+
+                ctx.restore();
+                ctx.restore();
+                return;
               }
 
               const renderFootprint = Boolean(opts.isVolumeFootprint || autoShowFootprint);

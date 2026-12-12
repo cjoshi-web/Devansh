@@ -82,6 +82,15 @@ const DEFAULT_CHART_SETTINGS = {
     showPoc: true,
     showDelta: true,
   },
+  exochart: {
+    rowsPerBar: 10,
+    imbalanceRatio: 3.0,
+    valueAreaPct: 70,
+    showPoc: true,
+    showValueArea: true,
+    showStatsTable: true,
+    colorTheme: 'exochart_pro',
+  },
   auto_zoom: {
     defaultsVer: 4,
     enabled: true,
@@ -193,6 +202,7 @@ const CONFIGURABLE_CHART_TYPES = new Set([
   'kagi',
   'volume_candle',
   'volume_footprint',
+  'exochart',
   'session_volume_profile',
   'tpo',
   'heatmap',
@@ -205,6 +215,7 @@ function isSpecialPrimitiveType(chartType) {
     chartType === 'point_and_figure' ||
     chartType === 'volume_candle' ||
     chartType === 'volume_footprint' ||
+    chartType === 'exochart' ||
     chartType === 'session_volume_profile' ||
     chartType === 'tpo' ||
     chartType === 'heatmap' ||
@@ -528,6 +539,7 @@ function updatePaneBadge(pane) {
     kagi: 'Kagi',
     volume_candle: 'VolCdl',
     volume_footprint: 'Footprint',
+    exochart: 'Exo',
     session_volume_profile: 'SVP',
     tpo: 'TPO',
     heatmap: 'Heatmap',
@@ -784,6 +796,7 @@ const ui = createUIController({
     const preserveRange =
       category === 'auto_zoom' ||
       category === 'volume_footprint' ||
+      category === 'exochart' ||
       category === 'session_volume_profile' ||
       category === 'heatmap';
     for (const p of getVisiblePanes()) {
@@ -1033,6 +1046,7 @@ function syncCandleStylePrimitiveForPane(pane) {
   const isPnF = pane.chartType === 'point_and_figure';
   const isVolumeCandle = pane.chartType === 'volume_candle';
   const isVolumeFootprint = pane.chartType === 'volume_footprint';
+  const isExochart = pane.chartType === 'exochart';
   const isSessionVolProfile = pane.chartType === 'session_volume_profile';
   const isTPO = pane.chartType === 'tpo';
   const isHeatmap = pane.chartType === 'heatmap';
@@ -1067,6 +1081,7 @@ function syncCandleStylePrimitiveForPane(pane) {
         isPointAndFigure: isPnF,
         isVolumeCandle,
         isVolumeFootprint,
+        isExochart,
         isSessionVolProfile,
         isTPO,
         isHeatmap,
@@ -1782,6 +1797,7 @@ async function renderPaneChartSeries(pane) {
   const hideBottomVolume =
     isBoxChart ||
     pane.chartType === 'volume_footprint' ||
+    pane.chartType === 'exochart' ||
     pane.chartType === 'session_volume_profile' ||
     pane.chartType === 'tpo' ||
     pane.chartType === 'heatmap';

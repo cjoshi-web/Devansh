@@ -159,6 +159,7 @@ export function createUIController(callbacks) {
     'menu-icon-pnf': ICONS.pointAndFigure,
     'menu-icon-vol-candle': ICONS.volumeCandle,
     'menu-icon-footprint': ICONS.volumeFootprint,
+    'menu-icon-exochart': ICONS.exochart,
     'menu-icon-svp': ICONS.sessionVolProfile,
     'menu-icon-tpo': ICONS.tpoProfile,
     'menu-icon-heatmap': ICONS.heatmap,
@@ -862,6 +863,7 @@ export function createUIController(callbacks) {
       point_and_figure: 'P&F (X/O)',
       volume_candle: 'Vol Candle',
       volume_footprint: 'Footprint',
+      exochart: 'Exochart',
       session_volume_profile: 'Session VP',
       tpo: 'TPO Profile',
       heatmap: 'Heatmap',
@@ -881,6 +883,7 @@ export function createUIController(callbacks) {
       point_and_figure: 'P&F',
       volume_candle: 'Vol Cdl',
       volume_footprint: 'Footprint',
+      exochart: 'Exo',
       session_volume_profile: 'SVP',
       tpo: 'TPO',
       heatmap: 'Heat',
@@ -900,6 +903,7 @@ export function createUIController(callbacks) {
       point_and_figure: ICONS.pointAndFigure,
       volume_candle: ICONS.volumeCandle,
       volume_footprint: ICONS.volumeFootprint,
+      exochart: ICONS.exochart,
       session_volume_profile: ICONS.sessionVolProfile,
       tpo: ICONS.tpoProfile,
       heatmap: ICONS.heatmap,
@@ -1892,6 +1896,7 @@ export function createUIController(callbacks) {
       { id: 'kagi', label: 'Kagi' },
       { id: 'volume_candle', label: 'Vol Candle' },
       { id: 'volume_footprint', label: 'Footprint' },
+      { id: 'exochart', label: 'Exochart' },
       { id: 'session_volume_profile', label: 'Session VP' },
       { id: 'tpo', label: 'TPO Profile' },
       { id: 'heatmap', label: 'Heatmap' },
@@ -3288,6 +3293,90 @@ export function createUIController(callbacks) {
         });
         footer.append(resetBtn, saveBtn);
         card.appendChild(footer);
+      } else if (activeTab === 'exochart') {
+        const cfg = allSettings.exochart || {
+          rowsPerBar: 10,
+          imbalanceRatio: 3.0,
+          valueAreaPct: 70,
+          displayMode: 'bid_ask',
+          colorTheme: 'exochart_pro',
+          showPoc: true,
+          showValueArea: true,
+          showStatsTable: true,
+        };
+        const title = document.createElement('div');
+        title.className = 'setting-title';
+        title.textContent = 'Exochart Settings';
+        card.appendChild(title);
+
+        const desc = document.createElement('div');
+        desc.className = 'setting-desc';
+        desc.textContent = 'Configure institutional order flow clusters, Value Area (VAH/VAL), Point of Control (VPOC), diagonal imbalances, and CVD stats.';
+        card.appendChild(desc);
+
+        const grid = document.createElement('div');
+        grid.className = 'form-grid';
+        const rowsInp = makeNumberInput(cfg.rowsPerBar ?? 10, { min: 4, max: 20, step: 1 });
+        const imbInp = makeNumberInput(cfg.imbalanceRatio ?? 3.0, { min: 1.5, max: 10, step: 0.25 });
+        const vaInp = makeNumberInput(cfg.valueAreaPct ?? 70, { min: 10, max: 95, step: 5 });
+        const colThemeSel = makeSelect(
+          [
+            { value: 'exochart_pro', label: 'Exochart Pro (Cyan / Crimson / Gold)' },
+            { value: 'matrix', label: 'Matrix Terminal (Emerald / Red)' },
+            { value: 'icefire', label: 'Ice & Fire (Electric Blue / Orange)' },
+          ],
+          cfg.colorTheme || 'exochart_pro'
+        );
+        const modeSel = makeSelect(
+          [
+            { value: 'bid_ask', label: 'Bid × Ask Split Clusters' },
+            { value: 'delta', label: 'Net Delta Profile Clusters' },
+          ],
+          cfg.displayMode || 'bid_ask'
+        );
+        grid.append(
+          makeField('Rows Per Candle', rowsInp),
+          makeField('Imbalance Ratio (x)', imbInp),
+          makeField('Value Area % (VAH/VAL)', vaInp),
+          makeField('Color Theme', colThemeSel),
+          makeField('Cluster Mode', modeSel)
+        );
+        card.appendChild(grid);
+
+        const chkPoc = makeCheckbox('Highlight Point of Control (VPOC)', cfg.showPoc !== false);
+        const chkVa = makeCheckbox('Show Candle Value Area Bracket (VAH / VAL)', cfg.showValueArea !== false);
+        const chkStats = makeCheckbox('Show Cluster Statistics Table (Vol / Δ / CVD / Min-Max)', cfg.showStatsTable !== false);
+        card.append(chkPoc.row, chkVa.row, chkStats.row);
+
+        const footer = document.createElement('div');
+        footer.className = 'sheet-footer';
+        const resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.className = 'secondary-btn';
+        resetBtn.textContent = 'Reset Default';
+        resetBtn.addEventListener('click', () => {
+          callbacks.onUpdateChartSettings?.('exochart', null, { reset: true });
+          closeAllModals();
+        });
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'primary-btn';
+        saveBtn.textContent = 'Apply Settings';
+        saveBtn.addEventListener('click', () => {
+          callbacks.onUpdateChartSettings?.('exochart', {
+            rowsPerBar: Math.max(4, Math.min(20, Math.round(Number(rowsInp.value) || 10))),
+            imbalanceRatio: Math.max(1.5, Math.min(10, Number(imbInp.value) || 3.0)),
+            valueAreaPct: Math.max(10, Math.min(95, Math.round(Number(vaInp.value) || 70))),
+            colorTheme: colThemeSel.value,
+            displayMode: modeSel.value,
+            showPoc: chkPoc.input.checked,
+            showValueArea: chkVa.input.checked,
+            showStatsTable: chkStats.input.checked,
+          });
+          closeAllModals();
+        });
+        footer.append(resetBtn, saveBtn);
+        card.appendChild(footer);
       } else if (activeTab === 'session_volume_profile') {
         const cfg = allSettings.session_volume_profile || {
           rowCount: 24,
@@ -3667,6 +3756,12 @@ export function createUIController(callbacks) {
       chartInfoEl.classList.remove('hidden');
       const rows = chartSettings?.volume_footprint?.rowsPerBar ?? 8;
       chartInfoEl.textContent = `Volume Footprint (${rows} Rows · POC & Delta)`;
+    } else if (chartType === 'exochart') {
+      chartInfoEl.classList.remove('hidden');
+      const exo = chartSettings?.exochart;
+      const rows = exo?.rowsPerBar ?? 10;
+      const va = exo?.valueAreaPct ?? 70;
+      chartInfoEl.textContent = `Exochart (${rows} Clusters · VA ${va}% · CVD & VPOC)`;
     } else if (chartType === 'session_volume_profile') {
       chartInfoEl.classList.remove('hidden');
       const bins = chartSettings?.session_volume_profile?.rowCount ?? 24;

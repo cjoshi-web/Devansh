@@ -1298,6 +1298,164 @@ export function buildVolumeFootprint(candles, options = {}) {
 }
 
 /**
+ * 2B. Exochart: Institutional order flow footprint with per-candle Value Area (VAH / VAL),
+ * VPOC (Point of Control) highlight, Diagonal Imbalances, Cumulative Volume Delta (CVD),
+ * and Multi-row Cluster Statistics table.
+ */
+export function buildExochart(candles, options = {}) {
+  const {
+    rowsPerBar = 10,
+    imbalanceRatio = 3.0,
+    valueAreaPct = 70,
+    displayMode = 'bid_ask',
+    colorTheme = 'exochart_pro',
+    showPoc = true,
+    showValueArea = true,
+    showStatsTable = true,
+  } = options;
+
+  const realTimeMap = new Map();
+  if (!Array.isArray(candles) || candles.length === 0) {
+    return { bars: [], realTimeMap, isNonLinearTime: false };
+  }
+
+  const rowsN = Math.max(4, Math.min(20, Math.round(Number(rowsPerBar) || 10)));
+  const imbRatio = Math.max(1.5, Math.min(10, Number(imbalanceRatio) || 3.0));
+  const vaPct = Math.max(10, Math.min(95, Math.round(Number(valueAreaPct) || 70)));
+
+  let runningCvd = 0;
+
+  const bars = candles.map((c) => {
+    realTimeMap.set(c.time, c.time);
+    const totalVol = Math.max(100, Number(c.volume) || Math.round((c.high - c.low) * 1200 + 250));
+    const span = Math.max(0.0001, c.high - c.low);
+    const step = span / rowsN;
+    const isUp = c.close >= c.open;
+    const bodyLow = Math.min(c.open, c.close);
+    const bodyHigh = Math.max(c.open, c.close);
+    const seed = Math.abs(Math.sin((c.time || 1) * 0.00137));
+
+    const weights = [];
+    let wSum = 0;
+    for (let r = 0; r < rowsN; r++) {
+      const pLow = c.low + r * step;
+      const pHigh = pLow + step;
+      const pMid = (pLow + pHigh) / 2;
+      const inBody = pMid >= bodyLow && pMid <= bodyHigh;
+      const distClose = 1 - Math.min(1, Math.abs(pMid - c.close) / span);
+      const jitter = 0.75 + ((seed * (r + 3) * 1.73) % 0.55);
+      const w = (inBody ? 1.6 : 0.65) * (0.65 + distClose * 0.85) * jitter;
+      weights.push({ pLow, pHigh, pMid, w, inBody });
+      wSum += w;
+    }
+
+    const exoRows = [];
+    let pocPrice = c.close;
+    let pocIdx = 0;
+    let maxRowVol = -1;
+    let totalAsk = 0;
+    let totalBid = 0;
+
+    for (let r = 0; r < weights.length; r++) {
+      const row = weights[r];
+      const rowTotal = Math.max(1, Math.round((totalVol * row.w) / Math.max(0.0001, wSum)));
+      const relPos = r / Math.max(1, rowsN - 1);
+      const closeBias = isUp ? 0.55 + relPos * 0.22 : 0.45 - (1 - relPos) * 0.22;
+      const jitterSplit = (((r + 1) * seed * 3.17) % 0.16) - 0.08;
+      const askShare = Math.max(0.12, Math.min(0.88, closeBias + jitterSplit));
+      const askVol = Math.round(rowTotal * askShare);
+      const bidVol = Math.max(0, rowTotal - askVol);
+
+      totalAsk += askVol;
+      totalBid += bidVol;
+
+      if (rowTotal > maxRowVol) {
+        maxRowVol = rowTotal;
+        pocPrice = row.pMid;
+        pocIdx = r;
+      }
+
+      exoRows.push({
+        priceLow: smartRound(row.pLow),
+        priceHigh: smartRound(row.pHigh),
+        priceMid: smartRound(row.pMid),
+        bidVol,
+        askVol,
+        totalVol: rowTotal,
+        delta: askVol - bidVol,
+        isImbalanceBuy: false,
+        isImbalanceSell: false,
+        inVa: false,
+      });
+    }
+
+    // Diagonal Imbalances: Compare Ask[r] vs Bid[r-1] and Bid[r] vs Ask[r+1]
+    for (let r = 0; r < exoRows.length; r++) {
+      const cur = exoRows[r];
+      const lowerRow = r > 0 ? exoRows[r - 1] : null;
+      const upperRow = r + 1 < exoRows.length ? exoRows[r + 1] : null;
+      const diagBid = lowerRow ? lowerRow.bidVol : cur.bidVol;
+      const diagAsk = upperRow ? upperRow.askVol : cur.askVol;
+      cur.isImbalanceBuy = diagBid > 0 ? cur.askVol >= diagBid * imbRatio : cur.askVol > 12;
+      cur.isImbalanceSell = diagAsk > 0 ? cur.bidVol >= diagAsk * imbRatio : cur.bidVol > 12;
+    }
+
+    // Value Area computation for this candle (VAH / VAL 70%)
+    const { vahPrice, valPrice, vaSet } = computeValueArea(exoRows, pocIdx, totalAsk + totalBid, vaPct, 'totalVol');
+    for (let r = 0; r < exoRows.length; r++) {
+      exoRows[r].inVa = vaSet.has(r);
+    }
+
+    const barDelta = totalAsk - totalBid;
+    runningCvd += barDelta;
+
+    // Intra-bar Min & Max Delta estimation
+    const minDelta = barDelta < 0
+      ? Math.round(barDelta * 1.28)
+      : Math.round(-totalBid * 0.42);
+    const maxDelta = barDelta > 0
+      ? Math.round(barDelta * 1.28)
+      : Math.round(totalAsk * 0.42);
+
+    return {
+      time: c.time,
+      realTime: c.time,
+      open: c.open,
+      high: c.high,
+      low: c.low,
+      close: c.close,
+      volume: c.volume,
+      exoRows,
+      exoMaxVol: Math.max(1, maxRowVol),
+      exoPocPrice: smartRound(pocPrice),
+      exoPocIdx: pocIdx,
+      exoVahPrice: vahPrice,
+      exoValPrice: valPrice,
+      exoDelta: barDelta,
+      exoTotalAsk: totalAsk,
+      exoTotalBid: totalBid,
+      exoCvd: runningCvd,
+      exoMinDelta: minDelta,
+      exoMaxDelta: maxDelta,
+    };
+  });
+
+  return {
+    bars,
+    realTimeMap,
+    isNonLinearTime: false,
+    rowsPerBar: rowsN,
+    imbalanceRatio: imbRatio,
+    valueAreaPct: vaPct,
+    displayMode,
+    colorTheme,
+    showPoc,
+    showValueArea,
+    showStatsTable,
+  };
+}
+
+/**
  * 3. Session Volume Profile (SVP): horizontal volume histogram + POC + VAH/VAL per session
  */
 export function buildSessionVolumeProfile(candles, options = {}) {
@@ -2096,6 +2254,9 @@ export function transformChartData(candles, chartType, options = {}) {
   }
   if (chartType === 'volume_footprint') {
     return buildVolumeFootprint(candles, options?.volume_footprint || options);
+  }
+  if (chartType === 'exochart') {
+    return buildExochart(candles, options?.exochart || options);
   }
   if (chartType === 'session_volume_profile') {
     return buildSessionVolumeProfile(candles, {
