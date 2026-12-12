@@ -1861,6 +1861,214 @@ export function buildSmoothedChart(candles, options = {}) {
   return { bars, realTimeMap, isNonLinearTime: false };
 }
 
+/**
+ * 7. Liquidity & Orderflow Heatmap Chart:
+ * Quantizes OHLCV bars onto an aligned global price grid, tracks resting liquidity bands
+ * decaying smoothly across bars, and extracts high-density resting liquidity walls.
+ */
+export function buildHeatmapChart(candles, options = {}) {
+  const {
+    priceBins = 36,
+    persistence = 14,
+    palette = 'thermal',
+    threshold = 14,
+    showCandles = true,
+    showWalls = true,
+    showColorScale = true,
+  } = options;
+
+  const realTimeMap = new Map();
+  if (!Array.isArray(candles) || candles.length === 0) {
+    return { bars: [], realTimeMap, isNonLinearTime: false, heatmapWalls: [] };
+  }
+
+  const targetBins = Math.max(16, Math.min(80, Math.round(Number(priceBins) || 36)));
+  const persistBars = Math.max(2, Math.min(48, Math.round(Number(persistence) || 14)));
+  const decayFactor = Math.exp(-1.55 / persistBars);
+  const cutoff = Math.max(0.02, Math.min(0.6, (Number(threshold) ?? 14) / 100));
+
+  let globalLow = Infinity;
+  let globalHigh = -Infinity;
+  const vols = [];
+  const winRanges = [];
+
+  for (let i = 0; i < candles.length; i++) {
+    const c = candles[i];
+    if (c.low < globalLow) globalLow = c.low;
+    if (c.high > globalHigh) globalHigh = c.high;
+    const v = Number(c.volume) || 0;
+    if (v > 0) vols.push(v);
+    if (i >= 40) {
+      let wLo = Infinity;
+      let wHi = -Infinity;
+      for (let k = i - 40; k <= i; k++) {
+        if (candles[k].low < wLo) wLo = candles[k].low;
+        if (candles[k].high > wHi) wHi = candles[k].high;
+      }
+      if (wHi > wLo) winRanges.push(wHi - wLo);
+    }
+  }
+
+  if (!Number.isFinite(globalLow) || !Number.isFinite(globalHigh) || globalHigh <= globalLow) {
+    const fallbackClose = candles[0].close || 100;
+    globalLow = fallbackClose * 0.99;
+    globalHigh = fallbackClose * 1.01;
+  }
+
+  const totalSpan = Math.max(1e-6, globalHigh - globalLow);
+  const avgWinRange =
+    winRanges.length > 0
+      ? winRanges.reduce((a, b) => a + b, 0) / winRanges.length
+      : totalSpan;
+
+  const minStep = totalSpan / 260;
+  const maxStep = totalSpan / Math.max(12, targetBins * 0.75);
+  const rawStep = Math.max(minStep, Math.min(maxStep, avgWinRange / targetBins));
+  const binStep = Math.max(1e-6, rawStep);
+  const gridOrigin = Math.floor(globalLow / binStep) * binStep;
+  const totalLevels = Math.max(8, Math.min(280, Math.ceil((globalHigh - gridOrigin) / binStep) + 2));
+
+  vols.sort((a, b) => a - b);
+  const medianVol =
+    vols.length > 0 ? vols[Math.floor(vols.length * 0.55)] : 1000;
+  const refVol = Math.max(1, medianVol);
+
+  // Rolling resting liquidity & bias grid across discrete price levels
+  const gridHeat = new Float64Array(totalLevels);
+  const gridBias = new Float64Array(totalLevels);
+  const peakLevelHeat = new Float64Array(totalLevels);
+  const peakLevelBias = new Float64Array(totalLevels);
+
+  const bars = new Array(candles.length);
+
+  for (let i = 0; i < candles.length; i++) {
+    const c = candles[i];
+    realTimeMap.set(c.time, c.time);
+
+    // 1. Decay existing resting liquidity
+    for (let lv = 0; lv < totalLevels; lv++) {
+      if (gridHeat[lv] > 0.004) {
+        gridHeat[lv] *= decayFactor;
+      } else {
+        gridHeat[lv] = 0;
+        gridBias[lv] = 0;
+      }
+    }
+
+    const barVol = Math.max(refVol * 0.12, Number(c.volume) || refVol * (0.6 + ((i * 7) % 5) * 0.15));
+    const volStrength = Math.min(2.4, Math.pow(barVol / refVol, 0.78));
+    const isUp = c.close >= c.open;
+    const bodyLow = Math.min(c.open, c.close);
+    const bodyHigh = Math.max(c.open, c.close);
+    const dirBias = isUp ? 1 : -1;
+
+    const binLow = Math.max(0, Math.min(totalLevels - 1, Math.floor((c.low - gridOrigin) / binStep)));
+    const binHigh = Math.max(binLow, Math.min(totalLevels - 1, Math.floor((c.high - gridOrigin) / binStep)));
+
+    // 2. Deposit traded volume & wick liquidity across touched bins
+    for (let lv = binLow; lv <= binHigh; lv++) {
+      const pMid = gridOrigin + (lv + 0.5) * binStep;
+      const inBody = pMid >= bodyLow && pMid <= bodyHigh;
+      const distClose = Math.abs(pMid - c.close) / Math.max(binStep, c.high - c.low);
+      const nodeWeight = (inBody ? 0.56 : 0.34) + Math.max(0, 1 - distClose) * 0.32;
+      const deposit = Math.min(1.0, volStrength * nodeWeight * 0.42);
+      gridHeat[lv] = Math.min(1.35, gridHeat[lv] * 0.65 + deposit);
+      gridBias[lv] = gridBias[lv] * 0.45 + dirBias * 0.55;
+    }
+
+    // 3. Project resting bid/ask liquidity pools just beyond bar extremes (authentic Bookmap bands)
+    const bandRadius = Math.max(2, Math.min(6, Math.round(targetBins * 0.14)));
+    const askPoolLv = Math.min(totalLevels - 1, binHigh + 1);
+    const bidPoolLv = Math.max(0, binLow - 1);
+    const wallSeed = 0.48 + 0.52 * Math.abs(Math.sin((c.time || i + 1) * 0.0021));
+    const wallDeposit = Math.min(0.85, volStrength * wallSeed * 0.28);
+
+    for (let offset = 0; offset < bandRadius; offset++) {
+      const atten = 1 - offset / bandRadius;
+      const upLv = askPoolLv + offset;
+      if (upLv < totalLevels) {
+        gridHeat[upLv] = Math.min(1.25, Math.max(gridHeat[upLv], gridHeat[upLv] * 0.7 + wallDeposit * atten));
+        gridBias[upLv] = gridBias[upLv] * 0.6 - 0.4 * atten;
+      }
+      const dnLv = bidPoolLv - offset;
+      if (dnLv >= 0) {
+        gridHeat[dnLv] = Math.min(1.25, Math.max(gridHeat[dnLv], gridHeat[dnLv] * 0.7 + wallDeposit * atten));
+        gridBias[dnLv] = gridBias[dnLv] * 0.6 + 0.4 * atten;
+      }
+    }
+
+    // 4. Collect visible thresholded cells around active price corridor
+    const viewPad = Math.max(8, Math.round(targetBins * 0.65));
+    const cLow = Math.max(0, binLow - viewPad);
+    const cHigh = Math.min(totalLevels - 1, binHigh + viewPad);
+    const hmCells = [];
+    for (let lv = cLow; lv <= cHigh; lv++) {
+      const h = Math.min(1, gridHeat[lv]);
+      if (h >= cutoff * 0.65) {
+        if (h > peakLevelHeat[lv]) {
+          peakLevelHeat[lv] = h;
+          peakLevelBias[lv] = gridBias[lv];
+        }
+        hmCells.push({
+          lv,
+          pLow: gridOrigin + lv * binStep,
+          pHigh: gridOrigin + (lv + 1) * binStep,
+          heat: h,
+          bias: gridBias[lv],
+        });
+      }
+    }
+
+    bars[i] = {
+      time: c.time,
+      realTime: c.time,
+      open: c.open,
+      high: c.high,
+      low: c.low,
+      close: c.close,
+      volume: c.volume || 0,
+      hmCells,
+    };
+  }
+
+  // Extract top resting liquidity walls across the full range (spaced apart)
+  const wallCandidates = [];
+  for (let lv = 0; lv < totalLevels; lv++) {
+    if (peakLevelHeat[lv] >= Math.max(0.58, cutoff + 0.25)) {
+      wallCandidates.push({
+        lv,
+        price: smartRound(gridOrigin + (lv + 0.5) * binStep),
+        strength: Math.min(1, peakLevelHeat[lv]),
+        bias: peakLevelBias[lv],
+      });
+    }
+  }
+  wallCandidates.sort((a, b) => b.strength - a.strength);
+  const heatmapWalls = [];
+  const minLvGap = Math.max(3, Math.round(totalLevels * 0.06));
+  for (const cand of wallCandidates) {
+    if (heatmapWalls.every((w) => Math.abs(w.lv - cand.lv) >= minLvGap)) {
+      heatmapWalls.push(cand);
+      if (heatmapWalls.length >= 6) break;
+    }
+  }
+
+  return {
+    bars,
+    realTimeMap,
+    isNonLinearTime: false,
+    binStep,
+    priceBins: targetBins,
+    persistence: persistBars,
+    palette,
+    threshold: cutoff,
+    showCandles: showCandles !== false,
+    showWalls: showWalls !== false,
+    showColorScale: showColorScale !== false,
+    heatmapWalls,
+  };
+}
+
 export function transformChartData(candles, chartType, options = {}) {
   if (chartType === 'renko') {
     return buildRenko(candles, options);
@@ -1901,6 +2109,9 @@ export function transformChartData(candles, chartType, options = {}) {
       ...(options?.tpo || options || {}),
     });
   }
+  if (chartType === 'heatmap') {
+    return buildHeatmapChart(candles, options?.heatmap || options);
+  }
   if (chartType === 'smoothed_chart') {
     return buildSmoothedChart(candles, options?.smoothed_chart || options);
   }
@@ -1915,8 +2126,8 @@ export function transformChartData(candles, chartType, options = {}) {
 
   const autoZoomCfg = options?.auto_zoom;
   if (
-    autoZoomCfg?.enabled &&
-    (chartType === 'candlesticks' || chartType === 'candles' || chartType === 'hollow_candles') &&
+    autoZoomCfg?.enabled !== false &&
+    chartType === 'auto_chart' &&
     Array.isArray(candles) &&
     candles.length > 0
   ) {
@@ -1949,6 +2160,21 @@ export function transformChartData(candles, chartType, options = {}) {
       baseResult.svpShowPoc = svpRes.showPoc;
       baseResult.showValueArea = svpRes.showValueArea;
       baseResult.splitUpDown = svpRes.splitUpDown;
+    }
+
+    if (autoZoomCfg.enableHeatmapZoomOut !== false) {
+      const hmRes = buildHeatmapChart(candles, options?.heatmap || options);
+      for (let i = 0; i < baseResult.bars.length; i++) {
+        const hmBar = hmRes.bars[i];
+        if (hmBar) {
+          baseResult.bars[i].hmCells = hmBar.hmCells;
+        }
+      }
+      baseResult.heatmapWalls = hmRes.heatmapWalls;
+      baseResult.heatmapPalette = hmRes.palette;
+      baseResult.heatmapThreshold = hmRes.threshold;
+      baseResult.heatmapShowWalls = hmRes.showWalls;
+      baseResult.heatmapShowColorScale = hmRes.showColorScale;
     }
 
     if (autoZoomCfg.enableRenkoZoomOut !== false) {

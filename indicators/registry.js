@@ -126,6 +126,58 @@ const TPO_PALETTE = [
   '#60a5fa', '#2dd4bf', '#818cf8', '#facc15', '#f87171',
 ];
 
+const HEATMAP_STOPS = {
+  thermal: [
+    [15, 23, 66],
+    [29, 78, 216],
+    [6, 182, 212],
+    [245, 158, 11],
+    [254, 240, 138],
+  ],
+  inferno: [
+    [45, 12, 84],
+    [153, 27, 84],
+    [239, 68, 68],
+    [249, 115, 22],
+    [253, 224, 71],
+  ],
+  oceanic: [
+    [15, 36, 68],
+    [13, 148, 136],
+    [6, 182, 212],
+    [56, 189, 248],
+    [224, 242, 254],
+  ],
+};
+
+function interpolateStopsColor(stops, t, alpha) {
+  const clamped = Math.max(0, Math.min(1, t));
+  const scaled = clamped * (stops.length - 1);
+  const idx = Math.min(stops.length - 2, Math.floor(scaled));
+  const frac = scaled - idx;
+  const c0 = stops[idx];
+  const c1 = stops[idx + 1];
+  const r = Math.round(c0[0] + (c1[0] - c0[0]) * frac);
+  const g = Math.round(c0[1] + (c1[1] - c0[1]) * frac);
+  const b = Math.round(c0[2] + (c1[2] - c0[2]) * frac);
+  return `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+}
+
+function resolveHeatmapCellFill(heat, bias, palette, isDark, cutoff) {
+  const norm = Math.max(0, Math.min(1, (heat - cutoff * 0.6) / Math.max(0.18, 1 - cutoff * 0.6)));
+  if (norm <= 0.02) return null;
+  const alpha = isDark ? 0.14 + Math.pow(norm, 0.9) * 0.72 : 0.12 + Math.pow(norm, 0.9) * 0.56;
+  if (palette === 'delta_flow') {
+    const isBuy = bias >= 0;
+    const stops = isBuy
+      ? [[6, 78, 59], [16, 185, 129], [110, 231, 183]]
+      : [[127, 29, 29], [239, 68, 68], [253, 164, 175]];
+    return interpolateStopsColor(stops, norm, alpha);
+  }
+  const stops = HEATMAP_STOPS[palette] || HEATMAP_STOPS.thermal;
+  return interpolateStopsColor(stops, norm, alpha);
+}
+
 /**
  * Lightweight Charts v4 Series Primitive for rendering 14+ stylized Candle/Brick
  * finishes + Point & Figure, Kagi, Volume Candle, Volume Footprint, Session VP, and TPO.
@@ -145,6 +197,7 @@ export class CandleStylePrimitive {
       isVolumeFootprint: false,
       isSessionVolProfile: false,
       isTPO: false,
+      isHeatmap: false,
       isKagi: false,
       chartMeta: null,
       upColor: '#06b6d4',
@@ -180,6 +233,7 @@ export class CandleStylePrimitive {
       isVolumeFootprint,
       isSessionVolProfile,
       isTPO,
+      isHeatmap,
       isKagi,
       autoZoom,
     } = this._options;
@@ -189,9 +243,12 @@ export class CandleStylePrimitive {
       isVolumeFootprint ||
       isSessionVolProfile ||
       isTPO ||
+      isHeatmap ||
       isKagi ||
       Boolean(autoZoom?.enabled);
-    if (!isSpecial && (!candleStyle || candleStyle === 'classic')) return [];
+    if (!isSpecial && (!candleStyle || candleStyle === 'classic')) {
+      return [];
+    }
 
     const chart = this._chart;
     const series = this._series;
@@ -207,6 +264,7 @@ export class CandleStylePrimitive {
             target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
               const timeScale = chart.timeScale();
               const maxW = mediaSize?.width || 4000;
+              const maxH = mediaSize?.height || 800;
               const visible = [];
 
               for (let i = 0; i < bars.length; i++) {
@@ -408,6 +466,7 @@ export class CandleStylePrimitive {
               const autoZoom = opts.autoZoom || null;
               const fpTrigger = Math.max(16, Number(autoZoom?.footprintBarSpacing) || 60);
               const svpTrigger = Math.max(4, Number(autoZoom?.svpBarSpacing) || 20);
+              const hmTrigger = Math.max(4, Number(autoZoom?.heatmapBarSpacing) || 20);
               const renkoTrigger = Math.max(0.4, Number(autoZoom?.renkoBarSpacing) || 2);
 
               const autoShowFootprint = Boolean(
@@ -432,6 +491,14 @@ export class CandleStylePrimitive {
                   estSpacing <= svpTrigger &&
                   Array.isArray(opts.chartMeta?.svpSessions) &&
                   opts.chartMeta.svpSessions.length > 0
+              );
+              const autoShowHeatmap = Boolean(
+                autoZoom?.enabled &&
+                  !autoShowFootprint &&
+                  !autoShowRenko &&
+                  autoZoom.enableHeatmapZoomOut !== false &&
+                  estSpacing <= hmTrigger &&
+                  visible.some((v) => Array.isArray(v.bar?.hmCells) && v.bar.hmCells.length > 0)
               );
 
               // 0B-LOD. Deep Zoom-Out Macro Renko Chart
@@ -473,18 +540,18 @@ export class CandleStylePrimitive {
                     const bh = Math.max(3.5, Math.abs(yC - yO));
                     const isBrickUp = br.isUp !== undefined ? Boolean(br.isUp) : br.close >= br.open;
                     const col = isBrickUp ? brickUpCol : brickDnCol;
+                    const rx = bx - brickW / 2;
 
-                    const bGrad = ctx.createLinearGradient(0, top, 0, top + bh);
-                    bGrad.addColorStop(0, shiftColorRgb(col, isDark ? 26 : 16, 0.96));
-                    bGrad.addColorStop(1, shiftColorRgb(col, isDark ? -20 : -16, 0.98));
-
-                    drawRoundedRectPath(ctx, bx - brickW / 2, top, brickW, bh, Math.min(3, brickW * 0.2));
-                    ctx.fillStyle = bGrad;
-                    ctx.fill();
+                    ctx.fillStyle = col;
+                    ctx.fillRect(rx, top, brickW, bh);
+                    if (bh >= 5) {
+                      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+                      ctx.fillRect(rx, top, brickW, Math.max(1.5, bh * 0.35));
+                    }
                     if (brickW >= 2.5) {
                       ctx.strokeStyle = borderCol;
                       ctx.lineWidth = 0.75;
-                      ctx.stroke();
+                      ctx.strokeRect(rx, top, brickW, bh);
                     }
                   }
 
@@ -513,6 +580,7 @@ export class CandleStylePrimitive {
 
               const renderFootprint = Boolean(opts.isVolumeFootprint || autoShowFootprint);
               const renderSvp = Boolean(opts.isSessionVolProfile || autoShowSvp);
+              const renderHeatmap = Boolean(opts.isHeatmap || autoShowHeatmap);
 
               // 0C. Institutional Volume Footprint (Bid / Ask cluster bars + Imbalance + POC + Delta pill)
               if (renderFootprint) {
@@ -537,7 +605,6 @@ export class CandleStylePrimitive {
                 const fpW = Math.max(4, Math.min(280, estSpacing * 0.90));
                 const spineW = Math.max(2.5, Math.min(7, fpW * 0.10));
                 const sideMaxW = Math.max(2, (fpW - spineW) / 2 - 2);
-                const maxH = mediaSize?.height || 800;
 
                 ctx.save();
                 for (let i = 0; i < visible.length; i++) {
@@ -554,56 +621,32 @@ export class CandleStylePrimitive {
                   const topBarY = Math.min(yHigh, yLow);
                   const botBarY = Math.max(yHigh, yLow);
 
-                  // Theme-adaptive cluster shell backdrop
                   if (fpW >= 22) {
-                    drawRoundedRectPath(
-                      ctx,
-                      x - fpW / 2,
-                      topBarY,
-                      fpW,
-                      Math.max(4, botBarY - topBarY),
-                      4
-                    );
-                    ctx.fillStyle = isDark
-                      ? 'rgba(15, 23, 42, 0.78)'
-                      : 'rgba(248, 250, 252, 0.94)';
-                    ctx.fill();
+                    ctx.fillStyle = isDark ? 'rgba(15, 23, 42, 0.78)' : 'rgba(248, 250, 252, 0.94)';
+                    ctx.fillRect(x - fpW / 2, topBarY, fpW, Math.max(4, botBarY - topBarY));
                     ctx.strokeStyle = isDark
                       ? 'rgba(148, 163, 184, 0.28)'
                       : 'rgba(100, 116, 139, 0.36)';
                     ctx.lineWidth = 0.85;
-                    ctx.stroke();
+                    ctx.strokeRect(x - fpW / 2, topBarY, fpW, Math.max(4, botBarY - topBarY));
                   }
 
                   // Wick hairline + Center candle direction spine
-                  ctx.strokeStyle = colorWithAlpha(candleCol, 0.68);
-                  ctx.lineWidth = Math.max(1, Math.min(2, spineW * 0.35));
-                  ctx.beginPath();
-                  ctx.moveTo(x, yHigh);
-                  ctx.lineTo(x, yLow);
-                  ctx.stroke();
-
+                  ctx.fillStyle = colorWithAlpha(candleCol, 0.68);
+                  ctx.fillRect(x - 0.7, yHigh, 1.4, Math.max(1, yLow - yHigh));
                   const sTop = Math.min(yOpen, yClose);
                   const sBot = Math.max(yOpen, yClose);
-                  drawRoundedRectPath(
-                    ctx,
-                    x - spineW / 2,
-                    sTop,
-                    spineW,
-                    Math.max(2, sBot - sTop),
-                    1.5
-                  );
                   ctx.fillStyle = colorWithAlpha(candleCol, 0.92);
-                  ctx.fill();
+                  ctx.fillRect(x - spineW / 2, sTop, spineW, Math.max(2, sBot - sTop));
 
                   if (Array.isArray(rows) && rows.length > 0) {
                     const maxRowVol = Math.max(1, bar.fpMaxVol || 1);
                     const totalPxH = Math.max(6, Math.abs(yLow - yHigh));
                     const rowPxH = totalPxH / rows.length;
-                    const showText = estSpacing >= 32 && rowPxH >= 9.5;
+                    const showText = estSpacing >= 24 && rowPxH >= 7.5;
                     const fpFontPx = Math.max(
-                      8.5,
-                      Math.min(11.5, Math.floor(Math.min(rowPxH * 0.66, fpW * 0.135)))
+                      8,
+                      Math.min(11, Math.floor(Math.min(rowPxH * 0.68, fpW * 0.13)))
                     );
 
                     for (let r = 0; r < rows.length; r++) {
@@ -620,24 +663,21 @@ export class CandleStylePrimitive {
                         const dRatio = Math.min(1, Math.abs(row.delta) / maxRowVol);
                         const w = Math.max(2, dRatio * (fpW * 0.88));
                         const dCol = row.delta >= 0 ? fpAskCol : fpBidCol;
-                        ctx.fillStyle = colorWithAlpha(
-                          dCol,
+                        const dAlpha =
                           row.isImbalanceBuy || row.isImbalanceSell
                             ? isDark
                               ? 0.78
                               : 0.36
                             : isDark
                               ? 0.42
-                              : 0.20
-                        );
-                        drawRoundedRectPath(ctx, x - w / 2, ry, w, rh, 2);
-                        ctx.fill();
+                              : 0.20;
+                        ctx.fillStyle = colorWithAlpha(dCol, dAlpha);
+                        ctx.fillRect(x - w / 2, ry, w, rh);
                       } else if (displayMode === 'total') {
                         const tRatio = Math.min(1, row.totalVol / maxRowVol);
                         const w = Math.max(2, tRatio * (fpW * 0.88));
                         ctx.fillStyle = colorWithAlpha(candleCol, isDark ? 0.48 : 0.24);
-                        drawRoundedRectPath(ctx, x - w / 2, ry, w, rh, 2);
-                        ctx.fill();
+                        ctx.fillRect(x - w / 2, ry, w, rh);
                       } else {
                         const bidFrac = Math.min(1, row.bidVol / maxRowVol);
                         const askFrac = Math.min(1, row.askVol / maxRowVol);
@@ -670,9 +710,7 @@ export class CandleStylePrimitive {
                       }
 
                       if (isPoc && fpW >= 8) {
-                        ctx.fillStyle = isDark
-                          ? 'rgba(245, 158, 11, 0.15)'
-                          : 'rgba(217, 119, 6, 0.14)';
+                        ctx.fillStyle = colorWithAlpha(isDark ? '#f59e0b' : '#d97706', 0.15);
                         ctx.fillRect(x - fpW / 2 + 0.5, ry - 0.5, fpW - 1, rh + 1);
                         ctx.strokeStyle = isDark ? '#f59e0b' : '#d97706';
                         ctx.lineWidth = 1.25;
@@ -706,7 +744,6 @@ export class CandleStylePrimitive {
                     }
                   }
 
-                  // Crisp Theme-Adaptive Delta Summary Pill below candle
                   if (showDelta && estSpacing >= 26 && Number.isFinite(bar.fpDelta)) {
                     const dy = Math.min(maxH - 13, botBarY + 12);
                     const dCol = bar.fpDelta >= 0 ? fpAskCol : fpBidCol;
@@ -741,7 +778,141 @@ export class CandleStylePrimitive {
                 return;
               }
 
-              // 0D. Clean High-Contrast Session Volume Profile (Explicit SVP or Auto-Zoom Scale Down)
+              // 0C-2. Liquidity & Orderflow Heatmap (Standalone OR Auto Zoom-Out Backdrop)
+              if (renderHeatmap) {
+                const hmMeta = opts.chartMeta || {};
+                const palette = hmMeta.heatmapPalette ?? hmMeta.palette ?? 'thermal';
+                const cutoff = Number.isFinite(hmMeta.heatmapThreshold)
+                  ? hmMeta.heatmapThreshold
+                  : Number.isFinite(hmMeta.threshold)
+                    ? hmMeta.threshold
+                    : 0.14;
+                const hmShowCandles = opts.isHeatmap ? hmMeta.showCandles !== false : true;
+                const hmShowWalls = hmMeta.heatmapShowWalls ?? (hmMeta.showWalls !== false);
+                const hmShowColorScale = hmMeta.heatmapShowColorScale ?? (hmMeta.showColorScale !== false);
+                const cellW = Math.max(2, estSpacing * 1.04);
+                const cellHalfW = cellW / 2;
+
+                ctx.save();
+                if (renderSvp && !opts.isHeatmap) {
+                  ctx.globalAlpha = 0.78;
+                }
+                for (let i = 0; i < visible.length; i++) {
+                  const { bar, x } = visible[i];
+                  const cells = bar.hmCells;
+                  if (!Array.isArray(cells) || cells.length === 0) continue;
+                  const cellX = x - cellHalfW;
+                  for (let cIdx = 0; cIdx < cells.length; cIdx++) {
+                    const cell = cells[cIdx];
+                    const fill = resolveHeatmapCellFill(cell.heat, cell.bias, palette, isDark, cutoff);
+                    if (!fill) continue;
+                    const yT = series.priceToCoordinate(cell.pHigh);
+                    const yB = series.priceToCoordinate(cell.pLow);
+                    if (yT == null || yB == null) continue;
+                    const top = Math.min(yT, yB);
+                    const ch = Math.max(1.5, Math.abs(yB - yT) + 0.6);
+                    if (top > maxH || top + ch < 0) continue;
+                    ctx.fillStyle = fill;
+                    ctx.fillRect(cellX, top, cellW, ch);
+                  }
+                }
+
+                // Resting Liquidity Walls (horizontal levels with highest density)
+                if (hmShowWalls && Array.isArray(hmMeta.heatmapWalls)) {
+                  const walls = hmMeta.heatmapWalls;
+                  const wallCol =
+                    palette === 'inferno'
+                      ? isDark ? '#fde047' : '#d97706'
+                      : palette === 'oceanic'
+                        ? isDark ? '#7dd3fc' : '#0284c7'
+                        : isDark ? '#fcd34d' : '#b45309';
+                  for (let w = 0; w < walls.length; w++) {
+                    const wall = walls[w];
+                    const yW = series.priceToCoordinate(wall.price);
+                    if (yW == null || yW < 10 || yW > maxH - 10) continue;
+                    ctx.save();
+                    ctx.strokeStyle = colorWithAlpha(wallCol, 0.36 + wall.strength * 0.34);
+                    ctx.lineWidth = wall.strength >= 0.8 ? 1.4 : 1;
+                    ctx.setLineDash([5, 4]);
+                    ctx.beginPath();
+                    ctx.moveTo(0, yW);
+                    ctx.lineTo(maxW, yW);
+                    ctx.stroke();
+                    ctx.restore();
+                  }
+                }
+
+                // Compact Color Intensity Legend Bar (Bottom-Left, non-intrusive)
+                if (hmShowColorScale && maxW >= 240 && maxH >= 140) {
+                  const barX = 12;
+                  const barW = 8;
+                  const barH = 72;
+                  const barY = maxH - barH - 14;
+                  const stops =
+                    palette === 'delta_flow'
+                      ? [[16, 185, 129], [245, 158, 11], [239, 68, 68]]
+                      : HEATMAP_STOPS[palette] || HEATMAP_STOPS.thermal;
+                  const scaleGrad = ctx.createLinearGradient(0, barY + barH, 0, barY);
+                  for (let sIdx = 0; sIdx < stops.length; sIdx++) {
+                    const st = stops[sIdx];
+                    scaleGrad.addColorStop(sIdx / (stops.length - 1), `rgb(${st[0]}, ${st[1]}, ${st[2]})`);
+                  }
+                  ctx.save();
+                  drawRoundedRectPath(ctx, barX - 4, barY - 14, 38, barH + 26, 6);
+                  ctx.fillStyle = isDark ? 'rgba(11, 16, 27, 0.78)' : 'rgba(255, 255, 255, 0.86)';
+                  ctx.fill();
+                  ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.25)' : 'rgba(15, 23, 42, 0.16)';
+                  ctx.lineWidth = 1;
+                  ctx.stroke();
+
+                  drawRoundedRectPath(ctx, barX, barY, barW, barH, 3);
+                  ctx.fillStyle = scaleGrad;
+                  ctx.fill();
+
+                  ctx.font = '700 8px "JetBrains Mono", monospace';
+                  ctx.fillStyle = isDark ? 'rgba(226, 232, 240, 0.9)' : 'rgba(15, 23, 42, 0.85)';
+                  ctx.textAlign = 'left';
+                  ctx.textBaseline = 'middle';
+                  ctx.fillText('HI', barX + barW + 4, barY + 4);
+                  ctx.fillText('LO', barX + barW + 4, barY + barH - 3);
+                  ctx.restore();
+                }
+
+                // Pure Heatmap close trajectory line when candlesticks are disabled (standalone Heatmap only)
+                if (!hmShowCandles) {
+                  ctx.save();
+                  ctx.lineJoin = 'round';
+                  ctx.lineCap = 'round';
+                  ctx.strokeStyle = isDark ? 'rgba(15, 23, 42, 0.7)' : 'rgba(255, 255, 255, 0.85)';
+                  ctx.lineWidth = 4;
+                  ctx.beginPath();
+                  let started = false;
+                  for (let i = 0; i < visible.length; i++) {
+                    const yC = series.priceToCoordinate(visible[i].bar.close);
+                    if (yC == null) continue;
+                    if (!started) {
+                      ctx.moveTo(visible[i].x, yC);
+                      started = true;
+                    } else {
+                      ctx.lineTo(visible[i].x, yC);
+                    }
+                  }
+                  ctx.stroke();
+
+                  ctx.strokeStyle = isDark ? '#f8fafc' : '#0f172a';
+                  ctx.lineWidth = 1.85;
+                  ctx.stroke();
+                  ctx.restore();
+                  ctx.restore();
+                  ctx.restore();
+                  return;
+                }
+
+                ctx.restore();
+                ctx.globalAlpha = 0.94;
+              }
+
+              // 0D. Clean High-Contrast Session Volume Profile
               if (renderSvp && Array.isArray(opts.chartMeta?.svpSessions)) {
                 const svpMeta = opts.chartMeta;
                 const sessions = svpMeta.svpSessions;
@@ -761,7 +932,6 @@ export class CandleStylePrimitive {
                 const vpVaLine = isDark ? 'rgba(56, 189, 248, 0.42)' : 'rgba(2, 132, 199, 0.48)';
                 const vpPocCol = isDark ? '#fbbf24' : '#d97706';
                 const vpDivCol = isDark ? 'rgba(148, 163, 184, 0.20)' : 'rgba(100, 116, 139, 0.24)';
-                const canvasH = mediaSize?.height || 800;
 
                 ctx.save();
                 for (let s = 0; s < sessions.length; s++) {
@@ -776,12 +946,12 @@ export class CandleStylePrimitive {
                   const sessW = Math.max(24, ex - sx);
                   const profMaxW = Math.min(sessW * 0.78, Math.max(24, sessW * widthFrac));
 
-                  // Very subtle session backdrop & boundary divider
+                  // Subtle session backdrop & boundary divider
                   if (sessW >= 24) {
                     ctx.fillStyle = isDark
-                      ? 'rgba(15, 23, 42, 0.10)'
+                      ? 'rgba(15, 23, 42, 0.08)'
                       : 'rgba(15, 23, 42, 0.015)';
-                    ctx.fillRect(sx, 0, sessW, canvasH);
+                    ctx.fillRect(sx, 0, sessW, maxH);
                   }
                   if (sx > 2 && sx < maxW - 2) {
                     ctx.save();
@@ -790,7 +960,7 @@ export class CandleStylePrimitive {
                     ctx.setLineDash([3, 3]);
                     ctx.beginPath();
                     ctx.moveTo(sx, 0);
-                    ctx.lineTo(sx, canvasH);
+                    ctx.lineTo(sx, maxH);
                     ctx.stroke();
                     ctx.restore();
                   }

@@ -282,6 +282,7 @@ export const UI_STYLES = [
 
 export const CHART_TYPES = [
   { id: 'renko', label: 'Renko Bricks' },
+  { id: 'auto_chart', label: 'Auto Chart (LOD)' },
   { id: 'candlesticks', label: 'Candlesticks' },
   { id: 'heikin_ashi', label: 'Heikin Ashi' },
   { id: 'hollow_candles', label: 'Hollow Candles' },
@@ -294,6 +295,7 @@ export const CHART_TYPES = [
   { id: 'volume_footprint', label: 'Volume Footprint' },
   { id: 'session_volume_profile', label: 'Session Vol Profile' },
   { id: 'tpo', label: 'TPO (Market Profile)' },
+  { id: 'heatmap', label: 'Heatmap Chart' },
   { id: 'line_break', label: 'Line Break' },
   { id: 'kagi', label: 'Kagi' },
 ];

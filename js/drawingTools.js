@@ -3211,5 +3211,6 @@ export function createDrawingManager({
       primitive.requestRedraw();
     },
     setActiveTool,
+    getActiveTool: () => activeTool,
   };
 }

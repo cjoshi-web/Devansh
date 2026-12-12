@@ -23,7 +23,7 @@ import {
   syncBackgroundAlertsConfig,
 } from './notifications.js';
 import { initPWA } from './pwa.js';
-import { isIntradayTimeframe, getStepSeconds } from './timeframes.js';
+import { formatTimeframeCode, isIntradayTimeframe, getStepSeconds } from './timeframes.js';
 import {
   DEFAULT_APPEARANCE,
   getThemeMeta,
@@ -83,13 +83,15 @@ const DEFAULT_CHART_SETTINGS = {
     showDelta: true,
   },
   auto_zoom: {
-    defaultsVer: 3,
+    defaultsVer: 4,
     enabled: true,
     enableFootprintZoomIn: true,
     enableSvpZoomOut: true,
+    enableHeatmapZoomOut: true,
     enableRenkoZoomOut: true,
     footprintBarSpacing: 60,
     svpBarSpacing: 20,
+    heatmapBarSpacing: 20,
     renkoBarSpacing: 2,
     renkoBoxMode: 'dr_devendra',
     renkoDevendraDivisor: 12,
@@ -118,6 +120,15 @@ const DEFAULT_CHART_SETTINGS = {
     showLetters: true,
     showPoc: true,
   },
+  heatmap: {
+    priceBins: 36,
+    persistence: 14,
+    palette: 'thermal',
+    threshold: 14,
+    showCandles: true,
+    showWalls: true,
+    showColorScale: true,
+  },
   smoothed_chart: {
     maType: 'EMA',
     length: 10,
@@ -143,8 +154,7 @@ function loadSavedChartSettings() {
           base[k] = { ...base[k], ...parsed[k] };
         }
       }
-      if (parsed.auto_zoom && parsed.auto_zoom.defaultsVer !== 3) {
-        base.auto_zoom.defaultsVer = 3;
+      if (parsed.auto_zoom && Number(parsed.auto_zoom.defaultsVer || 0) < 3) {
         base.auto_zoom.footprintBarSpacing = 60;
         base.auto_zoom.svpBarSpacing = 20;
         base.auto_zoom.renkoBarSpacing = 2;
@@ -152,6 +162,14 @@ function loadSavedChartSettings() {
           base.auto_zoom.renkoBoxMode = 'dr_devendra';
         }
       }
+      if (parsed.auto_zoom && Number(parsed.auto_zoom.defaultsVer || 0) < 4) {
+        base.auto_zoom.defaultsVer = 4;
+        base.auto_zoom.enableHeatmapZoomOut = true;
+        base.auto_zoom.heatmapBarSpacing = 20;
+      }
+      delete base.auto_zoom.enableOrderFlowHeatmap;
+      delete base.auto_zoom.enableWebglAcceleration;
+      delete base.auto_zoom.enableDrillDownInspector;
     }
   } catch {
     // Ignore storage errors
@@ -168,6 +186,7 @@ function saveChartSettings(cfg) {
 }
 
 const CONFIGURABLE_CHART_TYPES = new Set([
+  'auto_chart',
   'renko',
   'point_and_figure',
   'line_break',
@@ -176,16 +195,19 @@ const CONFIGURABLE_CHART_TYPES = new Set([
   'volume_footprint',
   'session_volume_profile',
   'tpo',
+  'heatmap',
   'smoothed_chart',
 ]);
 
 function isSpecialPrimitiveType(chartType) {
   return (
+    chartType === 'auto_chart' ||
     chartType === 'point_and_figure' ||
     chartType === 'volume_candle' ||
     chartType === 'volume_footprint' ||
     chartType === 'session_volume_profile' ||
     chartType === 'tpo' ||
+    chartType === 'heatmap' ||
     chartType === 'kagi'
   );
 }
@@ -201,12 +223,7 @@ function isNonLinearBoxType(chartType) {
 
 function isAutoZoomChartActive(pane) {
   if (!pane) return false;
-  return (
-    Boolean(state.chartSettings?.auto_zoom?.enabled) &&
-    (pane.chartType === 'candlesticks' ||
-      pane.chartType === 'candles' ||
-      pane.chartType === 'hollow_candles')
-  );
+  return Boolean(state.chartSettings?.auto_zoom?.enabled !== false) && pane.chartType === 'auto_chart';
 }
 
 let nextIndicatorSeq = 1;
@@ -504,6 +521,7 @@ function updatePaneBadge(pane) {
   const sym = getFriendlySymbolName(pane.symbol, pane.meta?.name);
   const tf = formatTimeframeCode(pane.interval);
   const badgeTypeMap = {
+    auto_chart: 'Auto',
     renko: 'Renko',
     point_and_figure: 'P&F',
     line_break: 'LineBrk',
@@ -512,6 +530,7 @@ function updatePaneBadge(pane) {
     volume_footprint: 'Footprint',
     session_volume_profile: 'SVP',
     tpo: 'TPO',
+    heatmap: 'Heatmap',
     heikin_ashi: 'HA',
     hollow_candles: 'Hollow',
     smoothed_ha: 'SmHA',
@@ -765,7 +784,8 @@ const ui = createUIController({
     const preserveRange =
       category === 'auto_zoom' ||
       category === 'volume_footprint' ||
-      category === 'session_volume_profile';
+      category === 'session_volume_profile' ||
+      category === 'heatmap';
     for (const p of getVisiblePanes()) {
       const savedRange = preserveRange ? p.chart?.timeScale().getVisibleLogicalRange() : null;
       await ensureRenkoAuxCandlesIfNeeded(p);
@@ -1015,6 +1035,7 @@ function syncCandleStylePrimitiveForPane(pane) {
   const isVolumeFootprint = pane.chartType === 'volume_footprint';
   const isSessionVolProfile = pane.chartType === 'session_volume_profile';
   const isTPO = pane.chartType === 'tpo';
+  const isHeatmap = pane.chartType === 'heatmap';
   const isKagi = pane.chartType === 'kagi';
   const isNonCandleSeries = pane.chartType === 'ohlc_bars' || pane.chartType === 'area_line';
 
@@ -1048,6 +1069,7 @@ function syncCandleStylePrimitiveForPane(pane) {
         isVolumeFootprint,
         isSessionVolProfile,
         isTPO,
+        isHeatmap,
         isKagi,
         autoZoom: isAutoZoom ? state.chartSettings.auto_zoom : null,
         chartMeta: pane.chartMeta,
@@ -1761,7 +1783,8 @@ async function renderPaneChartSeries(pane) {
     isBoxChart ||
     pane.chartType === 'volume_footprint' ||
     pane.chartType === 'session_volume_profile' ||
-    pane.chartType === 'tpo';
+    pane.chartType === 'tpo' ||
+    pane.chartType === 'heatmap';
   const isArea = pane.chartType === 'area_line';
   const isBar = pane.chartType === 'ohlc_bars';
   const appCfg = state.appearance || DEFAULT_APPEARANCE;
@@ -2018,11 +2041,7 @@ function setupEventListeners() {
 
   document.getElementById('legend-chart-info').addEventListener('click', () => {
     const pane = panes[0];
-    if (
-      pane.chartType === 'candlesticks' ||
-      pane.chartType === 'candles' ||
-      pane.chartType === 'hollow_candles'
-    ) {
+    if (pane.chartType === 'auto_chart') {
       setActivePane(0);
       ui.openSettingsModal(getActiveSettingsSnapshot(), 'auto_zoom');
     } else if (CONFIGURABLE_CHART_TYPES.has(pane.chartType)) {

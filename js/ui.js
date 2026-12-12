@@ -148,6 +148,7 @@ export function createUIController(callbacks) {
     'mob-icon-settings': ICONS.sliders,
     'mob-icon-appearance': ICONS.palette,
     'menu-icon-renko': ICONS.renko,
+    'menu-icon-auto-chart': ICONS.autoChart,
     'menu-icon-candles': ICONS.candles,
     'menu-icon-ha': ICONS.heikinAshi,
     'menu-icon-hollow': ICONS.hollowCandles,
@@ -160,6 +161,7 @@ export function createUIController(callbacks) {
     'menu-icon-footprint': ICONS.volumeFootprint,
     'menu-icon-svp': ICONS.sessionVolProfile,
     'menu-icon-tpo': ICONS.tpoProfile,
+    'menu-icon-heatmap': ICONS.heatmap,
     'menu-icon-line-break': ICONS.lineBreak,
     'menu-icon-kagi': ICONS.kagiChart,
   };
@@ -849,6 +851,7 @@ export function createUIController(callbacks) {
   function updateChartTypeUI(chartType) {
     const labelMap = {
       renko: 'Renko',
+      auto_chart: 'Auto Chart',
       candlesticks: 'Candles',
       heikin_ashi: 'Heikin Ashi',
       hollow_candles: 'Hollow',
@@ -861,11 +864,13 @@ export function createUIController(callbacks) {
       volume_footprint: 'Footprint',
       session_volume_profile: 'Session VP',
       tpo: 'TPO Profile',
+      heatmap: 'Heatmap',
       line_break: 'Line Break',
       kagi: 'Kagi',
     };
     const mobLabelMap = {
       renko: 'Renko',
+      auto_chart: 'Auto',
       candlesticks: 'Candles',
       heikin_ashi: 'Heikin',
       hollow_candles: 'Hollow',
@@ -878,11 +883,13 @@ export function createUIController(callbacks) {
       volume_footprint: 'Footprint',
       session_volume_profile: 'SVP',
       tpo: 'TPO',
+      heatmap: 'Heat',
       line_break: 'LineBrk',
       kagi: 'Kagi',
     };
     const iconMap = {
       renko: ICONS.renko,
+      auto_chart: ICONS.autoChart,
       candlesticks: ICONS.candles,
       heikin_ashi: ICONS.heikinAshi,
       hollow_candles: ICONS.hollowCandles,
@@ -895,6 +902,7 @@ export function createUIController(callbacks) {
       volume_footprint: ICONS.volumeFootprint,
       session_volume_profile: ICONS.sessionVolProfile,
       tpo: ICONS.tpoProfile,
+      heatmap: ICONS.heatmap,
       line_break: ICONS.lineBreak,
       kagi: ICONS.kagiChart,
     };
@@ -1874,7 +1882,7 @@ export function createUIController(callbacks) {
     openModal(modalSettings);
     const allSettings = snapshot.chartSettings || {};
     const configurableTabs = [
-      { id: 'auto_zoom', label: 'Auto Zoom (LOD)' },
+      { id: 'auto_zoom', label: 'Auto Chart (LOD)' },
       { id: 'sessions', label: 'Sessions & Zones' },
       { id: 'alerts', label: '🔔 Alerts & Push' },
       { id: 'renko', label: 'Renko' },
@@ -1886,15 +1894,14 @@ export function createUIController(callbacks) {
       { id: 'volume_footprint', label: 'Footprint' },
       { id: 'session_volume_profile', label: 'Session VP' },
       { id: 'tpo', label: 'TPO Profile' },
+      { id: 'heatmap', label: 'Heatmap' },
     ];
     let activeTab =
       preferredTab && configurableTabs.some((t) => t.id === preferredTab)
         ? preferredTab
         : configurableTabs.some((t) => t.id === snapshot.chartType)
           ? snapshot.chartType
-          : snapshot.chartType === 'candlesticks' ||
-              snapshot.chartType === 'candles' ||
-              snapshot.chartType === 'hollow_candles'
+          : snapshot.chartType === 'auto_chart'
             ? 'auto_zoom'
             : 'sessions';
 
@@ -2895,9 +2902,11 @@ export function createUIController(callbacks) {
           enabled: true,
           enableFootprintZoomIn: true,
           enableSvpZoomOut: true,
+          enableHeatmapZoomOut: true,
           enableRenkoZoomOut: true,
           footprintBarSpacing: 60,
           svpBarSpacing: 20,
+          heatmapBarSpacing: 20,
           renkoBarSpacing: 2,
           renkoBoxMode: 'dr_devendra',
           renkoDevendraDivisor: 12,
@@ -2916,7 +2925,7 @@ export function createUIController(callbacks) {
         const desc = document.createElement('div');
         desc.className = 'setting-desc';
         desc.textContent =
-          'Zoom IN → Footprint · Normal → Candlesticks · Zoom OUT → Session Volume Profile · Deep Zoom OUT → Macro Renko Bricks (Dr. Devendra default).';
+          'Zoom IN → Footprint · Normal → Candlesticks · Zoom OUT → Heatmap + Session VP · Deep Zoom OUT → Macro Renko Bricks.';
         card.appendChild(desc);
 
         const sectionsWrap = document.createElement('div');
@@ -2976,7 +2985,7 @@ export function createUIController(callbacks) {
         const modeLblBox = document.createElement('div');
         modeLblBox.className = 'tv-setting-row-label';
         modeLblBox.innerHTML =
-          '<span class="tv-setting-row-title">Candlestick Mode</span><span class="tv-setting-row-hint">Switch between Normal Candlesticks and Auto Zoom-Adaptive view</span>';
+          '<span class="tv-setting-row-title">Auto Chart Zoom Mode</span><span class="tv-setting-row-hint">Switch between Zoom-Adaptive LOD and paused normal view inside Auto Chart</span>';
         const modeCtrl = document.createElement('div');
         modeCtrl.className = 'tv-setting-row-control';
         modeCtrl.appendChild(modeSel);
@@ -3000,12 +3009,17 @@ export function createUIController(callbacks) {
           'Scaling down overlays horizontal Volume Profile, POC & Value Area',
           cfg.enableSvpZoomOut !== false
         );
+        const hmToggle = makeToggleRow(
+          'Zoom Out → Heatmap Overlay',
+          'Scaling down reveals time-price liquidity Heatmap & resting walls behind candles',
+          cfg.enableHeatmapZoomOut !== false
+        );
         const renkoToggle = makeToggleRow(
           'Deep Zoom Out → Macro Renko Chart',
           'Zooming very far out automatically converts cramped candles into Green/Red Renko bricks',
           cfg.enableRenkoZoomOut !== false
         );
-        zoomSec.append(fpToggle.row, svpToggle.row, renkoToggle.row);
+        zoomSec.append(fpToggle.row, svpToggle.row, hmToggle.row, renkoToggle.row);
 
         const threshSec = document.createElement('div');
         threshSec.className = 'tv-settings-section';
@@ -3016,6 +3030,7 @@ export function createUIController(callbacks) {
 
         const fpSpacingInp = makeNumberInput(cfg.footprintBarSpacing ?? 60, { min: 16, max: 140, step: 1 });
         const svpSpacingInp = makeNumberInput(cfg.svpBarSpacing ?? 20, { min: 4, max: 50, step: 0.5 });
+        const hmSpacingInp = makeNumberInput(cfg.heatmapBarSpacing ?? 20, { min: 4, max: 50, step: 0.5 });
         const renkoSpacingInp = makeNumberInput(cfg.renkoBarSpacing ?? 2, { min: 0.4, max: 10, step: 0.1 });
 
         const makeNumRow = (lblTxt, hintTxt, inpEl) => {
@@ -3034,6 +3049,7 @@ export function createUIController(callbacks) {
         threshSec.append(
           makeNumRow('Footprint Trigger (px/bar)', 'Higher = must zoom in deeper (default 60)', fpSpacingInp),
           makeNumRow('Session VP Trigger (px/bar)', 'Higher = shows Volume Profile earlier (default 20)', svpSpacingInp),
+          makeNumRow('Heatmap Trigger (px/bar)', 'Higher = shows Heatmap earlier on zoom out (default 20)', hmSpacingInp),
           makeNumRow('Macro Renko Trigger (px/bar)', 'Lower = converts on deeper zoom out (default 2)', renkoSpacingInp)
         );
 
@@ -3173,13 +3189,15 @@ export function createUIController(callbacks) {
           const rawBpd = Number(azBricksDayInp.value);
           const rawPct = Number(azPctInp.value);
           callbacks.onUpdateChartSettings?.('auto_zoom', {
-            defaultsVer: 3,
+            defaultsVer: 4,
             enabled: modeSel.value === 'auto',
             enableFootprintZoomIn: fpToggle.getChecked(),
             enableSvpZoomOut: svpToggle.getChecked(),
+            enableHeatmapZoomOut: hmToggle.getChecked(),
             enableRenkoZoomOut: renkoToggle.getChecked(),
             footprintBarSpacing: Math.max(16, Math.min(140, Number(fpSpacingInp.value) || 60)),
             svpBarSpacing: Math.max(4, Math.min(50, Number(svpSpacingInp.value) || 20)),
+            heatmapBarSpacing: Math.max(4, Math.min(50, Number(hmSpacingInp.value) || 20)),
             renkoBarSpacing: Math.max(0.4, Math.min(10, Number(renkoSpacingInp.value) || 2)),
             renkoBoxMode: validModes.has(azBoxModeSel.value) ? azBoxModeSel.value : 'dr_devendra',
             renkoDevendraDivisor: Number.isFinite(rawDiv) && rawDiv >= 1 ? Math.min(200, rawDiv) : 12,
@@ -3422,6 +3440,81 @@ export function createUIController(callbacks) {
         });
         footer.append(resetBtn, saveBtn);
         card.appendChild(footer);
+      } else if (activeTab === 'heatmap') {
+        const cfg = allSettings.heatmap || {
+          priceBins: 36,
+          persistence: 14,
+          palette: 'thermal',
+          threshold: 14,
+          showCandles: true,
+          showWalls: true,
+          showColorScale: true,
+        };
+        const title = document.createElement('div');
+        title.className = 'setting-title';
+        title.textContent = 'Heatmap Chart Settings';
+        card.appendChild(title);
+
+        const desc = document.createElement('div');
+        desc.className = 'setting-desc';
+        desc.textContent = 'Visualizes time-price resting liquidity intensity bands, orderflow volume clusters, and high-density liquidity walls.';
+        card.appendChild(desc);
+
+        const grid = document.createElement('div');
+        grid.className = 'form-grid';
+        const binsInp = makeNumberInput(cfg.priceBins ?? 36, { min: 16, max: 80, step: 2 });
+        const persistInp = makeNumberInput(cfg.persistence ?? 14, { min: 2, max: 48, step: 1 });
+        const threshInp = makeNumberInput(cfg.threshold ?? 14, { min: 2, max: 60, step: 2 });
+        const paletteSel = makeSelect(
+          [
+            { value: 'thermal', label: 'Thermal Glow (Indigo → Gold)' },
+            { value: 'inferno', label: 'Inferno (Plum → Flame)' },
+            { value: 'oceanic', label: 'Oceanic (Slate → Cyan)' },
+            { value: 'delta_flow', label: 'Buy / Sell Polarity' },
+          ],
+          cfg.palette || 'thermal'
+        );
+        grid.append(
+          makeField('Price Resolution (Bins)', binsInp),
+          makeField('Liquidity Persistence (Bars)', persistInp),
+          makeField('Cutoff Threshold (%)', threshInp),
+          makeField('Color Palette', paletteSel)
+        );
+        card.appendChild(grid);
+
+        const chkCandles = makeCheckbox('Overlay Price Candles (Off = Trace Line)', cfg.showCandles !== false);
+        const chkWalls = makeCheckbox('Highlight Resting Liquidity Walls', cfg.showWalls !== false);
+        const chkScale = makeCheckbox('Show Heat Intensity Scale Bar', cfg.showColorScale !== false);
+        card.append(chkCandles.row, chkWalls.row, chkScale.row);
+
+        const footer = document.createElement('div');
+        footer.className = 'sheet-footer';
+        const resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.className = 'secondary-btn';
+        resetBtn.textContent = 'Reset Default';
+        resetBtn.addEventListener('click', () => {
+          callbacks.onUpdateChartSettings?.('heatmap', null, { reset: true });
+          closeAllModals();
+        });
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'primary-btn';
+        saveBtn.textContent = 'Apply Settings';
+        saveBtn.addEventListener('click', () => {
+          callbacks.onUpdateChartSettings?.('heatmap', {
+            priceBins: Math.max(16, Math.min(80, Math.round(Number(binsInp.value) || 36))),
+            persistence: Math.max(2, Math.min(48, Math.round(Number(persistInp.value) || 14))),
+            threshold: Math.max(2, Math.min(60, Math.round(Number(threshInp.value) || 14))),
+            palette: paletteSel.value,
+            showCandles: chkCandles.input.checked,
+            showWalls: chkWalls.input.checked,
+            showColorScale: chkScale.input.checked,
+          });
+          closeAllModals();
+        });
+        footer.append(resetBtn, saveBtn);
+        card.appendChild(footer);
       }
 
       settingsBodyEl.appendChild(card);
@@ -3582,22 +3675,33 @@ export function createUIController(callbacks) {
       chartInfoEl.classList.remove('hidden');
       const pm = chartSettings?.tpo?.periodMinutes ?? 30;
       chartInfoEl.textContent = `TPO Market Profile (${pm}m Periods · IB/VA/POC)`;
+    } else if (chartType === 'heatmap') {
+      chartInfoEl.classList.remove('hidden');
+      const hm = chartSettings?.heatmap;
+      const palLbl =
+        hm?.palette === 'inferno'
+          ? 'Inferno'
+          : hm?.palette === 'oceanic'
+            ? 'Oceanic'
+            : hm?.palette === 'delta_flow'
+              ? 'Polarity'
+              : 'Thermal';
+      chartInfoEl.textContent = `Heatmap (${hm?.priceBins ?? 36} Bins · ${palLbl})`;
+    } else if (chartType === 'auto_chart') {
+      chartInfoEl.classList.remove('hidden');
+      chartInfoEl.textContent =
+        chartSettings?.auto_zoom?.enabled !== false
+          ? 'Auto Chart · Zoom LOD (Footprint / SVP / Heatmap / Renko)'
+          : 'Auto Chart · Paused (Normal Candles)';
     } else if (chartType === 'heikin_ashi') {
       chartInfoEl.classList.remove('hidden');
       chartInfoEl.textContent = 'Heikin Ashi';
     } else if (chartType === 'candlesticks' || chartType === 'candles') {
-      if (chartSettings?.auto_zoom?.enabled) {
-        chartInfoEl.classList.remove('hidden');
-        chartInfoEl.textContent = 'Candles · Auto Zoom (Footprint / SVP · Settings)';
-      } else {
-        chartInfoEl.classList.add('hidden');
-        chartInfoEl.textContent = '';
-      }
+      chartInfoEl.classList.add('hidden');
+      chartInfoEl.textContent = '';
     } else if (chartType === 'hollow_candles') {
       chartInfoEl.classList.remove('hidden');
-      chartInfoEl.textContent = chartSettings?.auto_zoom?.enabled
-        ? 'Hollow Candles · Auto Zoom (Footprint / SVP)'
-        : 'Hollow Candles';
+      chartInfoEl.textContent = 'Hollow Candles';
     } else if (chartType === 'smoothed_ha') {
       chartInfoEl.classList.remove('hidden');
       chartInfoEl.textContent = 'Smoothed Heikin Ashi (EMA 5)';
