@@ -692,6 +692,7 @@ export function buildRenko(candles, options = {}) {
       high: smartRound(brick.high),
       low: smartRound(brick.low),
       close: smartRound(brick.close),
+      isUp: brick.close >= brick.open,
       wickHigh: smartRound(brick.wickHigh),
       wickLow: smartRound(brick.wickLow),
     };
@@ -1181,6 +1182,7 @@ export function buildVolumeFootprint(candles, options = {}) {
     rowsPerBar = 8,
     imbalanceRatio = 3.0,
     displayMode = 'bid_ask',
+    colorTheme = 'bid_ask_classic',
     showPoc = true,
     showDelta = true,
   } = options;
@@ -1249,9 +1251,20 @@ export function buildVolumeFootprint(candles, options = {}) {
         askVol,
         totalVol: rowTotal,
         delta: askVol - bidVol,
-        isImbalanceBuy: bidVol > 0 ? askVol >= bidVol * imbRatio : askVol > 10,
-        isImbalanceSell: askVol > 0 ? bidVol >= askVol * imbRatio : bidVol > 10,
+        isImbalanceBuy: false,
+        isImbalanceSell: false,
       });
+    }
+
+    // Institutional Diagonal Imbalance: compare Ask[r] vs Bid[r-1] and Bid[r] vs Ask[r+1]
+    for (let r = 0; r < fpRows.length; r++) {
+      const cur = fpRows[r];
+      const lowerRow = r > 0 ? fpRows[r - 1] : null;
+      const upperRow = r + 1 < fpRows.length ? fpRows[r + 1] : null;
+      const diagBid = lowerRow ? lowerRow.bidVol : cur.bidVol;
+      const diagAsk = upperRow ? upperRow.askVol : cur.askVol;
+      cur.isImbalanceBuy = diagBid > 0 ? cur.askVol >= diagBid * imbRatio : cur.askVol > 10;
+      cur.isImbalanceSell = diagAsk > 0 ? cur.bidVol >= diagAsk * imbRatio : cur.bidVol > 10;
     }
 
     return {
@@ -1278,6 +1291,7 @@ export function buildVolumeFootprint(candles, options = {}) {
     rowsPerBar: rowsN,
     imbalanceRatio: imbRatio,
     displayMode,
+    colorTheme,
     showPoc,
     showDelta,
   };
@@ -1896,8 +1910,71 @@ export function transformChartData(candles, chartType, options = {}) {
   if (chartType === 'smoothed_ha') {
     return buildSmoothedHeikinAshi(candles, 5);
   }
-  if (chartType === 'hollow_candles') {
-    return buildHollowCandlesticks(candles);
+  const baseResult =
+    chartType === 'hollow_candles' ? buildHollowCandlesticks(candles) : buildCandlesticks(candles);
+
+  const autoZoomCfg = options?.auto_zoom;
+  if (
+    autoZoomCfg?.enabled &&
+    (chartType === 'candlesticks' || chartType === 'candles' || chartType === 'hollow_candles') &&
+    Array.isArray(candles) &&
+    candles.length > 0
+  ) {
+    if (autoZoomCfg.enableFootprintZoomIn !== false) {
+      const fpRes = buildVolumeFootprint(candles, options?.volume_footprint || options);
+      for (let i = 0; i < baseResult.bars.length; i++) {
+        const fpBar = fpRes.bars[i];
+        if (fpBar) {
+          baseResult.bars[i].fpRows = fpBar.fpRows;
+          baseResult.bars[i].fpMaxVol = fpBar.fpMaxVol;
+          baseResult.bars[i].fpPocPrice = fpBar.fpPocPrice;
+          baseResult.bars[i].fpDelta = fpBar.fpDelta;
+          baseResult.bars[i].fpTotalAsk = fpBar.fpTotalAsk;
+          baseResult.bars[i].fpTotalBid = fpBar.fpTotalBid;
+        }
+      }
+      baseResult.displayMode = fpRes.displayMode;
+      baseResult.colorTheme = fpRes.colorTheme;
+      baseResult.showPoc = fpRes.showPoc;
+      baseResult.showDelta = fpRes.showDelta;
+    }
+
+    if (autoZoomCfg.enableSvpZoomOut !== false) {
+      const svpRes = buildSessionVolumeProfile(candles, {
+        gmtOffsetSeconds: options?.gmtOffsetSeconds || 0,
+        ...(options?.session_volume_profile || options || {}),
+      });
+      baseResult.svpSessions = svpRes.svpSessions;
+      baseResult.profileWidthPct = svpRes.profileWidthPct;
+      baseResult.svpShowPoc = svpRes.showPoc;
+      baseResult.showValueArea = svpRes.showValueArea;
+      baseResult.splitUpDown = svpRes.splitUpDown;
+    }
+
+    if (autoZoomCfg.enableRenkoZoomOut !== false) {
+      const rBars = Array.isArray(options?.renkoBars) ? options.renkoBars : null;
+      if (rBars && rBars.length > 0) {
+        baseResult.renkoBars = rBars;
+        baseResult.renkoBoxSize = Number(options?.renkoBoxSize) || 0;
+      } else {
+        const azMode = autoZoomCfg.renkoBoxMode && autoZoomCfg.renkoBoxMode !== 'chart'
+          ? autoZoomCfg.renkoBoxMode
+          : options?.boxMode || 'dr_devendra';
+        const fallbackRenko = buildRenko(candles, {
+          ...options,
+          boxMode: azMode,
+          devendraDivisor: autoZoomCfg.renkoDevendraDivisor ?? options?.devendraDivisor ?? 12,
+          atrLength: autoZoomCfg.renkoAtrLength ?? options?.atrLength ?? 5,
+          autoPreset: autoZoomCfg.renkoAutoPreset ?? options?.autoPreset ?? 'intraday',
+          autoBricksPerDay: autoZoomCfg.renkoAutoBricksPerDay ?? options?.autoBricksPerDay ?? 14,
+          fixedBoxSize: autoZoomCfg.renkoFixedBoxSize ?? options?.fixedBoxSize ?? 50,
+          pctValue: autoZoomCfg.renkoPctValue ?? options?.pctValue ?? 0.25,
+        });
+        baseResult.renkoBars = fallbackRenko.bars;
+        baseResult.renkoBoxSize = fallbackRenko.boxSize;
+      }
+    }
   }
-  return buildCandlesticks(candles);
+
+  return baseResult;
 }

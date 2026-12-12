@@ -17,6 +17,58 @@ import { ICONS } from './icons.js';
 
 const STORAGE_DRAWINGS_KEY = 'devansh_drawings_v1';
 const STORAGE_FIB_SETTINGS_KEY = 'devansh_fib_settings_v1';
+const STORAGE_TEXT_SETTINGS_KEY = 'devansh_text_settings_v1';
+
+const DEFAULT_TEXT_SETTINGS = {
+  color: '',
+  fontSize: 14,
+  bold: false,
+  italic: false,
+  align: 'left',
+  showBg: false,
+  bgColor: '#1e293b',
+  bgOpacity: 0.72,
+  showBorder: false,
+  borderColor: '#2962ff',
+};
+
+function cloneTextSettings(cfg) {
+  const base = cfg && typeof cfg === 'object' ? cfg : DEFAULT_TEXT_SETTINGS;
+  return {
+    color: typeof base.color === 'string' ? base.color : '',
+    fontSize: Number.isFinite(Number(base.fontSize))
+      ? Math.max(10, Math.min(48, Number(base.fontSize)))
+      : 14,
+    bold: Boolean(base.bold),
+    italic: Boolean(base.italic),
+    align: base.align === 'center' || base.align === 'right' ? base.align : 'left',
+    showBg: Boolean(base.showBg),
+    bgColor: typeof base.bgColor === 'string' && base.bgColor ? base.bgColor : '#1e293b',
+    bgOpacity: Number.isFinite(Number(base.bgOpacity))
+      ? Math.max(0.05, Math.min(1, Number(base.bgOpacity)))
+      : 0.72,
+    showBorder: Boolean(base.showBorder),
+    borderColor: typeof base.borderColor === 'string' && base.borderColor ? base.borderColor : '#2962ff',
+  };
+}
+
+function loadSavedTextSettings() {
+  try {
+    const raw = localStorage.getItem(STORAGE_TEXT_SETTINGS_KEY);
+    if (!raw) return cloneTextSettings(DEFAULT_TEXT_SETTINGS);
+    return cloneTextSettings({ ...DEFAULT_TEXT_SETTINGS, ...(JSON.parse(raw) || {}) });
+  } catch {
+    return cloneTextSettings(DEFAULT_TEXT_SETTINGS);
+  }
+}
+
+function saveTextSettings(cfg) {
+  try {
+    localStorage.setItem(STORAGE_TEXT_SETTINGS_KEY, JSON.stringify(cloneTextSettings(cfg)));
+  } catch {
+    // Ignore quota errors
+  }
+}
 
 const DEFAULT_FIB_SETTINGS = {
   levels: [
@@ -106,6 +158,7 @@ const TOOL_LABELS = {
   horizontal_line: 'Horizontal Line',
   fib_retracement: 'Fib Retracement',
   parallel_channel: 'Parallel Channel',
+  text_box: 'Text',
 };
 
 function uid() {
@@ -210,6 +263,60 @@ function drawPillLabel(ctx, text, x, y, bgColor, textColor = '#ffffff', align = 
   ctx.textAlign = 'left';
   ctx.fillText(text, bx + padX, y + 0.5);
   ctx.restore();
+}
+
+let _sharedMeasureCtx = null;
+function getMeasureCtx() {
+  if (_sharedMeasureCtx) return _sharedMeasureCtx;
+  if (typeof document !== 'undefined') {
+    const c = document.createElement('canvas');
+    _sharedMeasureCtx = c.getContext('2d');
+  }
+  return _sharedMeasureCtx;
+}
+
+function computeTextBoxLayout(ctx, d, cx, cy) {
+  const fontSize = Number.isFinite(Number(d.fontSize))
+    ? Math.max(10, Math.min(48, Number(d.fontSize)))
+    : 14;
+  const fontStr = `${d.italic ? 'italic ' : ''}${d.bold ? '700' : '400'} ${fontSize}px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif`;
+  const rawText = typeof d.text === 'string' && d.text.length > 0 ? d.text : 'Add text';
+  const lines = rawText.replace(/\r\n/g, '\n').split('\n');
+  const lineHeight = Math.round(fontSize * 1.38);
+  const padX = d.showBg || d.showBorder ? 11 : 8;
+  const padY = d.showBg || d.showBorder ? 7 : 5;
+
+  const mCtx = ctx || getMeasureCtx();
+  let maxLineW = 48;
+  if (mCtx) {
+    mCtx.save();
+    mCtx.font = fontStr;
+    for (const line of lines) {
+      const w = mCtx.measureText(line || ' ').width;
+      if (w > maxLineW) maxLineW = w;
+    }
+    mCtx.restore();
+  }
+
+  const boxW = Math.ceil(maxLineW + padX * 2);
+  const boxH = Math.ceil(lines.length * lineHeight + padY * 2);
+  const bx = cx - boxW / 2;
+  const by = cy - boxH / 2;
+  return {
+    cx,
+    cy,
+    bx,
+    by,
+    boxW,
+    boxH,
+    padX,
+    padY,
+    fontSize,
+    lineHeight,
+    fontStr,
+    lines,
+    isPlaceholder: !d.text || !d.text.trim(),
+  };
 }
 
 class DrawingToolsPrimitive {
@@ -604,6 +711,78 @@ class DrawingToolsPrimitive {
       return;
     }
 
+    if (d.type === 'text_box') {
+      const p1 = this._toPx(timeScale, series, d.p1);
+      if (!p1) {
+        ctx.restore();
+        return;
+      }
+
+      const layout = computeTextBoxLayout(ctx, d, p1.x, p1.y);
+      const { bx, by, boxW, boxH, padX, padY, lineHeight, fontStr, lines, isPlaceholder } = layout;
+      const defaultInk = isDark ? '#e2e8f0' : '#131722';
+      const textColor = d.color || defaultInk;
+
+      // Optional TradingView Background Fill
+      if (d.showBg) {
+        ctx.beginPath();
+        if (typeof ctx.roundRect === 'function') ctx.roundRect(bx, by, boxW, boxH, 5);
+        else ctx.rect(bx, by, boxW, boxH);
+        const bgCol = d.bgColor || (isDark ? '#1e293b' : '#f1f5f9');
+        const bgAlpha = Number.isFinite(Number(d.bgOpacity)) ? Number(d.bgOpacity) : 0.72;
+        ctx.fillStyle = withAlpha(bgCol, bgAlpha);
+        ctx.fill();
+      }
+
+      // Optional TradingView Border
+      if (d.showBorder) {
+        ctx.beginPath();
+        if (typeof ctx.roundRect === 'function') ctx.roundRect(bx, by, boxW, boxH, 5);
+        else ctx.rect(bx, by, boxW, boxH);
+        ctx.lineWidth = 1.35;
+        ctx.strokeStyle = d.borderColor || d.color || '#2962ff';
+        ctx.stroke();
+      }
+
+      // Selection / Hover Frame (TradingView-style subtle dashed frame + 4 corner dots)
+      if (isSelected || isHovered || d._isPreview) {
+        ctx.save();
+        ctx.setLineDash([4, 3]);
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = isSelected ? '#2962ff' : withAlpha('#2962ff', 0.65);
+        ctx.strokeRect(bx - 1, by - 1, boxW + 2, boxH + 2);
+        ctx.restore();
+      }
+
+      // Multi-line Text Rendering
+      ctx.font = fontStr;
+      ctx.fillStyle = isPlaceholder ? withAlpha(textColor, 0.48) : textColor;
+      ctx.textBaseline = 'middle';
+      const align = d.align === 'center' || d.align === 'right' ? d.align : 'left';
+      ctx.textAlign = align;
+      const drawX =
+        align === 'center'
+          ? bx + boxW / 2
+          : align === 'right'
+            ? bx + boxW - padX
+            : bx + padX;
+
+      for (let i = 0; i < lines.length; i++) {
+        const lineY = by + padY + lineHeight * (i + 0.5);
+        ctx.fillText(lines[i], drawX, lineY);
+      }
+
+      if (isSelected || isHovered || d._isPreview) {
+        drawHandle(ctx, bx, by, isSelected);
+        drawHandle(ctx, bx + boxW, by, isSelected);
+        drawHandle(ctx, bx + boxW, by + boxH, isSelected);
+        drawHandle(ctx, bx, by + boxH, isSelected);
+      }
+
+      ctx.restore();
+      return;
+    }
+
     if (d.type === 'fib_retracement') {
       const p1 = this._toPx(timeScale, series, d.p1);
       const p2 = this._toPx(timeScale, series, d.p2);
@@ -816,6 +995,8 @@ export function createDrawingManager({
   let mouseMovedSinceTool = false; // Mouse: true once cursor moves on chart after selecting tool
   let scrollLocked = false;
   let globalFibSettings = loadSavedFibSettings();
+  let globalTextSettings = loadSavedTextSettings();
+  let activeTextEditorCleanup = null;
 
   const primitive = new DrawingToolsPrimitive({
     get drawingsVisible() {
@@ -1026,20 +1207,19 @@ export function createDrawingManager({
         if (Math.hypot(x - x1, y - y1) <= handleThresh) return { drawing: d, handle: 'p1' };
         if (Math.hypot(x - x2, y - y2) <= handleThresh) return { drawing: d, handle: 'p2' };
       }
-    } else if (d.type === 'parallel_channel') {
-      const x1 = timeScale.logicalToCoordinate(d.p1.logical);
-      const y1 = series.priceToCoordinate(d.p1.price);
-      const x2 = timeScale.logicalToCoordinate(d.p2.logical);
-      const y2 = series.priceToCoordinate(d.p2.price);
-      const dPrice = Number(d.offsetPrice) || 0;
-      const y1b = series.priceToCoordinate(d.p1.price + dPrice);
-      const y2b = series.priceToCoordinate(d.p2.price + dPrice);
-      if (x1 != null && y1 != null && x2 != null && y2 != null && y1b != null && y2b != null) {
-        if (Math.hypot(x - x1, y - y1) <= handleThresh) return { drawing: d, handle: 'p1' };
-        if (Math.hypot(x - x2, y - y2) <= handleThresh) return { drawing: d, handle: 'p2' };
-        const midBx = (x1 + x2) / 2;
-        const midBy = (y1b + y2b) / 2;
-        if (Math.hypot(x - midBx, y - midBy) <= handleThresh) return { drawing: d, handle: 'offset' };
+    } else if (d.type === 'text_box') {
+      const ax = timeScale.logicalToCoordinate(d.p1.logical);
+      const ay = series.priceToCoordinate(d.p1.price);
+      if (ax != null && ay != null) {
+        const { bx, by, boxW, boxH } = computeTextBoxLayout(null, d, ax, ay);
+        if (
+          Math.hypot(x - bx, y - by) <= handleThresh ||
+          Math.hypot(x - (bx + boxW), y - by) <= handleThresh ||
+          Math.hypot(x - (bx + boxW), y - (by + boxH)) <= handleThresh ||
+          Math.hypot(x - bx, y - (by + boxH)) <= handleThresh
+        ) {
+          return { drawing: d, handle: 'body' };
+        }
       }
     }
     return null;
@@ -1142,6 +1322,16 @@ export function createDrawingManager({
             }
           }
         }
+      } else if (d.type === 'text_box') {
+        const ax = timeScale.logicalToCoordinate(d.p1.logical);
+        const ay = series.priceToCoordinate(d.p1.price);
+        if (ax != null && ay != null) {
+          const { bx, by, boxW, boxH } = computeTextBoxLayout(null, d, ax, ay);
+          const pad = isTouch ? 12 : 6;
+          if (x >= bx - pad && x <= bx + boxW + pad && y >= by - pad && y <= by + boxH + pad) {
+            return { drawing: d, handle: 'body' };
+          }
+        }
       } else if (d.type === 'parallel_channel') {
         const x1 = timeScale.logicalToCoordinate(d.p1.logical);
         const y1 = series.priceToCoordinate(d.p1.price);
@@ -1229,6 +1419,8 @@ export function createDrawingManager({
         : 'Slide anywhere to aim dot · Tap or Plot Here';
     } else if (activeTool === 'horizontal_ray' || activeTool === 'horizontal_line') {
       hint = 'Slide anywhere to aim level · Tap or Plot Here';
+    } else if (activeTool === 'text_box') {
+      hint = 'Click or tap on chart to add TradingView Text';
     }
 
     statusPillEl.innerHTML = '';
@@ -1600,6 +1792,306 @@ export function createDrawingManager({
     renderFibModal();
   }
 
+  // =========================================================================
+  // TradingView-Style Text Note Editor Modal
+  // =========================================================================
+  function closeTextEditorModal(commit = false) {
+    const backdrop = document.getElementById('modal-backdrop');
+    const modal = document.getElementById('modal-text-settings');
+    modal?.classList.add('hidden');
+    if (backdrop) {
+      const anyOtherOpen = [...backdrop.querySelectorAll('.modal-sheet')].some(
+        (m) => m !== modal && !m.classList.contains('hidden')
+      );
+      if (!anyOtherOpen) {
+        backdrop.classList.add('hidden');
+        backdrop.setAttribute('aria-hidden', 'true');
+      }
+    }
+    if (typeof activeTextEditorCleanup === 'function') {
+      const fn = activeTextEditorCleanup;
+      activeTextEditorCleanup = null;
+      fn(commit);
+    }
+  }
+
+  function openTextEditorModal(targetDrawing, isNew = false) {
+    const backdrop = document.getElementById('modal-backdrop');
+    const modal = document.getElementById('modal-text-settings');
+    const bodyEl = document.getElementById('text-settings-body');
+    const footerEl = document.getElementById('text-settings-footer');
+    if (!backdrop || !modal || !bodyEl || !footerEl || !targetDrawing) return;
+
+    const snapshot = isNew ? null : JSON.parse(JSON.stringify(targetDrawing));
+    const { isDark } = primitive._manager.getThemeColors();
+    const defaultTextInk = isDark ? '#e2e8f0' : '#131722';
+
+    backdrop.querySelectorAll('.modal-sheet').forEach((m) => m.classList.add('hidden'));
+    backdrop.classList.remove('hidden');
+    backdrop.setAttribute('aria-hidden', 'false');
+    modal.classList.remove('hidden');
+
+    let finished = false;
+    activeTextEditorCleanup = (shouldCommit) => {
+      if (finished) return;
+      finished = true;
+      if (isNew) {
+        draft = null;
+        if (shouldCommit && targetDrawing.text && targetDrawing.text.trim().length > 0) {
+          const clean = cleanFinishedDraft(targetDrawing);
+          saveTextSettings(clean);
+          globalTextSettings = cloneTextSettings(clean);
+          commitDrawing(clean);
+        } else {
+          setActiveTool('cursor');
+          primitive.requestRedraw();
+        }
+      } else {
+        if (shouldCommit) {
+          if (!targetDrawing.text || !targetDrawing.text.trim()) {
+            const arr = getCurrentDrawings();
+            const idx = arr.findIndex((x) => x.id === targetDrawing.id);
+            if (idx >= 0) arr.splice(idx, 1);
+            selectedId = null;
+          } else {
+            saveTextSettings(targetDrawing);
+            globalTextSettings = cloneTextSettings(targetDrawing);
+          }
+          persistDrawings();
+        } else if (snapshot) {
+          Object.assign(targetDrawing, snapshot);
+        }
+        updateSelectionBar();
+        primitive.requestRedraw();
+      }
+    };
+
+    const syncLive = () => {
+      primitive.requestRedraw();
+    };
+
+    bodyEl.innerHTML = '';
+    footerEl.innerHTML = '';
+
+    // 1. TradingView Formatting Toolbar Row (Color, Font Size, B, I, Align)
+    const fmtRow = document.createElement('div');
+    fmtRow.className = 'tv-text-editor-toolbar';
+
+    const colorInput = document.createElement('input');
+    colorInput.type = 'color';
+    colorInput.className = 'fib-color-input tv-text-color-picker';
+    colorInput.value = targetDrawing.color || defaultTextInk;
+    colorInput.title = 'Text Color';
+    colorInput.setAttribute('aria-label', 'Text Color');
+    colorInput.addEventListener('input', () => {
+      targetDrawing.color = colorInput.value;
+      syncLive();
+    });
+    fmtRow.appendChild(colorInput);
+
+    const sizeSel = document.createElement('select');
+    sizeSel.className = 'tv-text-size-select';
+    sizeSel.setAttribute('aria-label', 'Font Size');
+    for (const sz of [10, 12, 14, 16, 20, 24, 28, 32, 40]) {
+      const opt = document.createElement('option');
+      opt.value = String(sz);
+      opt.textContent = `${sz}px`;
+      if ((targetDrawing.fontSize || 14) === sz) opt.selected = true;
+      sizeSel.appendChild(opt);
+    }
+    sizeSel.addEventListener('change', () => {
+      targetDrawing.fontSize = Number(sizeSel.value) || 14;
+      syncLive();
+    });
+    fmtRow.appendChild(sizeSel);
+
+    const boldBtn = document.createElement('button');
+    boldBtn.type = 'button';
+    boldBtn.className = `tv-text-fmt-btn ${targetDrawing.bold ? 'active' : ''}`;
+    boldBtn.textContent = 'B';
+    boldBtn.style.fontWeight = '800';
+    boldBtn.title = 'Bold';
+    boldBtn.addEventListener('click', () => {
+      targetDrawing.bold = !targetDrawing.bold;
+      boldBtn.classList.toggle('active', targetDrawing.bold);
+      syncLive();
+    });
+    fmtRow.appendChild(boldBtn);
+
+    const italicBtn = document.createElement('button');
+    italicBtn.type = 'button';
+    italicBtn.className = `tv-text-fmt-btn ${targetDrawing.italic ? 'active' : ''}`;
+    italicBtn.textContent = 'I';
+    italicBtn.style.fontStyle = 'italic';
+    italicBtn.title = 'Italic';
+    italicBtn.addEventListener('click', () => {
+      targetDrawing.italic = !targetDrawing.italic;
+      italicBtn.classList.toggle('active', targetDrawing.italic);
+      syncLive();
+    });
+    fmtRow.appendChild(italicBtn);
+
+    const alignGroup = document.createElement('div');
+    alignGroup.className = 'segmented-control tv-text-align-group';
+    for (const aOpt of [
+      { id: 'left', label: 'Left' },
+      { id: 'center', label: 'Center' },
+      { id: 'right', label: 'Right' },
+    ]) {
+      const ab = document.createElement('button');
+      ab.type = 'button';
+      ab.className = `segmented-btn ${(targetDrawing.align || 'left') === aOpt.id ? 'active' : ''}`;
+      ab.textContent = aOpt.label;
+      ab.addEventListener('click', () => {
+        targetDrawing.align = aOpt.id;
+        alignGroup.querySelectorAll('.segmented-btn').forEach((x) => x.classList.remove('active'));
+        ab.classList.add('active');
+        syncLive();
+      });
+      alignGroup.appendChild(ab);
+    }
+    fmtRow.appendChild(alignGroup);
+    bodyEl.appendChild(fmtRow);
+
+    // Quick Swatches Strip
+    const swatchStrip = document.createElement('div');
+    swatchStrip.className = 'tv-text-swatches';
+    for (const col of [defaultTextInk, ...QUICK_DRAW_COLORS]) {
+      const sw = document.createElement('button');
+      sw.type = 'button';
+      sw.className = `draw-sel-color ${(targetDrawing.color || defaultTextInk).toLowerCase() === col.toLowerCase() ? 'active' : ''}`;
+      sw.style.backgroundColor = col;
+      sw.title = `Set text color ${col}`;
+      sw.addEventListener('click', () => {
+        targetDrawing.color = col;
+        colorInput.value = col;
+        swatchStrip.querySelectorAll('.draw-sel-color').forEach((el) => el.classList.remove('active'));
+        sw.classList.add('active');
+        syncLive();
+      });
+      swatchStrip.appendChild(sw);
+    }
+    bodyEl.appendChild(swatchStrip);
+
+    // 2. Multi-line Textarea (TradingView style)
+    const textarea = document.createElement('textarea');
+    textarea.className = 'tv-text-textarea';
+    textarea.rows = 4;
+    textarea.placeholder = 'Add text';
+    textarea.value = targetDrawing.text || '';
+    textarea.addEventListener('input', () => {
+      targetDrawing.text = textarea.value;
+      syncLive();
+    });
+    textarea.addEventListener('keydown', (ev) => {
+      if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') {
+        ev.preventDefault();
+        closeTextEditorModal(true);
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        closeTextEditorModal(false);
+      }
+    });
+    bodyEl.appendChild(textarea);
+
+    // 3. Background & Border Checkboxes + Pickers (TradingView style)
+    const styleGrid = document.createElement('div');
+    styleGrid.className = 'tv-text-style-grid';
+
+    // Background row
+    const bgRow = document.createElement('div');
+    bgRow.className = 'tv-text-style-row';
+    const bgLabel = document.createElement('label');
+    bgLabel.className = 'tv-text-check-label';
+    const bgChk = document.createElement('input');
+    bgChk.type = 'checkbox';
+    bgChk.checked = Boolean(targetDrawing.showBg);
+    bgChk.addEventListener('change', () => {
+      targetDrawing.showBg = bgChk.checked;
+      syncLive();
+    });
+    const bgTxt = document.createElement('span');
+    bgTxt.textContent = 'Background';
+    bgLabel.appendChild(bgChk);
+    bgLabel.appendChild(bgTxt);
+
+    const bgColorIn = document.createElement('input');
+    bgColorIn.type = 'color';
+    bgColorIn.className = 'fib-color-input';
+    bgColorIn.value = targetDrawing.bgColor || '#1e293b';
+    bgColorIn.title = 'Background Fill Color';
+    bgColorIn.addEventListener('input', () => {
+      targetDrawing.bgColor = bgColorIn.value;
+      if (!bgChk.checked) {
+        bgChk.checked = true;
+        targetDrawing.showBg = true;
+      }
+      syncLive();
+    });
+    bgRow.appendChild(bgLabel);
+    bgRow.appendChild(bgColorIn);
+    styleGrid.appendChild(bgRow);
+
+    // Border row
+    const bdRow = document.createElement('div');
+    bdRow.className = 'tv-text-style-row';
+    const bdLabel = document.createElement('label');
+    bdLabel.className = 'tv-text-check-label';
+    const bdChk = document.createElement('input');
+    bdChk.type = 'checkbox';
+    bdChk.checked = Boolean(targetDrawing.showBorder);
+    bdChk.addEventListener('change', () => {
+      targetDrawing.showBorder = bdChk.checked;
+      syncLive();
+    });
+    const bdTxt = document.createElement('span');
+    bdTxt.textContent = 'Border';
+    bdLabel.appendChild(bdChk);
+    bdLabel.appendChild(bdTxt);
+
+    const bdColorIn = document.createElement('input');
+    bdColorIn.type = 'color';
+    bdColorIn.className = 'fib-color-input';
+    bdColorIn.value = targetDrawing.borderColor || '#2962ff';
+    bdColorIn.title = 'Border Color';
+    bdColorIn.addEventListener('input', () => {
+      targetDrawing.borderColor = bdColorIn.value;
+      if (!bdChk.checked) {
+        bdChk.checked = true;
+        targetDrawing.showBorder = true;
+      }
+      syncLive();
+    });
+    bdRow.appendChild(bdLabel);
+    bdRow.appendChild(bdColorIn);
+    styleGrid.appendChild(bdRow);
+
+    bodyEl.appendChild(styleGrid);
+
+    // 4. Footer: Cancel & Ok (matching TradingView)
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'secondary-btn';
+    cancelBtn.textContent = 'Cancel';
+    cancelBtn.addEventListener('click', () => closeTextEditorModal(false));
+
+    const okBtn = document.createElement('button');
+    okBtn.type = 'button';
+    okBtn.className = 'primary-btn';
+    okBtn.textContent = 'Ok';
+    okBtn.addEventListener('click', () => closeTextEditorModal(true));
+
+    footerEl.appendChild(cancelBtn);
+    footerEl.appendChild(okBtn);
+
+    setTimeout(() => {
+      textarea.focus();
+      if (!isNew && textarea.value) {
+        textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+      }
+    }, 30);
+  }
+
   function updateSelectionBar() {
     if (!selectionBarEl) return;
     const selected = getCurrentDrawings().find((d) => d.id === selectedId);
@@ -1652,6 +2144,90 @@ export function createDrawingManager({
       fibSettingsBtn.innerHTML = `${ICONS.settings}<span>Settings</span>`;
       fibSettingsBtn.addEventListener('click', () => openFibSettingsModal(selected));
       selectionBarEl.appendChild(fibSettingsBtn);
+    } else if (selected.type === 'text_box') {
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'draw-sel-chip draw-sel-settings-btn';
+      editBtn.title = 'Edit Text & Box Style (Double-click)';
+      editBtn.innerHTML = `${ICONS.drawPenTab}<span>Edit</span>`;
+      editBtn.addEventListener('click', () => openTextEditorModal(selected, false));
+      selectionBarEl.appendChild(editBtn);
+
+      const szSel = document.createElement('select');
+      szSel.className = 'draw-sel-size-select';
+      szSel.title = 'Font Size';
+      for (const sz of [10, 12, 14, 16, 20, 24, 28, 32]) {
+        const opt = document.createElement('option');
+        opt.value = String(sz);
+        opt.textContent = `${sz}`;
+        if ((selected.fontSize || 14) === sz) opt.selected = true;
+        szSel.appendChild(opt);
+      }
+      szSel.addEventListener('change', () => {
+        selected.fontSize = Number(szSel.value) || 14;
+        persistDrawings();
+        primitive.requestRedraw();
+      });
+      selectionBarEl.appendChild(szSel);
+
+      const bBtn = document.createElement('button');
+      bBtn.type = 'button';
+      bBtn.className = `draw-sel-chip ${selected.bold ? 'is-active' : ''}`;
+      bBtn.textContent = 'B';
+      bBtn.style.fontWeight = '800';
+      bBtn.title = 'Bold';
+      bBtn.addEventListener('click', () => {
+        selected.bold = !selected.bold;
+        persistDrawings();
+        primitive.requestRedraw();
+        updateSelectionBar();
+      });
+      selectionBarEl.appendChild(bBtn);
+
+      const iBtn = document.createElement('button');
+      iBtn.type = 'button';
+      iBtn.className = `draw-sel-chip ${selected.italic ? 'is-active' : ''}`;
+      iBtn.textContent = 'I';
+      iBtn.style.fontStyle = 'italic';
+      iBtn.title = 'Italic';
+      iBtn.addEventListener('click', () => {
+        selected.italic = !selected.italic;
+        persistDrawings();
+        primitive.requestRedraw();
+        updateSelectionBar();
+      });
+      selectionBarEl.appendChild(iBtn);
+
+      const bgBtn = document.createElement('button');
+      bgBtn.type = 'button';
+      bgBtn.className = `draw-sel-chip ${selected.showBg ? 'is-active' : ''}`;
+      bgBtn.textContent = 'Bg';
+      bgBtn.title = 'Toggle Background Box';
+      bgBtn.addEventListener('click', () => {
+        selected.showBg = !selected.showBg;
+        persistDrawings();
+        primitive.requestRedraw();
+        updateSelectionBar();
+      });
+      selectionBarEl.appendChild(bgBtn);
+
+      const swatchWrap = document.createElement('div');
+      swatchWrap.className = 'draw-sel-colors';
+      for (const col of QUICK_DRAW_COLORS) {
+        const sw = document.createElement('button');
+        sw.type = 'button';
+        sw.className = `draw-sel-color ${selected.color === col ? 'active' : ''}`;
+        sw.style.backgroundColor = col;
+        sw.setAttribute('aria-label', `Color ${col}`);
+        sw.addEventListener('click', () => {
+          selected.color = col;
+          persistDrawings();
+          primitive.requestRedraw();
+          updateSelectionBar();
+        });
+        swatchWrap.appendChild(sw);
+      }
+      selectionBarEl.appendChild(swatchWrap);
     } else if (selected.type !== 'measure') {
       const swatchWrap = document.createElement('div');
       swatchWrap.className = 'draw-sel-colors';
@@ -1807,6 +2383,7 @@ export function createDrawingManager({
       { id: 'horizontal_line', icon: ICONS.drawHorzLine, title: 'Horizontal Line (Alt+H)' },
       { id: 'fib_retracement', icon: ICONS.drawFib, title: 'Fib Retracement (Alt+F)' },
       { id: 'parallel_channel', icon: ICONS.drawChannel, title: 'Parallel Channel' },
+      { id: 'text_box', icon: ICONS.drawText, title: 'Text Note (Alt+T)' },
     ];
 
     if (edgeHandleEl) {
@@ -2033,6 +2610,21 @@ export function createDrawingManager({
       return true;
     }
 
+    if (activeTool === 'text_box') {
+      const defaults = cloneTextSettings(globalTextSettings);
+      const draftText = {
+        id: uid(),
+        type: 'text_box',
+        p1: anchor,
+        text: '',
+        ...defaults,
+      };
+      draft = draftText;
+      primitive.requestRedraw();
+      openTextEditorModal(draftText, true);
+      return true;
+    }
+
     if (activeTool === 'horizontal_ray') {
       if (immediateOneTap) {
         commitDrawing({
@@ -2186,19 +2778,10 @@ export function createDrawingManager({
         return;
       }
 
-      // Desktop Mouse: if user clicked before moving mouse onto chart, position reticle first!
-      if (!mouseMovedSinceTool && !draft) {
-        setReticleAtLocal(x, y);
-        mouseMovedSinceTool = true;
-        updateStatusPill();
-        primitive.requestRedraw();
-        return;
-      }
-
-      const plotAnchor = placementReticle?.anchor || anchor;
-      const plotX = placementReticle?.x ?? x;
-      const plotY = placementReticle?.y ?? y;
-      placeOrAdvanceAtAnchor(plotAnchor, { x: plotX, y: plotY });
+      // Desktop Mouse: Plot immediately right at the clicked chart coordinates!
+      setReticleAtLocal(x, y);
+      mouseMovedSinceTool = true;
+      placeOrAdvanceAtAnchor(anchor, { x, y });
       return;
     }
 
@@ -2314,6 +2897,8 @@ export function createDrawingManager({
           d.stopPrice = o.stopPrice + dP;
         }
         updateSelectionBar();
+      } else if (d.type === 'text_box') {
+        d.p1 = { logical: o.p1.logical + dL, price: o.p1.price + dP };
       } else if (d.type === 'parallel_channel') {
         if (dragState.handle === 'p1') {
           d.p1 = anchor;
@@ -2553,6 +3138,9 @@ export function createDrawingManager({
     } else if (e.altKey && (e.key === 'f' || e.key === 'F')) {
       e.preventDefault();
       setActiveTool('fib_retracement');
+    } else if (e.altKey && (e.key === 't' || e.key === 'T')) {
+      e.preventDefault();
+      setActiveTool('text_box');
     }
   }
 
@@ -2561,11 +3149,15 @@ export function createDrawingManager({
     if (!getChart?.() || !getSeries?.()) return;
     const { x, y } = getLocalCoords(e.clientX, e.clientY);
     const hit = hitTest(x, y, 12, false);
-    if (hit && hit.drawing?.type === 'fib_retracement') {
+    if (hit && (hit.drawing?.type === 'fib_retracement' || hit.drawing?.type === 'text_box')) {
       e.stopPropagation();
       selectedId = hit.drawing.id;
       updateSelectionBar();
-      openFibSettingsModal(hit.drawing);
+      if (hit.drawing.type === 'fib_retracement') {
+        openFibSettingsModal(hit.drawing);
+      } else if (hit.drawing.type === 'text_box') {
+        openTextEditorModal(hit.drawing, false);
+      }
     }
   }
 
@@ -2588,6 +3180,13 @@ export function createDrawingManager({
   container?.addEventListener('dblclick', handleDblClick, { capture: true });
   window.addEventListener('pointerup', handlePointerUp);
   window.addEventListener('pointercancel', handlePointerUp);
+  window.addEventListener('tv:modals-closed', () => {
+    if (activeTextEditorCleanup) {
+      const fn = activeTextEditorCleanup;
+      activeTextEditorCleanup = null;
+      fn(false);
+    }
+  });
   document.addEventListener('keydown', handleKeyDown);
 
   return {

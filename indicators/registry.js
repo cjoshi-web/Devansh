@@ -29,9 +29,11 @@ import { rsi50StepLineIndicator } from './rsi50StepLine.js';
 import { smoothingSupertrendIndicator } from './smoothingSupertrend.js';
 import { swingHighwayIndicator } from './swingHighway.js';
 import { renkoTimeBoxIndicator } from './renkoTimeBox.js';
+import { levelsIndicator } from './levels.js';
 import { resolveRenderProfile } from '../js/appearance.js';
 
 export const AVAILABLE_INDICATORS = [
+  levelsIndicator,
   renkoTimeBoxIndicator,
   eliteShikharIndicator,
   swingHighwayIndicator,
@@ -179,6 +181,7 @@ export class CandleStylePrimitive {
       isSessionVolProfile,
       isTPO,
       isKagi,
+      autoZoom,
     } = this._options;
     const isSpecial =
       isPointAndFigure ||
@@ -186,7 +189,8 @@ export class CandleStylePrimitive {
       isVolumeFootprint ||
       isSessionVolProfile ||
       isTPO ||
-      isKagi;
+      isKagi ||
+      Boolean(autoZoom?.enabled);
     if (!isSpecial && (!candleStyle || candleStyle === 'classic')) return [];
 
     const chart = this._chart;
@@ -396,18 +400,143 @@ export class CandleStylePrimitive {
                 }
 
                 ctx.restore();
+                ctx.restore();
                 return;
               }
 
-              // 0C. Volume Footprint (Bid / Ask intra-candle bars + POC + Delta)
-              if (opts.isVolumeFootprint) {
+              const isDark = opts.isDarkTheme !== false;
+              const autoZoom = opts.autoZoom || null;
+              const fpTrigger = Math.max(16, Number(autoZoom?.footprintBarSpacing) || 70);
+              const svpTrigger = Math.max(4, Number(autoZoom?.svpBarSpacing) || 20);
+              const renkoTrigger = Math.max(0.4, Number(autoZoom?.renkoBarSpacing) || 1.2);
+
+              const autoShowFootprint = Boolean(
+                autoZoom?.enabled &&
+                  autoZoom.enableFootprintZoomIn !== false &&
+                  estSpacing >= fpTrigger &&
+                  visible.some((v) => Array.isArray(v.bar?.fpRows) && v.bar.fpRows.length > 0)
+              );
+              const autoShowRenko = Boolean(
+                autoZoom?.enabled &&
+                  !autoShowFootprint &&
+                  autoZoom.enableRenkoZoomOut !== false &&
+                  estSpacing <= renkoTrigger &&
+                  Array.isArray(opts.chartMeta?.renkoBars) &&
+                  opts.chartMeta.renkoBars.length > 0
+              );
+              const autoShowSvp = Boolean(
+                autoZoom?.enabled &&
+                  !autoShowFootprint &&
+                  !autoShowRenko &&
+                  autoZoom.enableSvpZoomOut !== false &&
+                  estSpacing <= svpTrigger &&
+                  Array.isArray(opts.chartMeta?.svpSessions) &&
+                  opts.chartMeta.svpSessions.length > 0
+              );
+
+              // 0B-LOD. Deep Zoom-Out Macro Renko Chart
+              if (autoShowRenko) {
+                const allBricks = opts.chartMeta.renkoBars;
+                const firstVisible = visible[0];
+                const lastVisible = visible[visible.length - 1];
+                const minT = firstVisible.bar.realTime ?? firstVisible.bar.time;
+                const maxT = lastVisible.bar.realTime ?? lastVisible.bar.time;
+
+                const visBricks = [];
+                for (let bIdx = 0; bIdx < allBricks.length; bIdx++) {
+                  const br = allBricks[bIdx];
+                  const bt = br.realTime ?? br.time;
+                  if (bt >= minT && bt <= maxT) visBricks.push(br);
+                }
+                const drawBricks =
+                  visBricks.length >= 2 ? visBricks : allBricks.slice(-Math.min(allBricks.length, 160));
+
+                if (drawBricks.length > 0) {
+                  const xLeft = Math.max(6, firstVisible.x);
+                  const xRight = Math.min(maxW - 6, lastVisible.x);
+                  const spanPx = Math.max(60, xRight - xLeft);
+                  const slotW = spanPx / drawBricks.length;
+                  const brickW = Math.max(1.8, Math.min(24, slotW * 0.88));
+                  const brickUpCol = isDark ? '#22c55e' : '#16a34a';
+                  const brickDnCol = isDark ? '#ef4444' : '#dc2626';
+                  const borderCol = isDark ? 'rgba(255, 255, 255, 0.22)' : 'rgba(15, 23, 42, 0.24)';
+
+                  ctx.save();
+                  for (let bIdx = 0; bIdx < drawBricks.length; bIdx++) {
+                    const br = drawBricks[bIdx];
+                    const bx = xLeft + (bIdx + 0.5) * slotW;
+                    const yO = series.priceToCoordinate(br.open);
+                    const yC = series.priceToCoordinate(br.close);
+                    if (yO == null || yC == null) continue;
+
+                    const top = Math.min(yO, yC);
+                    const bh = Math.max(3.5, Math.abs(yC - yO));
+                    const isBrickUp = br.isUp !== undefined ? Boolean(br.isUp) : br.close >= br.open;
+                    const col = isBrickUp ? brickUpCol : brickDnCol;
+
+                    const bGrad = ctx.createLinearGradient(0, top, 0, top + bh);
+                    bGrad.addColorStop(0, shiftColorRgb(col, isDark ? 26 : 16, 0.96));
+                    bGrad.addColorStop(1, shiftColorRgb(col, isDark ? -20 : -16, 0.98));
+
+                    drawRoundedRectPath(ctx, bx - brickW / 2, top, brickW, bh, Math.min(3, brickW * 0.2));
+                    ctx.fillStyle = bGrad;
+                    ctx.fill();
+                    if (brickW >= 2.5) {
+                      ctx.strokeStyle = borderCol;
+                      ctx.lineWidth = 0.75;
+                      ctx.stroke();
+                    }
+                  }
+
+                  // Clean Macro Renko Tag
+                  const boxSz = Number(opts.chartMeta.renkoBoxSize);
+                  const renkoTag = Number.isFinite(boxSz) && boxSz > 0
+                    ? `Macro Renko · Box ${boxSz >= 100 ? Math.round(boxSz) : boxSz.toFixed(2)}`
+                    : 'Macro Renko';
+                  ctx.font = '700 10px "Plus Jakarta Sans", sans-serif';
+                  const tw = Math.ceil(ctx.measureText(renkoTag).width + 14);
+                  drawRoundedRectPath(ctx, 10, 10, tw, 20, 6);
+                  ctx.fillStyle = isDark ? 'rgba(15, 23, 42, 0.86)' : 'rgba(255, 255, 255, 0.92)';
+                  ctx.fill();
+                  ctx.strokeStyle = isDark ? 'rgba(16, 185, 129, 0.55)' : 'rgba(5, 150, 105, 0.45)';
+                  ctx.lineWidth = 1;
+                  ctx.stroke();
+                  ctx.fillStyle = isDark ? '#34d399' : '#047857';
+                  ctx.textAlign = 'left';
+                  ctx.textBaseline = 'middle';
+                  ctx.fillText(renkoTag, 17, 20.5);
+                  ctx.restore();
+                  ctx.restore();
+                  return;
+                }
+              }
+
+              const renderFootprint = Boolean(opts.isVolumeFootprint || autoShowFootprint);
+              const renderSvp = Boolean(opts.isSessionVolProfile || autoShowSvp);
+
+              // 0C. Institutional Volume Footprint (Bid / Ask cluster bars + Imbalance + POC + Delta pill)
+              if (renderFootprint) {
                 const fpMeta = opts.chartMeta || {};
                 const showPoc = fpMeta.showPoc !== false;
                 const showDelta = fpMeta.showDelta !== false;
                 const displayMode = fpMeta.displayMode || 'bid_ask';
-                const fpW = Math.max(3, Math.min(320, estSpacing * 0.88));
-                const spineW = Math.max(2, Math.min(18, fpW * 0.12));
-                const sideMaxW = Math.max(2, (fpW - spineW) / 2 - 1.5);
+                const colorTheme = fpMeta.colorTheme || 'bid_ask_classic';
+                const fpBidCol =
+                  colorTheme === 'chart_theme'
+                    ? opts.downColor
+                    : isDark
+                      ? '#ef4444'
+                      : '#dc2626';
+                const fpAskCol =
+                  colorTheme === 'chart_theme'
+                    ? opts.upColor
+                    : isDark
+                      ? '#10b981'
+                      : '#059669';
+
+                const fpW = Math.max(4, Math.min(280, estSpacing * 0.90));
+                const spineW = Math.max(2.5, Math.min(7, fpW * 0.10));
+                const sideMaxW = Math.max(2, (fpW - spineW) / 2 - 2);
                 const maxH = mediaSize?.height || 800;
 
                 ctx.save();
@@ -421,28 +550,61 @@ export class CandleStylePrimitive {
                   if (yOpen == null || yClose == null || yHigh == null || yLow == null) continue;
 
                   const isCandleUp = bar.close >= bar.open;
-                  const candleCol = isCandleUp ? opts.upColor : opts.downColor;
+                  const candleCol = isCandleUp ? fpAskCol : fpBidCol;
+                  const topBarY = Math.min(yHigh, yLow);
+                  const botBarY = Math.max(yHigh, yLow);
 
-                  // Wick line
-                  ctx.strokeStyle = colorWithAlpha(candleCol, 0.55);
-                  ctx.lineWidth = Math.max(1, Math.min(2.5, spineW * 0.25));
+                  // Theme-adaptive cluster shell backdrop
+                  if (fpW >= 22) {
+                    drawRoundedRectPath(
+                      ctx,
+                      x - fpW / 2,
+                      topBarY,
+                      fpW,
+                      Math.max(4, botBarY - topBarY),
+                      4
+                    );
+                    ctx.fillStyle = isDark
+                      ? 'rgba(15, 23, 42, 0.78)'
+                      : 'rgba(248, 250, 252, 0.94)';
+                    ctx.fill();
+                    ctx.strokeStyle = isDark
+                      ? 'rgba(148, 163, 184, 0.28)'
+                      : 'rgba(100, 116, 139, 0.36)';
+                    ctx.lineWidth = 0.85;
+                    ctx.stroke();
+                  }
+
+                  // Wick hairline + Center candle direction spine
+                  ctx.strokeStyle = colorWithAlpha(candleCol, 0.68);
+                  ctx.lineWidth = Math.max(1, Math.min(2, spineW * 0.35));
                   ctx.beginPath();
                   ctx.moveTo(x, yHigh);
                   ctx.lineTo(x, yLow);
                   ctx.stroke();
 
-                  // Center candle spine
                   const sTop = Math.min(yOpen, yClose);
                   const sBot = Math.max(yOpen, yClose);
-                  ctx.fillStyle = colorWithAlpha(candleCol, 0.88);
-                  ctx.fillRect(x - spineW / 2, sTop, spineW, Math.max(2, sBot - sTop));
+                  drawRoundedRectPath(
+                    ctx,
+                    x - spineW / 2,
+                    sTop,
+                    spineW,
+                    Math.max(2, sBot - sTop),
+                    1.5
+                  );
+                  ctx.fillStyle = colorWithAlpha(candleCol, 0.92);
+                  ctx.fill();
 
                   if (Array.isArray(rows) && rows.length > 0) {
                     const maxRowVol = Math.max(1, bar.fpMaxVol || 1);
                     const totalPxH = Math.max(6, Math.abs(yLow - yHigh));
                     const rowPxH = totalPxH / rows.length;
-                    const showText = estSpacing >= 36 && rowPxH >= 9;
-                    const fpFontPx = Math.max(8.5, Math.min(11.5, Math.floor(Math.min(rowPxH * 0.68, fpW * 0.14))));
+                    const showText = estSpacing >= 32 && rowPxH >= 9.5;
+                    const fpFontPx = Math.max(
+                      8.5,
+                      Math.min(11.5, Math.floor(Math.min(rowPxH * 0.66, fpW * 0.135)))
+                    );
 
                     for (let r = 0; r < rows.length; r++) {
                       const row = rows[r];
@@ -457,73 +619,149 @@ export class CandleStylePrimitive {
                       if (displayMode === 'delta') {
                         const dRatio = Math.min(1, Math.abs(row.delta) / maxRowVol);
                         const w = Math.max(2, dRatio * (fpW * 0.88));
-                        const dCol = row.delta >= 0 ? opts.upColor : opts.downColor;
-                        ctx.fillStyle = colorWithAlpha(dCol, row.isImbalanceBuy || row.isImbalanceSell ? 0.82 : 0.48);
-                        ctx.fillRect(x - w / 2, ry, w, rh);
+                        const dCol = row.delta >= 0 ? fpAskCol : fpBidCol;
+                        ctx.fillStyle = colorWithAlpha(
+                          dCol,
+                          row.isImbalanceBuy || row.isImbalanceSell
+                            ? isDark
+                              ? 0.78
+                              : 0.36
+                            : isDark
+                              ? 0.42
+                              : 0.20
+                        );
+                        drawRoundedRectPath(ctx, x - w / 2, ry, w, rh, 2);
+                        ctx.fill();
                       } else if (displayMode === 'total') {
                         const tRatio = Math.min(1, row.totalVol / maxRowVol);
                         const w = Math.max(2, tRatio * (fpW * 0.88));
-                        ctx.fillStyle = colorWithAlpha(candleCol, 0.52);
-                        ctx.fillRect(x - w / 2, ry, w, rh);
+                        ctx.fillStyle = colorWithAlpha(candleCol, isDark ? 0.48 : 0.24);
+                        drawRoundedRectPath(ctx, x - w / 2, ry, w, rh, 2);
+                        ctx.fill();
                       } else {
-                        // Left Bid bar (sell) + Right Ask bar (buy)
-                        const bidW = Math.max(1, (row.bidVol / maxRowVol) * sideMaxW);
-                        const askW = Math.max(1, (row.askVol / maxRowVol) * sideMaxW);
-                        ctx.fillStyle = colorWithAlpha(opts.downColor, row.isImbalanceSell ? 0.92 : 0.58);
-                        ctx.fillRect(x - spineW / 2 - bidW - 0.5, ry, bidW, rh);
-                        ctx.fillStyle = colorWithAlpha(opts.upColor, row.isImbalanceBuy ? 0.92 : 0.58);
-                        ctx.fillRect(x + spineW / 2 + 0.5, ry, askW, rh);
+                        const bidFrac = Math.min(1, row.bidVol / maxRowVol);
+                        const askFrac = Math.min(1, row.askVol / maxRowVol);
+                        const bidW = Math.max(1.5, bidFrac * sideMaxW);
+                        const askW = Math.max(1.5, askFrac * sideMaxW);
+
+                        ctx.fillStyle = colorWithAlpha(
+                          fpBidCol,
+                          row.isImbalanceSell
+                            ? isDark
+                              ? 0.76
+                              : 0.34
+                            : isDark
+                              ? 0.24 + bidFrac * 0.30
+                              : 0.14 + bidFrac * 0.20
+                        );
+                        ctx.fillRect(x - spineW / 2 - bidW - 1, ry, bidW, rh);
+
+                        ctx.fillStyle = colorWithAlpha(
+                          fpAskCol,
+                          row.isImbalanceBuy
+                            ? isDark
+                              ? 0.76
+                              : 0.34
+                            : isDark
+                              ? 0.24 + askFrac * 0.30
+                              : 0.14 + askFrac * 0.20
+                        );
+                        ctx.fillRect(x + spineW / 2 + 1, ry, askW, rh);
                       }
 
                       if (isPoc && fpW >= 8) {
-                        ctx.strokeStyle = '#eab308';
-                        ctx.lineWidth = 1.4;
-                        ctx.strokeRect(x - fpW / 2, ry - 0.5, fpW, rh + 1);
+                        ctx.fillStyle = isDark
+                          ? 'rgba(245, 158, 11, 0.15)'
+                          : 'rgba(217, 119, 6, 0.14)';
+                        ctx.fillRect(x - fpW / 2 + 0.5, ry - 0.5, fpW - 1, rh + 1);
+                        ctx.strokeStyle = isDark ? '#f59e0b' : '#d97706';
+                        ctx.lineWidth = 1.25;
+                        ctx.strokeRect(x - fpW / 2 + 0.5, ry - 0.5, fpW - 1, rh + 1);
                       }
 
                       if (showText) {
-                        ctx.font = `600 ${fpFontPx}px "JetBrains Mono", monospace`;
+                        ctx.font = `${row.isImbalanceBuy || row.isImbalanceSell ? 700 : 600} ${fpFontPx}px "JetBrains Mono", monospace`;
                         ctx.textBaseline = 'middle';
-                        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+                        const normTxtCol = isDark
+                          ? 'rgba(241, 245, 249, 0.94)'
+                          : 'rgba(15, 23, 42, 0.92)';
+                        const sellImbCol = isDark ? '#fda4af' : '#b91c1c';
+                        const buyImbCol = isDark ? '#6ee7b7' : '#047857';
+
                         if (displayMode === 'delta' || displayMode === 'total') {
                           ctx.textAlign = 'center';
+                          ctx.fillStyle = normTxtCol;
                           const lblVal = displayMode === 'delta' ? row.delta : row.totalVol;
                           ctx.fillText(compactVolLabel(lblVal), x, ry + rh / 2);
                         } else {
                           ctx.textAlign = 'right';
+                          ctx.fillStyle = row.isImbalanceSell ? sellImbCol : normTxtCol;
                           ctx.fillText(compactVolLabel(row.bidVol), x - spineW / 2 - 3, ry + rh / 2);
+
                           ctx.textAlign = 'left';
+                          ctx.fillStyle = row.isImbalanceBuy ? buyImbCol : normTxtCol;
                           ctx.fillText(compactVolLabel(row.askVol), x + spineW / 2 + 3, ry + rh / 2);
                         }
                       }
                     }
                   }
 
-                  // Delta badge below candle
-                  if (showDelta && estSpacing >= 24 && Number.isFinite(bar.fpDelta)) {
-                    const dy = Math.min(maxH - 12, yLow + 11);
-                    const dCol = bar.fpDelta >= 0 ? opts.upColor : opts.downColor;
-                    ctx.font = '700 9.5px "JetBrains Mono", monospace';
+                  // Crisp Theme-Adaptive Delta Summary Pill below candle
+                  if (showDelta && estSpacing >= 26 && Number.isFinite(bar.fpDelta)) {
+                    const dy = Math.min(maxH - 13, botBarY + 12);
+                    const dCol = bar.fpDelta >= 0 ? fpAskCol : fpBidCol;
+                    const sign = bar.fpDelta > 0 ? '+' : '';
+                    const dTxt = `${sign}${compactVolLabel(bar.fpDelta)}`;
+                    ctx.font = '700 9px "JetBrains Mono", monospace';
+                    const pillW = Math.ceil(ctx.measureText(dTxt).width + 9);
+                    const pillH = 15;
+                    drawRoundedRectPath(ctx, x - pillW / 2, dy - pillH / 2, pillW, pillH, 4);
+                    ctx.fillStyle = isDark
+                      ? 'rgba(15, 23, 42, 0.90)'
+                      : 'rgba(255, 255, 255, 0.95)';
+                    ctx.fill();
+                    ctx.strokeStyle = colorWithAlpha(dCol, isDark ? 0.78 : 0.68);
+                    ctx.lineWidth = 0.95;
+                    ctx.stroke();
                     ctx.textAlign = 'center';
                     ctx.textBaseline = 'middle';
-                    ctx.fillStyle = dCol;
-                    const sign = bar.fpDelta > 0 ? '+' : '';
-                    ctx.fillText(`${sign}${compactVolLabel(bar.fpDelta)}`, x, dy);
+                    ctx.fillStyle = isDark
+                      ? bar.fpDelta >= 0
+                        ? '#6ee7b7'
+                        : '#fda4af'
+                      : bar.fpDelta >= 0
+                        ? '#047857'
+                        : '#b91c1c';
+                    ctx.fillText(dTxt, x, dy + 0.5);
                   }
                 }
 
                 ctx.restore();
+                ctx.restore();
                 return;
               }
 
-              // 0D. Session Volume Profile Backdrop (SVP)
-              if (opts.isSessionVolProfile && Array.isArray(opts.chartMeta?.svpSessions)) {
+              // 0D. Clean High-Contrast Session Volume Profile (Explicit SVP or Auto-Zoom Scale Down)
+              if (renderSvp && Array.isArray(opts.chartMeta?.svpSessions)) {
                 const svpMeta = opts.chartMeta;
                 const sessions = svpMeta.svpSessions;
-                const widthFrac = Math.max(0.15, Math.min(0.75, (Number(svpMeta.profileWidthPct) || 38) / 100));
-                const showPoc = svpMeta.showPoc !== false;
+                const widthFrac = Math.max(
+                  0.22,
+                  Math.min(0.75, (Number(svpMeta.profileWidthPct) || 44) / 100)
+                );
+                const showPoc = svpMeta.svpShowPoc ?? svpMeta.showPoc !== false;
                 const showVA = svpMeta.showValueArea !== false;
                 const splitUD = svpMeta.splitUpDown !== false;
+
+                // Soft, translucent Volume Profile palette so candlesticks on top stay sharp & clear
+                const vpUpCol = isDark ? '#2dd4bf' : '#0d9488';
+                const vpDnCol = isDark ? '#fb7185' : '#e11d48';
+                const vpSingleCol = isDark ? '#38bdf8' : '#2563eb';
+                const vpVaFill = isDark ? 'rgba(56, 189, 248, 0.035)' : 'rgba(2, 132, 199, 0.035)';
+                const vpVaLine = isDark ? 'rgba(56, 189, 248, 0.42)' : 'rgba(2, 132, 199, 0.48)';
+                const vpPocCol = isDark ? '#fbbf24' : '#d97706';
+                const vpDivCol = isDark ? 'rgba(148, 163, 184, 0.20)' : 'rgba(100, 116, 139, 0.24)';
+                const canvasH = mediaSize?.height || 800;
 
                 ctx.save();
                 for (let s = 0; s < sessions.length; s++) {
@@ -536,20 +774,39 @@ export class CandleStylePrimitive {
                   if (ex < -30 || sx > maxW + 30) continue;
 
                   const sessW = Math.max(24, ex - sx);
-                  const profMaxW = Math.max(12, sessW * widthFrac);
+                  const profMaxW = Math.min(sessW * 0.78, Math.max(24, sessW * widthFrac));
 
-                  // Shaded Value Area box
+                  // Very subtle session backdrop & boundary divider
+                  if (sessW >= 24) {
+                    ctx.fillStyle = isDark
+                      ? 'rgba(15, 23, 42, 0.10)'
+                      : 'rgba(15, 23, 42, 0.015)';
+                    ctx.fillRect(sx, 0, sessW, canvasH);
+                  }
+                  if (sx > 2 && sx < maxW - 2) {
+                    ctx.save();
+                    ctx.strokeStyle = vpDivCol;
+                    ctx.lineWidth = 1;
+                    ctx.setLineDash([3, 3]);
+                    ctx.beginPath();
+                    ctx.moveTo(sx, 0);
+                    ctx.lineTo(sx, canvasH);
+                    ctx.stroke();
+                    ctx.restore();
+                  }
+
+                  // Value Area (VAH / VAL) shading & crisp dashed boundaries
                   if (showVA) {
                     const yVah = series.priceToCoordinate(sess.vahPrice);
                     const yVal = series.priceToCoordinate(sess.valPrice);
                     if (yVah != null && yVal != null) {
                       const vaTop = Math.min(yVah, yVal);
                       const vaH = Math.max(2, Math.abs(yVal - yVah));
-                      ctx.fillStyle = 'rgba(56, 189, 248, 0.06)';
+                      ctx.fillStyle = vpVaFill;
                       ctx.fillRect(sx, vaTop, sessW, vaH);
                       ctx.save();
                       ctx.setLineDash([4, 3]);
-                      ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+                      ctx.strokeStyle = vpVaLine;
                       ctx.lineWidth = 1;
                       ctx.beginPath();
                       ctx.moveTo(sx, yVah);
@@ -558,10 +815,21 @@ export class CandleStylePrimitive {
                       ctx.lineTo(ex, yVal);
                       ctx.stroke();
                       ctx.restore();
+
+                      if (sessW >= 95 && ex > 40 && sx < maxW - 40) {
+                        const lblX = Math.min(maxW - 34, Math.max(6, ex - 28));
+                        ctx.font = '700 8.5px "JetBrains Mono", monospace';
+                        ctx.fillStyle = isDark ? 'rgba(125, 211, 252, 0.85)' : 'rgba(3, 105, 161, 0.85)';
+                        ctx.textAlign = 'left';
+                        ctx.textBaseline = 'bottom';
+                        ctx.fillText('VAH', lblX, yVah - 2);
+                        ctx.textBaseline = 'top';
+                        ctx.fillText('VAL', lblX, yVal + 2);
+                      }
                     }
                   }
 
-                  // Volume Profile Horizontal Bars
+                  // Soft Translucent Horizontal Volume Profile Histogram Rows
                   for (let r = 0; r < sess.rows.length; r++) {
                     const row = sess.rows[r];
                     if (row.totalVol <= 0) continue;
@@ -569,46 +837,75 @@ export class CandleStylePrimitive {
                     const yB = series.priceToCoordinate(row.priceLow);
                     if (yT == null || yB == null) continue;
 
-                    const ry = Math.min(yT, yB) + 0.5;
-                    const rh = Math.max(1.5, Math.abs(yB - yT) - 1);
+                    const rawH = Math.abs(yB - yT);
+                    const gap = rawH >= 3.5 ? 1 : 0.5;
+                    const ry = Math.min(yT, yB) + gap / 2;
+                    const rh = Math.max(1.5, rawH - gap);
                     const ratio = row.totalVol / Math.max(1, sess.maxRowVol);
-                    const barLen = Math.max(2, ratio * profMaxW);
+                    const barLen = Math.max(3, ratio * profMaxW);
                     const inVA = sess.vaIndices?.has(r);
-                    const alpha = inVA ? 0.52 : 0.24;
+                    const isPocRow = r === sess.pocIdx;
+                    const alpha = isPocRow
+                      ? isDark
+                        ? 0.34
+                        : 0.28
+                      : inVA
+                        ? isDark
+                          ? 0.21
+                          : 0.16
+                        : isDark
+                          ? 0.09
+                          : 0.07;
 
                     if (splitUD) {
                       const upRatio = row.upVol / Math.max(0.0001, row.totalVol);
                       const upLen = barLen * upRatio;
                       const dnLen = barLen - upLen;
-                      ctx.fillStyle = colorWithAlpha(opts.upColor, alpha);
+                      ctx.fillStyle = colorWithAlpha(vpUpCol, alpha);
                       ctx.fillRect(sx, ry, upLen, rh);
-                      ctx.fillStyle = colorWithAlpha(opts.downColor, alpha);
+                      ctx.fillStyle = colorWithAlpha(vpDnCol, alpha);
                       ctx.fillRect(sx + upLen, ry, dnLen, rh);
                     } else {
-                      ctx.fillStyle = colorWithAlpha('#38bdf8', alpha);
+                      ctx.fillStyle = colorWithAlpha(vpSingleCol, alpha);
                       ctx.fillRect(sx, ry, barLen, rh);
                     }
                   }
 
-                  // Point of Control (POC) horizontal gold highlight ray
+                  // High-Contrast Point of Control (POC) horizontal ray + crisp POC pill
                   if (showPoc) {
                     const yPoc = series.priceToCoordinate(sess.pocPrice);
                     if (yPoc != null) {
                       ctx.save();
-                      ctx.strokeStyle = '#eab308';
-                      ctx.lineWidth = 1.7;
-                      ctx.shadowColor = 'rgba(234, 179, 8, 0.55)';
-                      ctx.shadowBlur = 5;
+                      ctx.strokeStyle = colorWithAlpha(vpPocCol, 0.88);
+                      ctx.lineWidth = 1.6;
                       ctx.beginPath();
                       ctx.moveTo(sx, yPoc);
                       ctx.lineTo(ex, yPoc);
                       ctx.stroke();
+
+                      if (sessW >= 62 && sx < maxW - 30 && ex > 30) {
+                        const tagX = Math.min(maxW - 34, Math.max(8, sx + 4));
+                        drawRoundedRectPath(ctx, tagX, yPoc - 7.5, 28, 15, 3);
+                        ctx.fillStyle = isDark
+                          ? 'rgba(15, 23, 42, 0.88)'
+                          : 'rgba(255, 255, 255, 0.92)';
+                        ctx.fill();
+                        ctx.strokeStyle = vpPocCol;
+                        ctx.lineWidth = 1;
+                        ctx.stroke();
+                        ctx.font = '700 8.5px "JetBrains Mono", monospace';
+                        ctx.fillStyle = vpPocCol;
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText('POC', tagX + 14, yPoc + 0.5);
+                      }
                       ctx.restore();
                     }
                   }
                 }
                 ctx.restore();
-                // Continues below to draw price candles cleanly over session profile!
+                // Keep price candles at 100% crispness over the soft Volume Profile!
+                ctx.globalAlpha = 1;
               }
 
               // 0E. Time Price Opportunity (TPO / Market Profile)
@@ -1402,10 +1699,17 @@ class OverlayZonePrimitive {
                 ctx.restore();
               }
 
-              // 4. Draw Zones, Shadow Bricks, Red Bar Zones & CPR Boxes (Glossy Gradient Finish)
+              // 4. Draw Zones, Shadow Bricks, Red Bar Zones, MSNR Levels & CPR Boxes
+              const placedPillBoxes = [];
               for (const z of zones) {
-                const x1 = timeScale.timeToCoordinate(z.x1);
-                if (x1 == null) continue;
+                let x1 = z.x1 != null ? timeScale.timeToCoordinate(z.x1) : null;
+                if (x1 == null) {
+                  if (z.fullWidthFallback && z.extendToRightEdge) {
+                    x1 = 0;
+                  } else {
+                    continue;
+                  }
+                }
 
                 let left;
                 let right;
@@ -1416,7 +1720,7 @@ class OverlayZonePrimitive {
                   left = Math.min(desiredLeft, Math.max(4, maxW - boxW - 6));
                   right = Math.min(maxW - 4, left + boxW);
                 } else {
-                  const x2Raw = timeScale.timeToCoordinate(z.x2);
+                  const x2Raw = z.x2 != null ? timeScale.timeToCoordinate(z.x2) : null;
                   if (x2Raw == null && !z.extendToRightEdge) continue;
 
                   const targetRight = z.extendToRightEdge
@@ -1472,7 +1776,9 @@ class OverlayZonePrimitive {
                     ctx.shadowColor = colorWithAlpha(z.lineColor, 0.42);
                     ctx.shadowBlur = 6;
                   }
-                  if (z.dashed) {
+                  if (Array.isArray(z.dashPattern)) {
+                    ctx.setLineDash(z.dashPattern);
+                  } else if (z.dashed) {
                     ctx.setLineDash(z.isShadowBox ? [4, 3] : [5, 4]);
                   }
                   if (z.showBorder) {
@@ -1505,36 +1811,143 @@ class OverlayZonePrimitive {
                   ctx.restore();
                 }
 
-                const isEdgeLabel = z.labelPos === 'above' || z.labelPos === 'below';
-                const isCenterLabel = z.labelPos === 'center';
-                if (z.label && zoneW >= 24 && (isEdgeLabel || heightPx >= 13)) {
-                  ctx.save();
-                  ctx.font = '600 10.5px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
-                  ctx.fillStyle = z.labelColor || z.lineColor || '#131722';
-                  if (isGlossy) {
-                    ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
-                    ctx.shadowBlur = 4;
-                  }
+                if (z.label && z.labelStyle === 'pill') {
+                  const rawPillY = Number.isFinite(z.pillPrice)
+                    ? series.priceToCoordinate(z.pillPrice)
+                    : (z.showTop ? yTop : z.showBot ? yBot : topPx + heightPx / 2);
+                  if (rawPillY != null && rawPillY >= -20 && rawPillY <= maxH + 20) {
+                    ctx.save();
+                    ctx.font = '700 9.5px "JetBrains Mono", "Plus Jakarta Sans", monospace';
+                    const txt = String(z.label);
+                    const padX = 6;
+                    const pillW = Math.ceil(ctx.measureText(txt).width + padX * 2);
+                    const pillH = 17;
+                    let px = Math.max(6, Math.min(right - pillW - 6, maxW - pillW - 8));
+                    let pillY = Math.max(pillH / 2 + 4, Math.min(maxH - pillH / 2 - 4, rawPillY));
 
-                  if (isCenterLabel) {
+                    // Smart vertical slot anti-overlap first so badges stack neatly at right edge without covering candles
+                    const overlaps = (cx, cy) =>
+                      placedPillBoxes.some(
+                        (prev) =>
+                          Math.abs(prev.y - cy) < pillH + 2 &&
+                          cx < prev.x + prev.w + 4 &&
+                          cx + pillW + 4 > prev.x
+                      );
+
+                    if (overlaps(px, pillY)) {
+                      const step = pillH + 3;
+                      let resolved = false;
+                      for (let offset = 1; offset <= 5; offset++) {
+                        const upY = pillY - offset * step;
+                        if (upY >= pillH / 2 + 4 && !overlaps(px, upY)) {
+                          pillY = upY;
+                          resolved = true;
+                          break;
+                        }
+                        const downY = pillY + offset * step;
+                        if (downY <= maxH - pillH / 2 - 4 && !overlaps(px, downY)) {
+                          pillY = downY;
+                          resolved = true;
+                          break;
+                        }
+                      }
+                      if (!resolved) {
+                        for (const prev of placedPillBoxes) {
+                          if (
+                            Math.abs(prev.y - pillY) < pillH + 2 &&
+                            px < prev.x + prev.w + 4 &&
+                            px + pillW + 4 > prev.x
+                          ) {
+                            px = Math.max(6, prev.x - pillW - 5);
+                          }
+                        }
+                      }
+                    }
+
+                    const py = Math.round(pillY - pillH / 2);
+                    placedPillBoxes.push({ x: px, y: pillY, w: pillW });
+
+                    const accentColor = z.pillBg || z.labelColor || z.lineColor || '#2962ff';
+                    const isOutlinePill = z.pillVariant === 'outline';
+
+                    // Subtle connector tick if pill was nudged vertically off its exact price line
+                    if (Math.abs(pillY - rawPillY) > 3) {
+                      ctx.save();
+                      ctx.strokeStyle = colorWithAlpha(accentColor, 0.55);
+                      ctx.lineWidth = 1;
+                      ctx.setLineDash([2, 2]);
+                      ctx.beginPath();
+                      ctx.moveTo(px + pillW, rawPillY);
+                      ctx.lineTo(Math.min(maxW - 2, px + pillW + 5), rawPillY);
+                      ctx.lineTo(Math.min(maxW - 2, px + pillW + 5), pillY);
+                      ctx.lineTo(px + pillW, pillY);
+                      ctx.stroke();
+                      ctx.restore();
+                    }
+
+                    const isDottedPill = z.pillVariant === 'dotted';
+                    drawRoundedRectPath(ctx, px, py, pillW, pillH, 4);
+                    if (isOutlinePill) {
+                      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+                      ctx.fill();
+                      ctx.strokeStyle = accentColor;
+                      ctx.lineWidth = 1.25;
+                      ctx.stroke();
+                      ctx.fillStyle = shiftColorRgb(accentColor, 72, 1);
+                    } else {
+                      ctx.fillStyle = accentColor;
+                      ctx.fill();
+                      ctx.save();
+                      if (isDottedPill) {
+                        ctx.setLineDash([2, 2]);
+                        ctx.strokeStyle = 'rgba(255, 255, 255, 0.62)';
+                        ctx.lineWidth = 1;
+                      } else {
+                        ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+                        ctx.lineWidth = 0.8;
+                      }
+                      ctx.stroke();
+                      ctx.restore();
+                      ctx.fillStyle = '#ffffff';
+                    }
+
                     ctx.textAlign = 'center';
                     ctx.textBaseline = 'middle';
-                    ctx.fillText(z.label, (left + right) / 2, topPx + heightPx / 2);
-                  } else {
-                    const textX = Math.min(right - 6, maxW - 6);
-                    ctx.textAlign = 'right';
-                    if (z.labelPos === 'above') {
-                      ctx.textBaseline = 'bottom';
-                      ctx.fillText(z.label, textX, topPx - 3);
-                    } else if (z.labelPos === 'below') {
-                      ctx.textBaseline = 'top';
-                      ctx.fillText(z.label, textX, topPx + heightPx + 3);
-                    } else if (textX > left + 12) {
-                      ctx.textBaseline = 'middle';
-                      ctx.fillText(z.label, textX, topPx + heightPx / 2);
-                    }
+                    ctx.fillText(txt, px + pillW / 2, py + pillH / 2 + 0.5);
+                    ctx.restore();
                   }
-                  ctx.restore();
+                } else {
+                  const isEdgeLabel = z.labelPos === 'above' || z.labelPos === 'below';
+                  const isCenterLabel = z.labelPos === 'center';
+                  if (z.label && zoneW >= 24 && (isEdgeLabel || heightPx >= 13)) {
+                    ctx.save();
+                    ctx.font = '600 10.5px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
+                    ctx.fillStyle = z.labelColor || z.lineColor || '#131722';
+                    if (isGlossy) {
+                      ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+                      ctx.shadowBlur = 4;
+                    }
+
+                    if (isCenterLabel) {
+                      ctx.textAlign = 'center';
+                      ctx.textBaseline = 'middle';
+                      ctx.fillText(z.label, (left + right) / 2, topPx + heightPx / 2);
+                    } else {
+                      const textX = Math.min(right - 6, maxW - 6);
+                      ctx.textAlign = 'right';
+                      if (z.labelPos === 'above') {
+                        ctx.textBaseline = 'bottom';
+                        ctx.fillText(z.label, textX, topPx - 3);
+                      } else if (z.labelPos === 'below') {
+                        ctx.textBaseline = 'top';
+                        ctx.fillText(z.label, textX, topPx + heightPx + 3);
+                      } else if (textX > left + 12) {
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText(z.label, textX, topPx + heightPx / 2);
+                      }
+                    }
+                    ctx.restore();
+                  }
                 }
               }
             });
@@ -1583,19 +1996,30 @@ class OverlayZonePrimitive {
                 ctx.restore();
               }
 
-              // 2. Floating Labels (Angle / Status Callouts)
+              // 2. Floating Labels (Angle / Status Callouts & Screen-Anchored Storyline / Legend Cards)
               if (floatingLabels.length > 0) {
                 ctx.save();
+                const bottomRowCursorX = new Map();
+                const rowHeightMap = new Map();
+                const bottomAnchored = [];
+                const priceAnchored = [];
+
+                for (const fl of floatingLabels) {
+                  if (fl.screenAnchor === 'bottom-left') bottomAnchored.push(fl);
+                  else priceAnchored.push(fl);
+                }
+
+                // Draw price-anchored labels first
                 ctx.font = '700 10.5px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
                 ctx.textBaseline = 'middle';
-                for (const fl of floatingLabels) {
-                  const x = timeScale.timeToCoordinate(fl.time);
-                  const y = series.priceToCoordinate(fl.price);
-                  if (x == null || y == null || y < -30 || y > maxH + 30) continue;
+                for (const fl of priceAnchored) {
                   const txt = String(fl.text || '');
-                  const padX = 8;
+                  const padX = 9;
                   const boxW = ctx.measureText(txt).width + padX * 2;
                   const boxH = 22;
+                  const x = fl.time != null ? timeScale.timeToCoordinate(fl.time) : null;
+                  const y = fl.price != null ? series.priceToCoordinate(fl.price) : null;
+                  if (x == null || y == null || y < -30 || y > maxH + 30) continue;
                   const bx = Math.min(maxW - boxW - 10, x + 12);
                   const by = Math.max(6, Math.min(maxH - boxH - 6, y - boxH / 2));
                   ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
@@ -1607,6 +2031,103 @@ class OverlayZonePrimitive {
                   ctx.fillStyle = fl.color || '#f8fafc';
                   ctx.textAlign = 'left';
                   ctx.fillText(txt, bx + padX, by + boxH / 2 + 0.5);
+                }
+
+                // Draw bottom-left anchored Storyline cards & Legend strips
+                const baseGap = 8;
+                const rowOffsetsY = new Map();
+                // Measure heights per row (row 0 = bottom-most, row 1 = above row 0, etc.)
+                for (const fl of bottomAnchored) {
+                  const r = Number(fl.row || 0);
+                  const h = fl.header ? 36 : 22;
+                  rowHeightMap.set(r, Math.max(rowHeightMap.get(r) || 0, h));
+                }
+                const sortedRows = [...rowHeightMap.keys()].sort((a, b) => a - b);
+                let accBottom = 10;
+                for (const r of sortedRows) {
+                  const h = rowHeightMap.get(r);
+                  rowOffsetsY.set(r, Math.max(8, maxH - accBottom - h));
+                  accBottom += h + 6;
+                }
+
+                for (const fl of bottomAnchored) {
+                  const r = Number(fl.row || 0);
+                  const boxH = fl.header ? 36 : 22;
+                  const padX = fl.header ? 10 : 9;
+                  let boxW = 0;
+
+                  if (Array.isArray(fl.legendItems) && fl.legendItems.length > 0) {
+                    ctx.font = '600 10px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
+                    let contentW = 0;
+                    for (let i = 0; i < fl.legendItems.length; i++) {
+                      const it = fl.legendItems[i];
+                      if (i > 0) contentW += 12;
+                      if (it.swatch) contentW += 12;
+                      contentW += ctx.measureText(it.label).width;
+                    }
+                    boxW = Math.ceil(contentW + padX * 2);
+                  } else if (fl.header) {
+                    ctx.font = '700 8.5px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
+                    const headW = ctx.measureText(String(fl.header)).width;
+                    ctx.font = '800 11px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
+                    const valW = ctx.measureText(String(fl.text || '')).width;
+                    boxW = Math.ceil(Math.max(headW, valW) + padX * 2);
+                  } else {
+                    ctx.font = '700 10.5px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
+                    boxW = Math.ceil(ctx.measureText(String(fl.text || '')).width + padX * 2);
+                  }
+
+                  const curX = bottomRowCursorX.get(r) ?? 12;
+                  const wrapped = curX > 12 && curX + boxW > maxW - 12;
+                  const bx = wrapped ? 12 : curX;
+                  const baseY = rowOffsetsY.get(r) ?? Math.max(8, maxH - boxH - 12);
+                  const by = wrapped ? Math.max(8, baseY - boxH - 5) : baseY;
+                  if (wrapped) rowOffsetsY.set(r, by);
+                  bottomRowCursorX.set(r, bx + boxW + baseGap);
+
+                  ctx.fillStyle = fl.bgColor || 'rgba(15, 23, 42, 0.90)';
+                  drawRoundedRectPath(ctx, bx, by, boxW, boxH, 7);
+                  ctx.fill();
+                  ctx.strokeStyle = fl.borderColor || colorWithAlpha(fl.color || '#00bcd4', 0.65);
+                  ctx.lineWidth = 1;
+                  ctx.stroke();
+
+                  if (Array.isArray(fl.legendItems) && fl.legendItems.length > 0) {
+                    ctx.font = '600 10px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
+                    ctx.textBaseline = 'middle';
+                    ctx.textAlign = 'left';
+                    let drawX = bx + padX;
+                    const cy = by + boxH / 2;
+                    for (let i = 0; i < fl.legendItems.length; i++) {
+                      const it = fl.legendItems[i];
+                      if (i > 0) drawX += 12;
+                      if (it.swatch) {
+                        ctx.fillStyle = it.swatch;
+                        ctx.beginPath();
+                        ctx.arc(drawX + 4, cy, 4, 0, Math.PI * 2);
+                        ctx.fill();
+                        drawX += 12;
+                      }
+                      ctx.fillStyle = it.textColor || '#cbd5e1';
+                      ctx.fillText(it.label, drawX, cy + 0.5);
+                      drawX += ctx.measureText(it.label).width;
+                    }
+                  } else if (fl.header) {
+                    ctx.textAlign = 'left';
+                    ctx.textBaseline = 'middle';
+                    ctx.font = '700 8.5px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
+                    ctx.fillStyle = 'rgba(203, 213, 225, 0.85)';
+                    ctx.fillText(String(fl.header), bx + padX, by + 11);
+                    ctx.font = '800 11px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
+                    ctx.fillStyle = fl.color || '#f8fafc';
+                    ctx.fillText(String(fl.text || ''), bx + padX, by + 25);
+                  } else {
+                    ctx.font = '700 10.5px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
+                    ctx.textAlign = 'left';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillStyle = fl.color || '#f8fafc';
+                    ctx.fillText(String(fl.text || ''), bx + padX, by + boxH / 2 + 0.5);
+                  }
                 }
                 ctx.restore();
               }

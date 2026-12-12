@@ -191,6 +191,8 @@ export function createUIController(callbacks) {
     modalIndicatorSettings.classList.add('hidden');
     modalSettings.classList.add('hidden');
     document.getElementById('modal-fib-settings')?.classList.add('hidden');
+    document.getElementById('modal-text-settings')?.classList.add('hidden');
+    window.dispatchEvent(new CustomEvent('tv:modals-closed'));
   }
 
   function openModal(targetModal) {
@@ -200,6 +202,7 @@ export function createUIController(callbacks) {
     modalIndicatorSettings.classList.add('hidden');
     modalSettings.classList.add('hidden');
     document.getElementById('modal-fib-settings')?.classList.add('hidden');
+    document.getElementById('modal-text-settings')?.classList.add('hidden');
 
     modalBackdrop.classList.remove('hidden');
     modalBackdrop.setAttribute('aria-hidden', 'false');
@@ -1548,37 +1551,163 @@ export function createUIController(callbacks) {
     }
 
     const schema = Array.isArray(def.paramSchema) ? def.paramSchema : [];
-    const inputsGrid = document.createElement('div');
-    inputsGrid.className = 'form-grid';
-    const inputsExtras = [];
 
-    const styleGrid = document.createElement('div');
-    styleGrid.className = 'form-grid';
-    const styleExtras = [];
+    function renderSectionedPane(fields, paneEl) {
+      const container = document.createElement('div');
+      container.className = 'tv-settings-sections';
+      const sectionCards = new Map();
 
-    for (const field of schema) {
-      const tab = field.tab || 'Inputs';
-      if (tab === 'Style') {
-        renderFieldControl(field, styleGrid, styleExtras);
-      } else {
+      const getSectionCard = (sectionName) => {
+        const key = sectionName || 'GENERAL';
+        if (sectionCards.has(key)) return sectionCards.get(key);
+        const card = document.createElement('div');
+        card.className = 'tv-settings-section';
+        const titleEl = document.createElement('div');
+        titleEl.className = 'tv-settings-section-title';
+        titleEl.textContent = key;
+        card.appendChild(titleEl);
+        container.appendChild(card);
+        sectionCards.set(key, card);
+        return card;
+      };
+
+      for (const field of fields) {
+        const card = getSectionCard(field.section);
+        const row = document.createElement('div');
+        row.className = 'tv-setting-row';
+
+        const labelWrap = document.createElement('div');
+        labelWrap.className = 'tv-setting-row-label';
+        const titleEl = document.createElement('span');
+        titleEl.className = 'tv-setting-row-title';
+        titleEl.textContent = field.label;
+        labelWrap.appendChild(titleEl);
+        if (field.hint) {
+          const hintEl = document.createElement('span');
+          hintEl.className = 'tv-setting-row-hint';
+          hintEl.textContent = field.hint;
+          labelWrap.appendChild(hintEl);
+        }
+
+        const ctrlWrap = document.createElement('div');
+        ctrlWrap.className = 'tv-setting-row-control';
+
+        if (field.type === 'boolean') {
+          const chk = document.createElement('input');
+          chk.type = 'checkbox';
+          chk.checked = Boolean(params[field.key]);
+          chk.style.display = 'none';
+
+          const swBtn = document.createElement('button');
+          swBtn.type = 'button';
+          swBtn.className = `toggle-switch${chk.checked ? ' on' : ''}`;
+          swBtn.setAttribute('aria-label', field.label);
+          swBtn.setAttribute('aria-pressed', String(chk.checked));
+          const knob = document.createElement('span');
+          knob.className = 'toggle-knob';
+          swBtn.appendChild(knob);
+
+          swBtn.addEventListener('click', () => {
+            chk.checked = !chk.checked;
+            swBtn.classList.toggle('on', chk.checked);
+            swBtn.setAttribute('aria-pressed', String(chk.checked));
+            syncConditionalFields();
+          });
+
+          inputRefs[field.key] = chk;
+          fieldWraps[field.key] = { wrap: row, showWhen: field.showWhen };
+          ctrlWrap.appendChild(chk);
+          ctrlWrap.appendChild(swBtn);
+        } else if (field.type === 'number') {
+          const inp = document.createElement('input');
+          inp.type = 'number';
+          inp.className = 'form-input';
+          inp.min = String(field.min ?? 0);
+          inp.max = String(field.max ?? 100000);
+          inp.step = String(field.step ?? 1);
+          inp.value = String(params[field.key]);
+          inputRefs[field.key] = inp;
+          fieldWraps[field.key] = { wrap: row, showWhen: field.showWhen };
+          ctrlWrap.appendChild(inp);
+        } else if (field.type === 'color') {
+          const chip = document.createElement('label');
+          chip.className = 'tv-color-chip';
+          const inp = document.createElement('input');
+          inp.type = 'color';
+          inp.value = String(params[field.key] || '#000000');
+          const hexEl = document.createElement('span');
+          hexEl.className = 'tv-color-hex';
+          hexEl.textContent = inp.value.toUpperCase();
+          inp.addEventListener('input', () => {
+            hexEl.textContent = inp.value.toUpperCase();
+          });
+          chip.appendChild(inp);
+          chip.appendChild(hexEl);
+          inputRefs[field.key] = inp;
+          fieldWraps[field.key] = { wrap: row, showWhen: field.showWhen };
+          ctrlWrap.appendChild(chip);
+        } else if (field.type === 'select') {
+          const sel = document.createElement('select');
+          sel.className = 'form-select';
+          const opts = typeof field.options === 'function' ? field.options() : field.options || [];
+          for (const opt of opts) {
+            const optEl = document.createElement('option');
+            optEl.value = opt.value;
+            optEl.textContent = opt.label;
+            sel.appendChild(optEl);
+          }
+          sel.value = String(params[field.key] ?? '');
+          sel.addEventListener('change', syncConditionalFields);
+          inputRefs[field.key] = sel;
+          fieldWraps[field.key] = { wrap: row, showWhen: field.showWhen };
+          ctrlWrap.appendChild(sel);
+        }
+
+        row.appendChild(labelWrap);
+        row.appendChild(ctrlWrap);
+        card.appendChild(row);
+      }
+
+      paneEl.appendChild(container);
+    }
+
+    const inputFields = schema.filter((f) => (f.tab || 'Inputs') !== 'Style');
+    const styleFields = schema.filter((f) => f.tab === 'Style');
+
+    if (inputFields.some((f) => f.section)) {
+      renderSectionedPane(inputFields, panes['Inputs']);
+    } else {
+      const inputsGrid = document.createElement('div');
+      inputsGrid.className = 'form-grid';
+      const inputsExtras = [];
+      for (const field of inputFields) {
         renderFieldControl(field, inputsGrid, inputsExtras);
+      }
+      panes['Inputs'].appendChild(inputsGrid);
+      if (inputsExtras.length > 0) {
+        const extraBox = document.createElement('div');
+        extraBox.className = 'form-group-column';
+        for (const ex of inputsExtras) extraBox.appendChild(ex);
+        panes['Inputs'].appendChild(extraBox);
       }
     }
 
-    panes['Inputs'].appendChild(inputsGrid);
-    if (inputsExtras.length > 0) {
-      const extraBox = document.createElement('div');
-      extraBox.className = 'form-group-column';
-      for (const ex of inputsExtras) extraBox.appendChild(ex);
-      panes['Inputs'].appendChild(extraBox);
-    }
-
-    panes['Style'].appendChild(styleGrid);
-    if (styleExtras.length > 0) {
-      const extraBox = document.createElement('div');
-      extraBox.className = 'form-group-column';
-      for (const ex of styleExtras) extraBox.appendChild(ex);
-      panes['Style'].appendChild(extraBox);
+    if (styleFields.some((f) => f.section)) {
+      renderSectionedPane(styleFields, panes['Style']);
+    } else {
+      const styleGrid = document.createElement('div');
+      styleGrid.className = 'form-grid';
+      const styleExtras = [];
+      for (const field of styleFields) {
+        renderFieldControl(field, styleGrid, styleExtras);
+      }
+      panes['Style'].appendChild(styleGrid);
+      if (styleExtras.length > 0) {
+        const extraBox = document.createElement('div');
+        extraBox.className = 'form-group-column';
+        for (const ex of styleExtras) extraBox.appendChild(ex);
+        panes['Style'].appendChild(extraBox);
+      }
     }
 
     // Build Push Alerts tab pane
@@ -1745,6 +1874,7 @@ export function createUIController(callbacks) {
     openModal(modalSettings);
     const allSettings = snapshot.chartSettings || {};
     const configurableTabs = [
+      { id: 'auto_zoom', label: 'Auto Zoom (LOD)' },
       { id: 'sessions', label: 'Sessions & Zones' },
       { id: 'alerts', label: '🔔 Alerts & Push' },
       { id: 'renko', label: 'Renko' },
@@ -1762,7 +1892,11 @@ export function createUIController(callbacks) {
         ? preferredTab
         : configurableTabs.some((t) => t.id === snapshot.chartType)
           ? snapshot.chartType
-          : 'sessions';
+          : snapshot.chartType === 'candlesticks' ||
+              snapshot.chartType === 'candles' ||
+              snapshot.chartType === 'hollow_candles'
+            ? 'auto_zoom'
+            : 'sessions';
 
     function makeField(labelText, controlEl) {
       const wrap = document.createElement('div');
@@ -2756,8 +2890,318 @@ export function createUIController(callbacks) {
         });
         footer.append(resetBtn, saveBtn);
         card.appendChild(footer);
+      } else if (activeTab === 'auto_zoom') {
+        const cfg = allSettings.auto_zoom || {
+          enabled: true,
+          enableFootprintZoomIn: true,
+          enableSvpZoomOut: true,
+          enableRenkoZoomOut: true,
+          footprintBarSpacing: 70,
+          svpBarSpacing: 20,
+          renkoBarSpacing: 1.2,
+          renkoBoxMode: 'dr_devendra',
+          renkoDevendraDivisor: 12,
+          renkoAtrLength: 5,
+          renkoAutoPreset: 'intraday',
+          renkoAutoBricksPerDay: 14,
+          renkoFixedBoxSize: 50,
+          renkoPctValue: 0.25,
+        };
+
+        const title = document.createElement('div');
+        title.className = 'setting-title';
+        title.textContent = 'Auto Chart Selection (Zoom LOD)';
+        card.appendChild(title);
+
+        const desc = document.createElement('div');
+        desc.className = 'setting-desc';
+        desc.textContent =
+          'Zoom IN → Footprint · Normal → Candlesticks · Zoom OUT → Session Volume Profile · Deep Zoom OUT → Macro Renko Bricks (Dr. Devendra default).';
+        card.appendChild(desc);
+
+        const sectionsWrap = document.createElement('div');
+        sectionsWrap.className = 'tv-settings-sections';
+
+        const makeToggleRow = (labelText, hintText, initialChecked) => {
+          const row = document.createElement('div');
+          row.className = 'tv-setting-row';
+          const lblBox = document.createElement('div');
+          lblBox.className = 'tv-setting-row-label';
+          const tEl = document.createElement('span');
+          tEl.className = 'tv-setting-row-title';
+          tEl.textContent = labelText;
+          lblBox.appendChild(tEl);
+          if (hintText) {
+            const hEl = document.createElement('span');
+            hEl.className = 'tv-setting-row-hint';
+            hEl.textContent = hintText;
+            lblBox.appendChild(hEl);
+          }
+          const ctrl = document.createElement('div');
+          ctrl.className = 'tv-setting-row-control';
+          let checked = Boolean(initialChecked);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `toggle-switch${checked ? ' on' : ''}`;
+          btn.setAttribute('aria-pressed', String(checked));
+          const knob = document.createElement('span');
+          knob.className = 'toggle-knob';
+          btn.appendChild(knob);
+          btn.addEventListener('click', () => {
+            checked = !checked;
+            btn.classList.toggle('on', checked);
+            btn.setAttribute('aria-pressed', String(checked));
+          });
+          ctrl.appendChild(btn);
+          row.append(lblBox, ctrl);
+          return { row, getChecked: () => checked, btn };
+        };
+
+        const modeSec = document.createElement('div');
+        modeSec.className = 'tv-settings-section';
+        const modeTitle = document.createElement('div');
+        modeTitle.className = 'tv-settings-section-title';
+        modeTitle.textContent = 'Chart Selection Mode';
+        modeSec.appendChild(modeTitle);
+
+        const modeSel = makeSelect(
+          [
+            { value: 'auto', label: 'Auto Chart Selection (Zoom-Adaptive)' },
+            { value: 'normal', label: 'Normal Chart Only (Disabled)' },
+          ],
+          cfg.enabled !== false ? 'auto' : 'normal'
+        );
+        const modeRow = document.createElement('div');
+        modeRow.className = 'tv-setting-row';
+        const modeLblBox = document.createElement('div');
+        modeLblBox.className = 'tv-setting-row-label';
+        modeLblBox.innerHTML =
+          '<span class="tv-setting-row-title">Candlestick Mode</span><span class="tv-setting-row-hint">Switch between Normal Candlesticks and Auto Zoom-Adaptive view</span>';
+        const modeCtrl = document.createElement('div');
+        modeCtrl.className = 'tv-setting-row-control';
+        modeCtrl.appendChild(modeSel);
+        modeRow.append(modeLblBox, modeCtrl);
+        modeSec.appendChild(modeRow);
+
+        const zoomSec = document.createElement('div');
+        zoomSec.className = 'tv-settings-section';
+        const zoomTitle = document.createElement('div');
+        zoomTitle.className = 'tv-settings-section-title';
+        zoomTitle.textContent = 'Zoom Triggers (ON / OFF)';
+        zoomSec.appendChild(zoomTitle);
+
+        const fpToggle = makeToggleRow(
+          'Zoom In → Footprint Chart',
+          'Zooming in converts candles into Bid/Ask Footprint clusters',
+          cfg.enableFootprintZoomIn !== false
+        );
+        const svpToggle = makeToggleRow(
+          'Zoom Out → Session Volume Profile',
+          'Scaling down overlays horizontal Volume Profile, POC & Value Area',
+          cfg.enableSvpZoomOut !== false
+        );
+        const renkoToggle = makeToggleRow(
+          'Deep Zoom Out → Macro Renko Chart',
+          'Zooming very far out automatically converts cramped candles into Green/Red Renko bricks',
+          cfg.enableRenkoZoomOut !== false
+        );
+        zoomSec.append(fpToggle.row, svpToggle.row, renkoToggle.row);
+
+        const threshSec = document.createElement('div');
+        threshSec.className = 'tv-settings-section';
+        const threshTitle = document.createElement('div');
+        threshTitle.className = 'tv-settings-section-title';
+        threshTitle.textContent = 'Zoom Sensitivity';
+        threshSec.appendChild(threshTitle);
+
+        const fpSpacingInp = makeNumberInput(cfg.footprintBarSpacing ?? 70, { min: 16, max: 140, step: 1 });
+        const svpSpacingInp = makeNumberInput(cfg.svpBarSpacing ?? 20, { min: 4, max: 50, step: 0.5 });
+        const renkoSpacingInp = makeNumberInput(cfg.renkoBarSpacing ?? 1.2, { min: 0.4, max: 10, step: 0.1 });
+
+        const makeNumRow = (lblTxt, hintTxt, inpEl) => {
+          const r = document.createElement('div');
+          r.className = 'tv-setting-row';
+          const lb = document.createElement('div');
+          lb.className = 'tv-setting-row-label';
+          lb.innerHTML = `<span class="tv-setting-row-title">${lblTxt}</span><span class="tv-setting-row-hint">${hintTxt}</span>`;
+          const ct = document.createElement('div');
+          ct.className = 'tv-setting-row-control';
+          ct.appendChild(inpEl);
+          r.append(lb, ct);
+          return r;
+        };
+
+        threshSec.append(
+          makeNumRow('Footprint Trigger (px/bar)', 'Higher = must zoom in deeper (default 70)', fpSpacingInp),
+          makeNumRow('Session VP Trigger (px/bar)', 'Higher = shows Volume Profile earlier (default 20)', svpSpacingInp),
+          makeNumRow('Macro Renko Trigger (px/bar)', 'Lower = converts on deeper zoom out (default 1.2)', renkoSpacingInp)
+        );
+
+        const renkoSec = document.createElement('div');
+        renkoSec.className = 'tv-settings-section';
+        const renkoTitle = document.createElement('div');
+        renkoTitle.className = 'tv-settings-section-title';
+        renkoTitle.textContent = 'Macro Renko Calculation';
+        renkoSec.appendChild(renkoTitle);
+
+        const activeAzBox = snapshot.autoZoomRenkoBoxSize ?? snapshot.currentBoxSize ?? 0;
+        const activeAzMode = cfg.renkoBoxMode || 'dr_devendra';
+        const azBanner = document.createElement('div');
+        azBanner.className = 'info-banner';
+        azBanner.style.marginBottom = '4px';
+        azBanner.textContent =
+          activeAzMode === 'dr_devendra'
+            ? `Active Macro Brick: ${formatPrice(activeAzBox)} (Dr. Devendra ÷${cfg.renkoDevendraDivisor ?? 12})`
+            : activeAzMode === 'chart'
+              ? `Active Macro Brick: ${formatPrice(activeAzBox)} (Following Renko Tab)`
+              : `Active Macro Brick: ${formatPrice(activeAzBox)} (${activeAzMode})`;
+        renkoSec.appendChild(azBanner);
+
+        const azBoxModeSel = makeSelect(
+          [
+            { value: 'dr_devendra', label: 'Dr. Devendra Brick Size (Default)' },
+            { value: 'chart', label: 'Follow Main Renko Tab Settings' },
+            { value: 'auto_vol', label: 'Auto Volatility (Daily ATR)' },
+            { value: 'atr', label: 'ATR (Chart Timeframe)' },
+            { value: 'fixed', label: 'Traditional (Fixed Size)' },
+            { value: 'pct_ltp', label: 'Percentage (LTP)' },
+            { value: 'pct_compounding', label: 'Percentage (Compounding)' },
+          ],
+          activeAzMode
+        );
+        const azBoxModeRow = document.createElement('div');
+        azBoxModeRow.className = 'tv-setting-row';
+        const azBoxModeLbl = document.createElement('div');
+        azBoxModeLbl.className = 'tv-setting-row-label';
+        azBoxModeLbl.innerHTML =
+          '<span class="tv-setting-row-title">Box Size Method</span><span class="tv-setting-row-hint">Default uses Dr. Devendra (6H 5D ATR ÷ Divisor)</span>';
+        const azBoxModeCtrl = document.createElement('div');
+        azBoxModeCtrl.className = 'tv-setting-row-control';
+        azBoxModeCtrl.appendChild(azBoxModeSel);
+        azBoxModeRow.append(azBoxModeLbl, azBoxModeCtrl);
+        renkoSec.appendChild(azBoxModeRow);
+
+        const azDevDivInp = makeNumberInput(cfg.renkoDevendraDivisor ?? 12, { min: 1, max: 200, step: 'any' });
+        const azDevDivRow = makeNumRow('6H 5-Day ATR Divisor', 'Default 12 for Dr. Devendra Renko', azDevDivInp);
+
+        const azAutoPresetSel = makeSelect(
+          [
+            { value: 'scalp', label: 'Scalp (24 B/day)' },
+            { value: 'intraday', label: 'Intraday (14 B/day)' },
+            { value: 'swing', label: 'Swing (6 B/day)' },
+            { value: 'custom', label: 'Custom Bricks / Day' },
+          ],
+          cfg.renkoAutoPreset || 'intraday'
+        );
+        const azAutoPresetRow = document.createElement('div');
+        azAutoPresetRow.className = 'tv-setting-row';
+        azAutoPresetRow.innerHTML =
+          '<div class="tv-setting-row-label"><span class="tv-setting-row-title">Auto Style Preset</span></div>';
+        const azAutoPresetCtrl = document.createElement('div');
+        azAutoPresetCtrl.className = 'tv-setting-row-control';
+        azAutoPresetCtrl.appendChild(azAutoPresetSel);
+        azAutoPresetRow.appendChild(azAutoPresetCtrl);
+
+        const azBricksDayInp = makeNumberInput(cfg.renkoAutoBricksPerDay ?? 14, { min: 2, max: 120, step: 1 });
+        const azBricksDayRow = makeNumRow('Target Bricks / Day', 'Daily volatility target count', azBricksDayInp);
+
+        azAutoPresetSel.addEventListener('change', () => {
+          const pv = RENKO_AUTO_PRESETS[azAutoPresetSel.value];
+          if (pv) azBricksDayInp.value = String(pv);
+        });
+        azBricksDayInp.addEventListener('input', () => {
+          const n = Number(azBricksDayInp.value);
+          const m = Object.entries(RENKO_AUTO_PRESETS).find(([, v]) => v === n);
+          azAutoPresetSel.value = m ? m[0] : 'custom';
+        });
+
+        const azAtrInp = makeNumberInput(cfg.renkoAtrLength ?? 5, { min: 1, max: 100, step: 1 });
+        const azAtrRow = makeNumRow('ATR Length', 'Chart timeframe ATR period', azAtrInp);
+
+        const azFixedInp = makeNumberInput(cfg.renkoFixedBoxSize || activeAzBox || 50, { min: 0.01, step: 'any' });
+        const azFixedRow = makeNumRow('Fixed Brick Value', 'Static price step per brick', azFixedInp);
+
+        const azPctInp = makeNumberInput(cfg.renkoPctValue ?? 0.25, { min: 0.02, max: 50, step: 0.05 });
+        const azPctRow = makeNumRow('Percentage (%)', 'Percent move per Renko brick', azPctInp);
+
+        renkoSec.append(azDevDivRow, azAutoPresetRow, azBricksDayRow, azAtrRow, azFixedRow, azPctRow);
+
+        const syncAzRenkoVis = () => {
+          const m = azBoxModeSel.value;
+          azDevDivRow.classList.toggle('hidden', m !== 'dr_devendra');
+          azAutoPresetRow.classList.toggle('hidden', m !== 'auto_vol');
+          azBricksDayRow.classList.toggle('hidden', m !== 'auto_vol');
+          azAtrRow.classList.toggle('hidden', m !== 'atr');
+          azFixedRow.classList.toggle('hidden', m !== 'fixed');
+          azPctRow.classList.toggle('hidden', m !== 'pct_ltp' && m !== 'pct_compounding');
+        };
+        azBoxModeSel.addEventListener('change', syncAzRenkoVis);
+        syncAzRenkoVis();
+
+        const syncDisabled = () => {
+          const isNormal = modeSel.value === 'normal';
+          zoomSec.style.opacity = isNormal ? '0.45' : '1';
+          zoomSec.style.pointerEvents = isNormal ? 'none' : 'auto';
+          threshSec.style.opacity = isNormal ? '0.45' : '1';
+          threshSec.style.pointerEvents = isNormal ? 'none' : 'auto';
+          renkoSec.style.opacity = isNormal ? '0.45' : '1';
+          renkoSec.style.pointerEvents = isNormal ? 'none' : 'auto';
+        };
+        modeSel.addEventListener('change', syncDisabled);
+        syncDisabled();
+
+        sectionsWrap.append(modeSec, zoomSec, threshSec, renkoSec);
+        card.appendChild(sectionsWrap);
+
+        const footer = document.createElement('div');
+        footer.className = 'sheet-footer';
+        const resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.className = 'secondary-btn';
+        resetBtn.textContent = 'Reset Default';
+        resetBtn.addEventListener('click', () => {
+          callbacks.onUpdateChartSettings?.('auto_zoom', null, { reset: true });
+          closeAllModals();
+        });
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'primary-btn';
+        saveBtn.textContent = 'Apply Settings';
+        saveBtn.addEventListener('click', () => {
+          const validModes = new Set(['dr_devendra', 'chart', 'auto_vol', 'atr', 'fixed', 'pct_ltp', 'pct_compounding']);
+          const rawDiv = Number(azDevDivInp.value);
+          const rawBpd = Number(azBricksDayInp.value);
+          const rawPct = Number(azPctInp.value);
+          callbacks.onUpdateChartSettings?.('auto_zoom', {
+            defaultsVer: 2,
+            enabled: modeSel.value === 'auto',
+            enableFootprintZoomIn: fpToggle.getChecked(),
+            enableSvpZoomOut: svpToggle.getChecked(),
+            enableRenkoZoomOut: renkoToggle.getChecked(),
+            footprintBarSpacing: Math.max(16, Math.min(140, Number(fpSpacingInp.value) || 70)),
+            svpBarSpacing: Math.max(4, Math.min(50, Number(svpSpacingInp.value) || 20)),
+            renkoBarSpacing: Math.max(0.4, Math.min(10, Number(renkoSpacingInp.value) || 1.2)),
+            renkoBoxMode: validModes.has(azBoxModeSel.value) ? azBoxModeSel.value : 'dr_devendra',
+            renkoDevendraDivisor: Number.isFinite(rawDiv) && rawDiv >= 1 ? Math.min(200, rawDiv) : 12,
+            renkoAutoPreset: azAutoPresetSel.value || 'intraday',
+            renkoAutoBricksPerDay: Number.isFinite(rawBpd) ? Math.max(2, Math.min(120, Math.round(rawBpd))) : 14,
+            renkoAtrLength: Math.max(1, Math.min(100, Number(azAtrInp.value) || 5)),
+            renkoFixedBoxSize: Math.max(0.01, Number(azFixedInp.value) || activeAzBox || 50),
+            renkoPctValue: Number.isFinite(rawPct) ? Math.max(0.02, Math.min(50, rawPct)) : 0.25,
+          });
+          closeAllModals();
+        });
+        footer.append(resetBtn, saveBtn);
+        card.appendChild(footer);
       } else if (activeTab === 'volume_footprint') {
-        const cfg = allSettings.volume_footprint || { rowsPerBar: 8, imbalanceRatio: 3.0, displayMode: 'bid_ask', showPoc: true, showDelta: true };
+        const cfg = allSettings.volume_footprint || {
+          rowsPerBar: 8,
+          imbalanceRatio: 3.0,
+          displayMode: 'bid_ask',
+          colorTheme: 'bid_ask_classic',
+          showPoc: true,
+          showDelta: true,
+        };
         const title = document.createElement('div');
         title.className = 'setting-title';
         title.textContent = 'Volume Footprint Settings';
@@ -2765,7 +3209,7 @@ export function createUIController(callbacks) {
 
         const desc = document.createElement('div');
         desc.className = 'setting-desc';
-        desc.textContent = 'Customize intra-candle Bid/Ask rows, imbalance highlights, Point of Control (POC) box, and bar Delta readout.';
+        desc.textContent = 'Customize intra-candle Bid/Ask rows, imbalance highlights, Point of Control (POC) box, and bar Delta pill.';
         card.appendChild(desc);
 
         const grid = document.createElement('div');
@@ -2780,15 +3224,23 @@ export function createUIController(callbacks) {
           ],
           cfg.displayMode || 'bid_ask'
         );
+        const colThemeSel = makeSelect(
+          [
+            { value: 'bid_ask_classic', label: 'Classic Bid/Ask (Red / Green)' },
+            { value: 'chart_theme', label: 'Chart Candle Colors' },
+          ],
+          cfg.colorTheme || 'bid_ask_classic'
+        );
         grid.append(
           makeField('Rows Per Candle', rowsInp),
           makeField('Imbalance Ratio (x)', imbInp),
-          makeField('Footprint Display Mode', modeSel)
+          makeField('Footprint Display Mode', modeSel),
+          makeField('Footprint Colors', colThemeSel)
         );
         card.appendChild(grid);
 
         const chkPoc = makeCheckbox('Highlight Point of Control (POC)', cfg.showPoc !== false);
-        const chkDelta = makeCheckbox('Show Bar Delta Below Candle', cfg.showDelta !== false);
+        const chkDelta = makeCheckbox('Show Bar Delta Pill Below Candle', cfg.showDelta !== false);
         card.append(chkPoc.row, chkDelta.row);
 
         const footer = document.createElement('div');
@@ -2810,6 +3262,7 @@ export function createUIController(callbacks) {
             rowsPerBar: Math.max(4, Math.min(18, Math.round(Number(rowsInp.value) || 8))),
             imbalanceRatio: Math.max(1.5, Math.min(10, Number(imbInp.value) || 3.0)),
             displayMode: modeSel.value,
+            colorTheme: colThemeSel.value,
             showPoc: chkPoc.input.checked,
             showDelta: chkDelta.input.checked,
           });
@@ -3132,9 +3585,19 @@ export function createUIController(callbacks) {
     } else if (chartType === 'heikin_ashi') {
       chartInfoEl.classList.remove('hidden');
       chartInfoEl.textContent = 'Heikin Ashi';
+    } else if (chartType === 'candlesticks' || chartType === 'candles') {
+      if (chartSettings?.auto_zoom?.enabled) {
+        chartInfoEl.classList.remove('hidden');
+        chartInfoEl.textContent = 'Candles · Auto Zoom (Footprint / SVP · Settings)';
+      } else {
+        chartInfoEl.classList.add('hidden');
+        chartInfoEl.textContent = '';
+      }
     } else if (chartType === 'hollow_candles') {
       chartInfoEl.classList.remove('hidden');
-      chartInfoEl.textContent = 'Hollow Candles';
+      chartInfoEl.textContent = chartSettings?.auto_zoom?.enabled
+        ? 'Hollow Candles · Auto Zoom (Footprint / SVP)'
+        : 'Hollow Candles';
     } else if (chartType === 'smoothed_ha') {
       chartInfoEl.classList.remove('hidden');
       chartInfoEl.textContent = 'Smoothed Heikin Ashi (EMA 5)';

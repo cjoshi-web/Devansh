@@ -78,13 +78,31 @@ const DEFAULT_CHART_SETTINGS = {
     rowsPerBar: 8,
     imbalanceRatio: 3.0,
     displayMode: 'bid_ask',
+    colorTheme: 'bid_ask_classic',
     showPoc: true,
     showDelta: true,
+  },
+  auto_zoom: {
+    defaultsVer: 2,
+    enabled: true,
+    enableFootprintZoomIn: true,
+    enableSvpZoomOut: true,
+    enableRenkoZoomOut: true,
+    footprintBarSpacing: 70,
+    svpBarSpacing: 20,
+    renkoBarSpacing: 1.2,
+    renkoBoxMode: 'dr_devendra',
+    renkoDevendraDivisor: 12,
+    renkoAtrLength: 5,
+    renkoAutoPreset: 'intraday',
+    renkoAutoBricksPerDay: 14,
+    renkoFixedBoxSize: 50,
+    renkoPctValue: 0.25,
   },
   session_volume_profile: {
     rowCount: 24,
     valueAreaPct: 70,
-    profileWidthPct: 38,
+    profileWidthPct: 44,
     sessionGrouping: 'auto',
     showPoc: true,
     showValueArea: true,
@@ -123,6 +141,15 @@ function loadSavedChartSettings() {
       for (const k of Object.keys(base)) {
         if (parsed[k] && typeof parsed[k] === 'object') {
           base[k] = { ...base[k], ...parsed[k] };
+        }
+      }
+      if (parsed.auto_zoom && parsed.auto_zoom.defaultsVer !== 2) {
+        base.auto_zoom.defaultsVer = 2;
+        base.auto_zoom.footprintBarSpacing = 70;
+        base.auto_zoom.svpBarSpacing = 20;
+        base.auto_zoom.renkoBarSpacing = 1.2;
+        if (!parsed.auto_zoom.renkoBoxMode) {
+          base.auto_zoom.renkoBoxMode = 'dr_devendra';
         }
       }
     }
@@ -169,6 +196,16 @@ function isNonLinearBoxType(chartType) {
     chartType === 'point_and_figure' ||
     chartType === 'line_break' ||
     chartType === 'kagi'
+  );
+}
+
+function isAutoZoomChartActive(pane) {
+  if (!pane) return false;
+  return (
+    Boolean(state.chartSettings?.auto_zoom?.enabled) &&
+    (pane.chartType === 'candlesticks' ||
+      pane.chartType === 'candles' ||
+      pane.chartType === 'hollow_candles')
   );
 }
 
@@ -312,6 +349,7 @@ function buildChartOptionsFromAppearance(pane) {
       background: { type: 'solid', color: themeMeta.bg },
       textColor: themeMeta.text,
       fontFamily: '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif',
+      attributionLogo: false,
     },
     grid: {
       vertLines: { visible: showVert, color: themeMeta.grid, style: gridStyleVal },
@@ -562,6 +600,8 @@ function getActiveSettingsSnapshot() {
     currentAtrValue: pane.currentAtrValue,
     currentDailyVol: pane.currentDailyVol,
     currentDevendraAtr: pane.currentDevendraAtr,
+    autoZoomRenkoBoxSize: pane.autoZoomRenkoBoxSize,
+    autoZoomDevendraAtr: pane.autoZoomDevendraAtr,
   };
 }
 
@@ -722,9 +762,17 @@ const ui = createUIController({
       }
       return;
     }
+    const preserveRange =
+      category === 'auto_zoom' ||
+      category === 'volume_footprint' ||
+      category === 'session_volume_profile';
     for (const p of getVisiblePanes()) {
+      const savedRange = preserveRange ? p.chart?.timeScale().getVisibleLogicalRange() : null;
       await ensureRenkoAuxCandlesIfNeeded(p);
       await renderPaneChartSeries(p);
+      if (savedRange && p.chart) {
+        p.chart.timeScale().setVisibleLogicalRange(savedRange);
+      }
     }
   },
   getActiveIndicators() {
@@ -763,6 +811,8 @@ function initPaneChart(pane) {
       timeVisible: isIntraday,
       secondsVisible: false,
       rightOffset: 6,
+      minBarSpacing: 0.35,
+      maxBarSpacing: 160,
       tickMarkFormatter: (time) => {
         const realTime = pane.realTimeMap.get(time) ?? time;
         return formatRealTimestamp(realTime, isIntraday, true);
@@ -787,17 +837,18 @@ function initPaneChart(pane) {
     },
   });
 
-  const removeTvLogo = () => {
+  const hideTvLogo = () => {
     const links = container.querySelectorAll('a');
     for (const l of links) {
       if (l.href?.includes('tradingview') || l.querySelector('svg') || l.textContent?.includes('TradingView')) {
         l.style.display = 'none';
-        l.remove();
+        l.style.pointerEvents = 'none';
+        l.setAttribute('aria-hidden', 'true');
       }
     }
   };
-  removeTvLogo();
-  const logoObserver = new MutationObserver(() => removeTvLogo());
+  hideTvLogo();
+  const logoObserver = new MutationObserver(() => hideTvLogo());
   logoObserver.observe(container, { childList: true, subtree: true });
 
   if (!pane.hoverPtsEl && pane.el) {
@@ -908,6 +959,7 @@ function getSeriesStyleOptionsForPane(pane, isBoxChart) {
   const renderProfile = resolveRenderProfile(appCfg);
   const isCustomCandleStyle =
     isSpecialPrimitiveType(pane.chartType) ||
+    isAutoZoomChartActive(pane) ||
     renderProfile.useCanvasCandles;
   const showBorders = isBoxChart ? Boolean(appCfg.hollowUp) : Boolean(appCfg.showBorders);
   const showWicks = !isBoxChart && Boolean(appCfg.showWicks);
@@ -975,17 +1027,21 @@ function syncCandleStylePrimitiveForPane(pane) {
     pane.candleStylePrimitive = null;
   }
 
+  const isAutoZoom = isAutoZoomChartActive(pane);
   const shouldAttach =
     isSpecialPrimitiveType(pane.chartType) ||
+    isAutoZoom ||
     (renderProfile.useCanvasCandles && !isNonCandleSeries);
 
   if (shouldAttach && pane.renderedBars.length > 0) {
+    const themeMeta = getThemeMeta(state.theme);
     pane.candleStylePrimitive = new CandleStylePrimitive();
     pane.candleStylePrimitive.setData(
       pane.renderedBars,
       {
         candleStyle: renderProfile.candleStyle,
         disableGlow: renderProfile.disableGlow,
+        isDarkTheme: themeMeta?.isDark !== false,
         isRenko,
         isPointAndFigure: isPnF,
         isVolumeCandle,
@@ -993,6 +1049,7 @@ function syncCandleStylePrimitiveForPane(pane) {
         isSessionVolProfile,
         isTPO,
         isKagi,
+        autoZoom: isAutoZoom ? state.chartSettings.auto_zoom : null,
         chartMeta: pane.chartMeta,
         isHollowCandles: pane.chartType === 'hollow_candles',
         upColor: appCfg.upColor || '#06b6d4',
@@ -1284,7 +1341,17 @@ function getCachedSixHourCandlesForPane(pane) {
 async function ensureRenkoAuxCandlesIfNeeded(pane) {
   const fetchPromises = [];
   const pnfMode = pane.chartType === 'point_and_figure' ? state.chartSettings?.point_and_figure?.boxMode : null;
-  const mainNeedsDaily = state.renko.boxMode === 'auto_vol' || pnfMode === 'auto_vol';
+  const azCfg = state.chartSettings?.auto_zoom;
+  const azRenkoActive = isAutoZoomChartActive(pane) && azCfg?.enableRenkoZoomOut !== false;
+  const azRenkoMode = azCfg?.renkoBoxMode || 'dr_devendra';
+  const azNeedsDaily =
+    azRenkoActive &&
+    (azRenkoMode === 'auto_vol' || (azRenkoMode === 'chart' && state.renko.boxMode === 'auto_vol'));
+  const azNeeds6h =
+    azRenkoActive &&
+    (azRenkoMode === 'dr_devendra' || (azRenkoMode === 'chart' && state.renko.boxMode === 'dr_devendra'));
+
+  const mainNeedsDaily = state.renko.boxMode === 'auto_vol' || pnfMode === 'auto_vol' || azNeedsDaily;
   const indNeedsDaily = state.activeIndicators.some(
     (ind) =>
       ind.visible &&
@@ -1304,7 +1371,7 @@ async function ensureRenkoAuxCandlesIfNeeded(pane) {
     }
   }
 
-  const mainNeeds6h = state.renko.boxMode === 'dr_devendra' || pnfMode === 'dr_devendra';
+  const mainNeeds6h = state.renko.boxMode === 'dr_devendra' || pnfMode === 'dr_devendra' || azNeeds6h;
   const indNeeds6h = state.activeIndicators.some(
     (ind) =>
       ind.visible &&
@@ -1423,6 +1490,7 @@ function applyBarColorsToPaneSeries(pane, barColors, forceReset = false) {
   const isNonCandleSeries = pane.chartType === 'ohlc_bars' || pane.chartType === 'area_line';
   const isCustomCandleStyle =
     isSpecialPrimitiveType(pane.chartType) ||
+    isAutoZoomChartActive(pane) ||
     (renderProfile.useCanvasCandles && !isNonCandleSeries);
 
   if (isCustomCandleStyle) {
@@ -1588,12 +1656,43 @@ function computeTransformedDataForPane(pane) {
   pane.currentDailyVol = renkoResult.dailyVol || 0;
   pane.currentDevendraAtr = renkoResult.devendraAtr6h || 0;
 
+  let macroRenkoResult = renkoResult;
+  const azCfg = state.chartSettings?.auto_zoom;
+  if (isAutoZoomChartActive(pane) && azCfg?.enableRenkoZoomOut !== false) {
+    const azMode = azCfg?.renkoBoxMode || 'dr_devendra';
+    if (azMode !== 'chart') {
+      const azBuildOpts = {
+        ...renkoBuildOpts,
+        boxMode: azMode,
+        devendraDivisor: Number(azCfg.renkoDevendraDivisor) || 12,
+        atrLength: Number(azCfg.renkoAtrLength) || 5,
+        autoPreset: azCfg.renkoAutoPreset || 'intraday',
+        autoBricksPerDay: Number(azCfg.renkoAutoBricksPerDay) || 14,
+        fixedBoxSize: Number(azCfg.renkoFixedBoxSize) || 50,
+        pctValue: Number(azCfg.renkoPctValue) || 0.25,
+      };
+      const matchesMain =
+        azBuildOpts.boxMode === renkoBuildOpts.boxMode &&
+        azBuildOpts.devendraDivisor === renkoBuildOpts.devendraDivisor &&
+        azBuildOpts.atrLength === renkoBuildOpts.atrLength &&
+        azBuildOpts.autoPreset === renkoBuildOpts.autoPreset &&
+        azBuildOpts.autoBricksPerDay === renkoBuildOpts.autoBricksPerDay &&
+        azBuildOpts.fixedBoxSize === renkoBuildOpts.fixedBoxSize &&
+        azBuildOpts.pctValue === renkoBuildOpts.pctValue;
+      macroRenkoResult = matchesMain ? renkoResult : buildRenko(pane.rawCandles, azBuildOpts);
+    }
+  }
+  pane.autoZoomRenkoBoxSize = macroRenkoResult.boxSize;
+  pane.autoZoomDevendraAtr = macroRenkoResult.devendraAtr6h || 0;
+
   const transformed =
     pane.chartType === 'renko'
       ? renkoResult
       : transformChartData(pane.rawCandles, pane.chartType, {
           ...renkoBuildOpts,
           ...state.chartSettings,
+          renkoBars: macroRenkoResult.bars,
+          renkoBoxSize: macroRenkoResult.boxSize,
         });
 
   pane.renderedBars = transformed.bars;
@@ -1919,7 +2018,14 @@ function setupEventListeners() {
 
   document.getElementById('legend-chart-info').addEventListener('click', () => {
     const pane = panes[0];
-    if (CONFIGURABLE_CHART_TYPES.has(pane.chartType)) {
+    if (
+      pane.chartType === 'candlesticks' ||
+      pane.chartType === 'candles' ||
+      pane.chartType === 'hollow_candles'
+    ) {
+      setActivePane(0);
+      ui.openSettingsModal(getActiveSettingsSnapshot(), 'auto_zoom');
+    } else if (CONFIGURABLE_CHART_TYPES.has(pane.chartType)) {
       setActivePane(0);
       ui.openSettingsModal(getActiveSettingsSnapshot(), pane.chartType);
     }

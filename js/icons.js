@@ -150,6 +150,7 @@ export const ICONS = {
   drawPin: `<svg width="15" height="15" ${SVG_BASE}><path d="M12 17v4.5"/><path class="ico-duo" d="M9 10.5a2 2 0 0 1-1.1 1.8l-1.9.9a2 2 0 0 0-1 1.7V16h14v-1.1a2 2 0 0 0-1-1.7l-1.9-.9A2 2 0 0 1 15 10.5V7a1 1 0 0 1 1-1 1.8 1.8 0 0 0 0-3.5H8A1.8 1.8 0 0 0 8 6a1 1 0 0 1 1 1Z" fill="currentColor" fill-opacity="0.16"/></svg>`,
   drawTrash: `<svg width="16" height="16" ${SVG_BASE}><path d="M3.8 6h16.4"/><path class="ico-duo" d="M6.5 6v13a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2V6Z" fill="currentColor" fill-opacity="0.14"/><path d="M9 6V4.2A1.2 1.2 0 0 1 10.2 3h3.6A1.2 1.2 0 0 1 15 4.2V6"/><path d="M10 10.5v6M14 10.5v6"/></svg>`,
   drawPenTab: `<svg width="14" height="14" ${SVG_BASE}><path d="M12 20h9"/><path class="ico-duo" d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" fill="currentColor" fill-opacity="0.18"/></svg>`,
+  drawText: `<svg width="17" height="17" ${SVG_BASE}><path d="M5 6.5V5h14v1.5" stroke-width="2"/><path d="M12 5v14" stroke-width="2"/><path d="M9 19h6" stroke-width="2"/></svg>`,
 
   // Layout Grids
   layoutGrid: `<svg width="16" height="16" ${SVG_BASE}><rect class="ico-duo" x="3.2" y="3.2" width="17.6" height="17.6" rx="2.6" fill="currentColor" fill-opacity="0.12"/><path d="M12 3.2v17.6M3.2 12h17.6"/></svg>`,

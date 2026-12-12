@@ -5,6 +5,10 @@
 import { ICONS } from './icons.js';
 
 const SPEED_OPTIONS = [
+  { label: '0.1x', ms: 3000 },
+  { label: '0.2x', ms: 2000 },
+  { label: '0.3x', ms: 1400 },
+  { label: '0.4x', ms: 1100 },
   { label: '0.5x', ms: 900 },
   { label: '1x', ms: 460 },
   { label: '2x', ms: 230 },
