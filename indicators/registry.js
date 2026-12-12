@@ -467,19 +467,28 @@ export class CandleStylePrimitive {
 
               const isDark = opts.isDarkTheme !== false;
               const autoZoom = opts.autoZoom || null;
+              const exoTrigger = Math.max(16, Number(autoZoom?.exochartBarSpacing ?? autoZoom?.footprintBarSpacing) || 60);
               const fpTrigger = Math.max(16, Number(autoZoom?.footprintBarSpacing) || 60);
               const svpTrigger = Math.max(4, Number(autoZoom?.svpBarSpacing) || 20);
               const hmTrigger = Math.max(4, Number(autoZoom?.heatmapBarSpacing) || 20);
               const renkoTrigger = Math.max(0.4, Number(autoZoom?.renkoBarSpacing) || 2);
 
-              const autoShowFootprint = Boolean(
+              const autoShowExochart = Boolean(
                 autoZoom?.enabled &&
+                  (autoZoom.enableExochartZoomIn !== false || autoZoom.enableFootprintZoomIn !== false) &&
+                  estSpacing >= exoTrigger &&
+                  visible.some((v) => Array.isArray(v.bar?.exoRows) && v.bar.exoRows.length > 0)
+              );
+              const autoShowFootprint = Boolean(
+                !autoShowExochart &&
+                  autoZoom?.enabled &&
                   autoZoom.enableFootprintZoomIn !== false &&
                   estSpacing >= fpTrigger &&
                   visible.some((v) => Array.isArray(v.bar?.fpRows) && v.bar.fpRows.length > 0)
               );
               const autoShowRenko = Boolean(
                 autoZoom?.enabled &&
+                  !autoShowExochart &&
                   !autoShowFootprint &&
                   autoZoom.enableRenkoZoomOut !== false &&
                   estSpacing <= renkoTrigger &&
@@ -488,6 +497,7 @@ export class CandleStylePrimitive {
               );
               const autoShowSvp = Boolean(
                 autoZoom?.enabled &&
+                  !autoShowExochart &&
                   !autoShowFootprint &&
                   !autoShowRenko &&
                   autoZoom.enableSvpZoomOut !== false &&
@@ -497,6 +507,7 @@ export class CandleStylePrimitive {
               );
               const autoShowHeatmap = Boolean(
                 autoZoom?.enabled &&
+                  !autoShowExochart &&
                   !autoShowFootprint &&
                   !autoShowRenko &&
                   autoZoom.enableHeatmapZoomOut !== false &&
@@ -582,7 +593,8 @@ export class CandleStylePrimitive {
               }
 
               // 0B-EXO. Exochart (Institutional Cluster Footprint, VAH/VAL 70%, Golden VPOC, Imbalances & CVD Stats Table)
-              if (opts.isExochart) {
+              const renderExochart = Boolean(opts.isExochart || autoShowExochart);
+              if (renderExochart) {
                 const exoMeta = opts.chartMeta || {};
                 const showPoc = exoMeta.showPoc !== false;
                 const showValueArea = exoMeta.showValueArea !== false;

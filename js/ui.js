@@ -2905,10 +2905,12 @@ export function createUIController(callbacks) {
       } else if (activeTab === 'auto_zoom') {
         const cfg = allSettings.auto_zoom || {
           enabled: true,
+          enableExochartZoomIn: true,
           enableFootprintZoomIn: true,
           enableSvpZoomOut: true,
           enableHeatmapZoomOut: true,
           enableRenkoZoomOut: true,
+          exochartBarSpacing: 60,
           footprintBarSpacing: 60,
           svpBarSpacing: 20,
           heatmapBarSpacing: 20,
@@ -2930,7 +2932,7 @@ export function createUIController(callbacks) {
         const desc = document.createElement('div');
         desc.className = 'setting-desc';
         desc.textContent =
-          'Zoom IN → Footprint · Normal → Candlesticks · Zoom OUT → Heatmap + Session VP · Deep Zoom OUT → Macro Renko Bricks.';
+          'Zoom IN → Exochart · Normal → Candlesticks · Zoom OUT → Heatmap + Session VP · Deep Zoom OUT → Macro Renko Bricks.';
         card.appendChild(desc);
 
         const sectionsWrap = document.createElement('div');
@@ -3005,9 +3007,9 @@ export function createUIController(callbacks) {
         zoomSec.appendChild(zoomTitle);
 
         const fpToggle = makeToggleRow(
-          'Zoom In → Footprint Chart',
-          'Zooming in converts candles into Bid/Ask Footprint clusters',
-          cfg.enableFootprintZoomIn !== false
+          'Zoom In → Exochart',
+          'Zooming in converts candles into institutional Exochart clusters, Value Area & CVD stats',
+          cfg.enableExochartZoomIn !== false && cfg.enableFootprintZoomIn !== false
         );
         const svpToggle = makeToggleRow(
           'Zoom Out → Session Volume Profile',
@@ -3052,7 +3054,7 @@ export function createUIController(callbacks) {
         };
 
         threshSec.append(
-          makeNumRow('Footprint Trigger (px/bar)', 'Higher = must zoom in deeper (default 60)', fpSpacingInp),
+          makeNumRow('Exochart Trigger (px/bar)', 'Higher = must zoom in deeper (default 60)', fpSpacingInp),
           makeNumRow('Session VP Trigger (px/bar)', 'Higher = shows Volume Profile earlier (default 20)', svpSpacingInp),
           makeNumRow('Heatmap Trigger (px/bar)', 'Higher = shows Heatmap earlier on zoom out (default 20)', hmSpacingInp),
           makeNumRow('Macro Renko Trigger (px/bar)', 'Lower = converts on deeper zoom out (default 2)', renkoSpacingInp)
@@ -3194,12 +3196,14 @@ export function createUIController(callbacks) {
           const rawBpd = Number(azBricksDayInp.value);
           const rawPct = Number(azPctInp.value);
           callbacks.onUpdateChartSettings?.('auto_zoom', {
-            defaultsVer: 4,
+            defaultsVer: 5,
             enabled: modeSel.value === 'auto',
+            enableExochartZoomIn: fpToggle.getChecked(),
             enableFootprintZoomIn: fpToggle.getChecked(),
             enableSvpZoomOut: svpToggle.getChecked(),
             enableHeatmapZoomOut: hmToggle.getChecked(),
             enableRenkoZoomOut: renkoToggle.getChecked(),
+            exochartBarSpacing: Math.max(16, Math.min(140, Number(fpSpacingInp.value) || 60)),
             footprintBarSpacing: Math.max(16, Math.min(140, Number(fpSpacingInp.value) || 60)),
             svpBarSpacing: Math.max(4, Math.min(50, Number(svpSpacingInp.value) || 20)),
             heatmapBarSpacing: Math.max(4, Math.min(50, Number(hmSpacingInp.value) || 20)),
@@ -3786,7 +3790,7 @@ export function createUIController(callbacks) {
       chartInfoEl.classList.remove('hidden');
       chartInfoEl.textContent =
         chartSettings?.auto_zoom?.enabled !== false
-          ? 'Auto Chart · Zoom LOD (Footprint / SVP / Heatmap / Renko)'
+          ? 'Auto Chart · Zoom LOD (Exochart / SVP / Heatmap / Renko)'
           : 'Auto Chart · Paused (Normal Candles)';
     } else if (chartType === 'heikin_ashi') {
       chartInfoEl.classList.remove('hidden');

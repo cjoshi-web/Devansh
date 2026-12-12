@@ -2292,25 +2292,32 @@ export function transformChartData(candles, chartType, options = {}) {
     Array.isArray(candles) &&
     candles.length > 0
   ) {
-    if (autoZoomCfg.enableFootprintZoomIn !== false) {
-      const fpRes = buildVolumeFootprint(candles, options?.volume_footprint || options);
+    if (autoZoomCfg.enableExochartZoomIn !== false && autoZoomCfg.enableFootprintZoomIn !== false) {
+      const exoRes = buildExochart(candles, options?.exochart || options);
       for (let i = 0; i < baseResult.bars.length; i++) {
-        const fpBar = fpRes.bars[i];
-        if (fpBar) {
-          baseResult.bars[i].fpRows = fpBar.fpRows;
-          baseResult.bars[i].fpMaxVol = fpBar.fpMaxVol;
-          baseResult.bars[i].fpPocPrice = fpBar.fpPocPrice;
-          baseResult.bars[i].fpDelta = fpBar.fpDelta;
-          baseResult.bars[i].fpTotalAsk = fpBar.fpTotalAsk;
-          baseResult.bars[i].fpTotalBid = fpBar.fpTotalBid;
+        const exoBar = exoRes.bars[i];
+        if (exoBar) {
+          baseResult.bars[i].exoRows = exoBar.exoRows;
+          baseResult.bars[i].exoMaxVol = exoBar.exoMaxVol;
+          baseResult.bars[i].exoPocPrice = exoBar.exoPocPrice;
+          baseResult.bars[i].exoPocIdx = exoBar.exoPocIdx;
+          baseResult.bars[i].exoVahPrice = exoBar.exoVahPrice;
+          baseResult.bars[i].exoValPrice = exoBar.exoValPrice;
+          baseResult.bars[i].exoDelta = exoBar.exoDelta;
+          baseResult.bars[i].exoTotalAsk = exoBar.exoTotalAsk;
+          baseResult.bars[i].exoTotalBid = exoBar.exoTotalBid;
+          baseResult.bars[i].exoCvd = exoBar.exoCvd;
+          baseResult.bars[i].exoMinDelta = exoBar.exoMinDelta;
+          baseResult.bars[i].exoMaxDelta = exoBar.exoMaxDelta;
         }
       }
-      baseResult.displayMode = fpRes.displayMode;
-      baseResult.colorTheme = fpRes.colorTheme;
-      baseResult.showPoc = fpRes.showPoc;
-      baseResult.showDelta = fpRes.showDelta;
-      baseResult.fpTotalAsk = fpRes.bars.reduce((acc, b) => acc + (b.fpTotalAsk || 0), 0);
-      baseResult.fpTotalBid = fpRes.bars.reduce((acc, b) => acc + (b.fpTotalBid || 0), 0);
+      baseResult.displayMode = exoRes.displayMode;
+      baseResult.colorTheme = exoRes.colorTheme;
+      baseResult.showPoc = exoRes.showPoc;
+      baseResult.showValueArea = exoRes.showValueArea;
+      baseResult.showStatsTable = exoRes.showStatsTable;
+      baseResult.exoTotalAsk = exoRes.bars.reduce((acc, b) => acc + (b.exoTotalAsk || 0), 0);
+      baseResult.exoTotalBid = exoRes.bars.reduce((acc, b) => acc + (b.exoTotalBid || 0), 0);
     }
 
     if (autoZoomCfg.enableSvpZoomOut !== false) {
