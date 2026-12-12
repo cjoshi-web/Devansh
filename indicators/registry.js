@@ -406,9 +406,9 @@ export class CandleStylePrimitive {
 
               const isDark = opts.isDarkTheme !== false;
               const autoZoom = opts.autoZoom || null;
-              const fpTrigger = Math.max(16, Number(autoZoom?.footprintBarSpacing) || 70);
+              const fpTrigger = Math.max(16, Number(autoZoom?.footprintBarSpacing) || 60);
               const svpTrigger = Math.max(4, Number(autoZoom?.svpBarSpacing) || 20);
-              const renkoTrigger = Math.max(0.4, Number(autoZoom?.renkoBarSpacing) || 1.2);
+              const renkoTrigger = Math.max(0.4, Number(autoZoom?.renkoBarSpacing) || 2);
 
               const autoShowFootprint = Boolean(
                 autoZoom?.enabled &&

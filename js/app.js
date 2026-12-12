@@ -83,14 +83,14 @@ const DEFAULT_CHART_SETTINGS = {
     showDelta: true,
   },
   auto_zoom: {
-    defaultsVer: 2,
+    defaultsVer: 3,
     enabled: true,
     enableFootprintZoomIn: true,
     enableSvpZoomOut: true,
     enableRenkoZoomOut: true,
-    footprintBarSpacing: 70,
+    footprintBarSpacing: 60,
     svpBarSpacing: 20,
-    renkoBarSpacing: 1.2,
+    renkoBarSpacing: 2,
     renkoBoxMode: 'dr_devendra',
     renkoDevendraDivisor: 12,
     renkoAtrLength: 5,
@@ -143,11 +143,11 @@ function loadSavedChartSettings() {
           base[k] = { ...base[k], ...parsed[k] };
         }
       }
-      if (parsed.auto_zoom && parsed.auto_zoom.defaultsVer !== 2) {
-        base.auto_zoom.defaultsVer = 2;
-        base.auto_zoom.footprintBarSpacing = 70;
+      if (parsed.auto_zoom && parsed.auto_zoom.defaultsVer !== 3) {
+        base.auto_zoom.defaultsVer = 3;
+        base.auto_zoom.footprintBarSpacing = 60;
         base.auto_zoom.svpBarSpacing = 20;
-        base.auto_zoom.renkoBarSpacing = 1.2;
+        base.auto_zoom.renkoBarSpacing = 2;
         if (!parsed.auto_zoom.renkoBoxMode) {
           base.auto_zoom.renkoBoxMode = 'dr_devendra';
         }

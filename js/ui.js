@@ -2896,9 +2896,9 @@ export function createUIController(callbacks) {
           enableFootprintZoomIn: true,
           enableSvpZoomOut: true,
           enableRenkoZoomOut: true,
-          footprintBarSpacing: 70,
+          footprintBarSpacing: 60,
           svpBarSpacing: 20,
-          renkoBarSpacing: 1.2,
+          renkoBarSpacing: 2,
           renkoBoxMode: 'dr_devendra',
           renkoDevendraDivisor: 12,
           renkoAtrLength: 5,
@@ -3014,9 +3014,9 @@ export function createUIController(callbacks) {
         threshTitle.textContent = 'Zoom Sensitivity';
         threshSec.appendChild(threshTitle);
 
-        const fpSpacingInp = makeNumberInput(cfg.footprintBarSpacing ?? 70, { min: 16, max: 140, step: 1 });
+        const fpSpacingInp = makeNumberInput(cfg.footprintBarSpacing ?? 60, { min: 16, max: 140, step: 1 });
         const svpSpacingInp = makeNumberInput(cfg.svpBarSpacing ?? 20, { min: 4, max: 50, step: 0.5 });
-        const renkoSpacingInp = makeNumberInput(cfg.renkoBarSpacing ?? 1.2, { min: 0.4, max: 10, step: 0.1 });
+        const renkoSpacingInp = makeNumberInput(cfg.renkoBarSpacing ?? 2, { min: 0.4, max: 10, step: 0.1 });
 
         const makeNumRow = (lblTxt, hintTxt, inpEl) => {
           const r = document.createElement('div');
@@ -3032,9 +3032,9 @@ export function createUIController(callbacks) {
         };
 
         threshSec.append(
-          makeNumRow('Footprint Trigger (px/bar)', 'Higher = must zoom in deeper (default 70)', fpSpacingInp),
+          makeNumRow('Footprint Trigger (px/bar)', 'Higher = must zoom in deeper (default 60)', fpSpacingInp),
           makeNumRow('Session VP Trigger (px/bar)', 'Higher = shows Volume Profile earlier (default 20)', svpSpacingInp),
-          makeNumRow('Macro Renko Trigger (px/bar)', 'Lower = converts on deeper zoom out (default 1.2)', renkoSpacingInp)
+          makeNumRow('Macro Renko Trigger (px/bar)', 'Lower = converts on deeper zoom out (default 2)', renkoSpacingInp)
         );
 
         const renkoSec = document.createElement('div');
@@ -3173,14 +3173,14 @@ export function createUIController(callbacks) {
           const rawBpd = Number(azBricksDayInp.value);
           const rawPct = Number(azPctInp.value);
           callbacks.onUpdateChartSettings?.('auto_zoom', {
-            defaultsVer: 2,
+            defaultsVer: 3,
             enabled: modeSel.value === 'auto',
             enableFootprintZoomIn: fpToggle.getChecked(),
             enableSvpZoomOut: svpToggle.getChecked(),
             enableRenkoZoomOut: renkoToggle.getChecked(),
-            footprintBarSpacing: Math.max(16, Math.min(140, Number(fpSpacingInp.value) || 70)),
+            footprintBarSpacing: Math.max(16, Math.min(140, Number(fpSpacingInp.value) || 60)),
             svpBarSpacing: Math.max(4, Math.min(50, Number(svpSpacingInp.value) || 20)),
-            renkoBarSpacing: Math.max(0.4, Math.min(10, Number(renkoSpacingInp.value) || 1.2)),
+            renkoBarSpacing: Math.max(0.4, Math.min(10, Number(renkoSpacingInp.value) || 2)),
             renkoBoxMode: validModes.has(azBoxModeSel.value) ? azBoxModeSel.value : 'dr_devendra',
             renkoDevendraDivisor: Number.isFinite(rawDiv) && rawDiv >= 1 ? Math.min(200, rawDiv) : 12,
             renkoAutoPreset: azAutoPresetSel.value || 'intraday',
