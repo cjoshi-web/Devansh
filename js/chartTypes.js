@@ -2148,6 +2148,8 @@ export function transformChartData(candles, chartType, options = {}) {
       baseResult.colorTheme = fpRes.colorTheme;
       baseResult.showPoc = fpRes.showPoc;
       baseResult.showDelta = fpRes.showDelta;
+      baseResult.fpTotalAsk = fpRes.bars.reduce((acc, b) => acc + (b.fpTotalAsk || 0), 0);
+      baseResult.fpTotalBid = fpRes.bars.reduce((acc, b) => acc + (b.fpTotalBid || 0), 0);
     }
 
     if (autoZoomCfg.enableSvpZoomOut !== false) {

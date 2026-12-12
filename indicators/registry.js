@@ -641,12 +641,12 @@ export class CandleStylePrimitive {
 
                   if (Array.isArray(rows) && rows.length > 0) {
                     const maxRowVol = Math.max(1, bar.fpMaxVol || 1);
-                    const totalPxH = Math.max(6, Math.abs(yLow - yHigh));
+                    const totalPxH = Math.max(8, Math.abs(yLow - yHigh));
                     const rowPxH = totalPxH / rows.length;
-                    const showText = estSpacing >= 24 && rowPxH >= 7.5;
+                    const showText = estSpacing >= 30 && rowPxH >= 11;
                     const fpFontPx = Math.max(
-                      8,
-                      Math.min(11, Math.floor(Math.min(rowPxH * 0.68, fpW * 0.13)))
+                      9.5,
+                      Math.min(13, Math.floor(Math.min(rowPxH * 0.72, fpW * 0.16)))
                     );
 
                     for (let r = 0; r < rows.length; r++) {
@@ -744,32 +744,84 @@ export class CandleStylePrimitive {
                     }
                   }
 
-                  if (showDelta && estSpacing >= 26 && Number.isFinite(bar.fpDelta)) {
-                    const dy = Math.min(maxH - 13, botBarY + 12);
-                    const dCol = bar.fpDelta >= 0 ? fpAskCol : fpBidCol;
+                  if (showDelta && estSpacing >= 34 && Number.isFinite(bar.fpDelta)) {
+                    const dy = Math.min(maxH - 45, botBarY + 8);
+                    const isDeltaPos = bar.fpDelta >= 0;
+                    const deltaCol = isDeltaPos
+                      ? isDark ? '#4ade80' : '#15803d'
+                      : isDark ? '#f87171' : '#dc2626';
+                    const deltaBg = isDeltaPos
+                      ? isDark ? 'rgba(34, 197, 94, 0.16)' : 'rgba(22, 163, 74, 0.12)'
+                      : isDark ? 'rgba(239, 68, 68, 0.16)' : 'rgba(220, 38, 38, 0.12)';
+
                     const sign = bar.fpDelta > 0 ? '+' : '';
                     const dTxt = `${sign}${compactVolLabel(bar.fpDelta)}`;
-                    ctx.font = '700 9px "JetBrains Mono", monospace';
-                    const pillW = Math.ceil(ctx.measureText(dTxt).width + 9);
-                    const pillH = 15;
-                    drawRoundedRectPath(ctx, x - pillW / 2, dy - pillH / 2, pillW, pillH, 4);
-                    ctx.fillStyle = isDark
-                      ? 'rgba(15, 23, 42, 0.90)'
-                      : 'rgba(255, 255, 255, 0.95)';
-                    ctx.fill();
-                    ctx.strokeStyle = colorWithAlpha(dCol, isDark ? 0.78 : 0.68);
-                    ctx.lineWidth = 0.95;
-                    ctx.stroke();
-                    ctx.textAlign = 'center';
-                    ctx.textBaseline = 'middle';
-                    ctx.fillStyle = isDark
-                      ? bar.fpDelta >= 0
-                        ? '#6ee7b7'
-                        : '#fda4af'
-                      : bar.fpDelta >= 0
-                        ? '#047857'
-                        : '#b91c1c';
-                    ctx.fillText(dTxt, x, dy + 0.5);
+                    const totBidStr = compactVolLabel(bar.fpTotalBid || 0);
+                    const totAskStr = compactVolLabel(bar.fpTotalAsk || 0);
+
+                    // Clamp box width so adjacent candle boxes NEVER collide or overlap on zoom
+                    const maxAllowedW = Math.max(50, estSpacing - 4);
+                    const boxW = Math.min(170, Math.max(58, Math.min(fpW + 16, maxAllowedW)));
+                    const boxH = 40;
+                    const boxX = x - boxW / 2;
+                    const boxY = dy;
+
+                    const fontSize = boxW >= 120 ? 11.5 : boxW >= 80 ? 10.5 : 9.5;
+
+                    const sellTxt = boxW >= 125 ? `Sellers: ${totBidStr}` : boxW >= 80 ? `Sell ${totBidStr}` : totBidStr;
+                    const buyTxt = boxW >= 125 ? `Buyers: ${totAskStr}` : boxW >= 80 ? `Buy ${totAskStr}` : totAskStr;
+                    const deltaTxt = boxW >= 125 ? `Net Delta: ${dTxt}` : boxW >= 80 ? `Delta ${dTxt}` : dTxt;
+
+                    if (boxY + boxH <= maxH + 10) {
+                      // Main card container
+                      drawRoundedRectPath(ctx, boxX, boxY, boxW, boxH, 5);
+                      ctx.fillStyle = isDark
+                        ? 'rgba(11, 16, 27, 0.94)'
+                        : 'rgba(255, 255, 255, 0.97)';
+                      ctx.fill();
+                      ctx.strokeStyle = isDark
+                        ? 'rgba(148, 163, 184, 0.32)'
+                        : 'rgba(100, 116, 139, 0.36)';
+                      ctx.lineWidth = 1;
+                      ctx.stroke();
+
+                      // Vertical divider between Sellers (Bid) and Buyers (Ask) in Row 1
+                      ctx.strokeStyle = isDark
+                        ? 'rgba(148, 163, 184, 0.20)'
+                        : 'rgba(100, 116, 139, 0.22)';
+                      ctx.beginPath();
+                      ctx.moveTo(boxX + boxW / 2, boxY + 3);
+                      ctx.lineTo(boxX + boxW / 2, boxY + 21);
+                      ctx.stroke();
+
+                      // Horizontal divider above Net Delta
+                      ctx.beginPath();
+                      ctx.moveTo(boxX + 4, boxY + 22);
+                      ctx.lineTo(boxX + boxW - 4, boxY + 22);
+                      ctx.stroke();
+
+                      // Row 1: Left = Sellers (under Bid), Right = Buyers (under Ask)
+                      ctx.font = `700 ${fontSize}px "JetBrains Mono", monospace`;
+                      ctx.textBaseline = 'middle';
+                      ctx.textAlign = 'center';
+
+                      ctx.fillStyle = isDark ? '#f87171' : '#dc2626';
+                      ctx.fillText(sellTxt, boxX + boxW * 0.25, boxY + 11.5);
+
+                      ctx.fillStyle = isDark ? '#4ade80' : '#15803d';
+                      ctx.fillText(buyTxt, boxX + boxW * 0.75, boxY + 11.5);
+
+                      // Row 2: Net Delta colored green/red based on positive or negative value
+                      drawRoundedRectPath(ctx, boxX + 4, boxY + 24, boxW - 8, 13, 3);
+                      ctx.fillStyle = deltaBg;
+                      ctx.fill();
+
+                      ctx.font = `800 ${fontSize}px "JetBrains Mono", monospace`;
+                      ctx.fillStyle = deltaCol;
+                      ctx.textAlign = 'center';
+                      ctx.textBaseline = 'middle';
+                      ctx.fillText(deltaTxt, boxX + boxW / 2, boxY + 30.5);
+                    }
                   }
                 }
 
