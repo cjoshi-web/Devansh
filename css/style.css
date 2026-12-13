@@ -969,6 +969,19 @@ body {
   background-color: var(--tv-surface-active);
 }
 
+.menu-item[data-type="auto_chart"] {
+  background: linear-gradient(90deg, rgba(0, 245, 212, 0.08), rgba(56, 189, 248, 0.04));
+  border: 1px solid rgba(56, 189, 248, 0.16);
+  margin: 2px 0;
+}
+
+.menu-item[data-type="auto_chart"]:hover,
+.menu-item[data-type="auto_chart"].active {
+  background: linear-gradient(90deg, rgba(0, 245, 212, 0.16), rgba(56, 189, 248, 0.10));
+  border-color: rgba(0, 245, 212, 0.42);
+  color: #2dd4bf;
+}
+
 .menu-check {
   display: inline-flex;
   align-items: center;

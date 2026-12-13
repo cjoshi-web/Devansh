@@ -120,6 +120,58 @@ function compactVolLabel(v) {
   return String(Math.round(v || 0));
 }
 
+function drawAutoChartHudPill(ctx, maxW, isDark, label, compactLabel, accentHex = '#38bdf8') {
+  if (!Number.isFinite(maxW) || maxW < 180) return;
+  const isCompact = maxW < 460;
+  const text = isCompact && compactLabel ? compactLabel : label;
+  ctx.save();
+  ctx.font = `700 ${isCompact ? 9.5 : 10.5}px "Plus Jakarta Sans", sans-serif`;
+  const textW = ctx.measureText(text).width;
+  const dotPad = 14;
+  const pillW = Math.ceil(textW + dotPad + 16);
+  const pillH = isCompact ? 20 : 22;
+  const px = Math.max(8, maxW - pillW - 10);
+  const py = 10;
+
+  // Frosted glass pill container
+  drawRoundedRectPath(ctx, px, py, pillW, pillH, 999);
+  const bgGrad = ctx.createLinearGradient(px, py, px + pillW, py + pillH);
+  if (isDark) {
+    bgGrad.addColorStop(0, 'rgba(13, 20, 38, 0.88)');
+    bgGrad.addColorStop(1, 'rgba(8, 13, 26, 0.92)');
+  } else {
+    bgGrad.addColorStop(0, 'rgba(255, 255, 255, 0.94)');
+    bgGrad.addColorStop(1, 'rgba(241, 245, 249, 0.92)');
+  }
+  ctx.fillStyle = bgGrad;
+  ctx.fill();
+
+  ctx.strokeStyle = colorWithAlpha(accentHex, isDark ? 0.52 : 0.45);
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // Glowing live status dot
+  const dotX = px + 10;
+  const dotY = py + pillH / 2;
+  ctx.save();
+  if (isDark) {
+    ctx.shadowColor = accentHex;
+    ctx.shadowBlur = 7;
+  }
+  ctx.fillStyle = accentHex;
+  ctx.beginPath();
+  ctx.arc(dotX, dotY, 3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Crisp pill label
+  ctx.fillStyle = isDark ? '#f1f5f9' : '#0f172a';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, dotX + 7, dotY + 0.5);
+  ctx.restore();
+}
+
 const TPO_PALETTE = [
   '#38bdf8', '#34d399', '#a78bfa', '#fbbf24', '#fb7185',
   '#22d3ee', '#4ade80', '#c084fc', '#f59e0b', '#f472b6',
@@ -200,6 +252,7 @@ export class CandleStylePrimitive {
       isTPO: false,
       isHeatmap: false,
       isKagi: false,
+      isAutoChart: false,
       chartMeta: null,
       upColor: '#06b6d4',
       downColor: '#ea580c',
@@ -467,9 +520,9 @@ export class CandleStylePrimitive {
 
               const isDark = opts.isDarkTheme !== false;
               const autoZoom = opts.autoZoom || null;
-              const exoTrigger = Math.max(16, Number(autoZoom?.exochartBarSpacing ?? autoZoom?.footprintBarSpacing) || 60);
-              const fpTrigger = Math.max(16, Number(autoZoom?.footprintBarSpacing) || 60);
-              const svpTrigger = Math.max(4, Number(autoZoom?.svpBarSpacing) || 20);
+              const exoTrigger = Math.max(8, Number(autoZoom?.exochartBarSpacing ?? autoZoom?.footprintBarSpacing) || 16);
+              const fpTrigger = Math.max(8, Number(autoZoom?.footprintBarSpacing) || 16);
+              const svpTrigger = Math.max(4, Number(autoZoom?.svpBarSpacing) || 16);
               const hmTrigger = Math.max(4, Number(autoZoom?.heatmapBarSpacing) || 20);
               const renkoTrigger = Math.max(0.4, Number(autoZoom?.renkoBarSpacing) || 2);
 
@@ -537,10 +590,8 @@ export class CandleStylePrimitive {
                   const xRight = Math.min(maxW - 6, lastVisible.x);
                   const spanPx = Math.max(60, xRight - xLeft);
                   const slotW = spanPx / drawBricks.length;
-                  const brickW = Math.max(1.8, Math.min(24, slotW * 0.88));
-                  const brickUpCol = isDark ? '#22c55e' : '#16a34a';
-                  const brickDnCol = isDark ? '#ef4444' : '#dc2626';
-                  const borderCol = isDark ? 'rgba(255, 255, 255, 0.22)' : 'rgba(15, 23, 42, 0.24)';
+                  const brickW = Math.max(2, Math.min(24, slotW * 0.88));
+                  const brickRad = Math.min(2.5, brickW * 0.22);
 
                   ctx.save();
                   for (let bIdx = 0; bIdx < drawBricks.length; bIdx++) {
@@ -553,39 +604,38 @@ export class CandleStylePrimitive {
                     const top = Math.min(yO, yC);
                     const bh = Math.max(3.5, Math.abs(yC - yO));
                     const isBrickUp = br.isUp !== undefined ? Boolean(br.isUp) : br.close >= br.open;
-                    const col = isBrickUp ? brickUpCol : brickDnCol;
                     const rx = bx - brickW / 2;
 
-                    ctx.fillStyle = col;
-                    ctx.fillRect(rx, top, brickW, bh);
-                    if (bh >= 5) {
-                      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-                      ctx.fillRect(rx, top, brickW, Math.max(1.5, bh * 0.35));
+                    const bGrad = ctx.createLinearGradient(rx, top, rx, top + bh);
+                    if (isBrickUp) {
+                      bGrad.addColorStop(0, isDark ? '#00f5b8' : '#10b981');
+                      bGrad.addColorStop(1, isDark ? '#059669' : '#047857');
+                    } else {
+                      bGrad.addColorStop(0, isDark ? '#ff3366' : '#f43f5e');
+                      bGrad.addColorStop(1, isDark ? '#be123c' : '#e11d48');
+                    }
+
+                    drawRoundedRectPath(ctx, rx, top, brickW, bh, brickRad);
+                    ctx.fillStyle = bGrad;
+                    ctx.fill();
+                    if (bh >= 5 && brickW >= 3) {
+                      ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+                      ctx.fillRect(rx + 0.5, top + 0.5, Math.max(1, brickW - 1), Math.max(1.5, bh * 0.28));
                     }
                     if (brickW >= 2.5) {
-                      ctx.strokeStyle = borderCol;
-                      ctx.lineWidth = 0.75;
-                      ctx.strokeRect(rx, top, brickW, bh);
+                      ctx.strokeStyle = isBrickUp
+                        ? (isDark ? 'rgba(52, 211, 153, 0.55)' : 'rgba(5, 150, 105, 0.45)')
+                        : (isDark ? 'rgba(251, 113, 133, 0.55)' : 'rgba(225, 29, 72, 0.45)');
+                      ctx.lineWidth = 0.8;
+                      ctx.stroke();
                     }
                   }
 
-                  // Clean Macro Renko Tag
                   const boxSz = Number(opts.chartMeta.renkoBoxSize);
                   const renkoTag = Number.isFinite(boxSz) && boxSz > 0
-                    ? `Macro Renko · Box ${boxSz >= 100 ? Math.round(boxSz) : boxSz.toFixed(2)}`
-                    : 'Macro Renko';
-                  ctx.font = '700 10px "Plus Jakarta Sans", sans-serif';
-                  const tw = Math.ceil(ctx.measureText(renkoTag).width + 14);
-                  drawRoundedRectPath(ctx, 10, 10, tw, 20, 6);
-                  ctx.fillStyle = isDark ? 'rgba(15, 23, 42, 0.86)' : 'rgba(255, 255, 255, 0.92)';
-                  ctx.fill();
-                  ctx.strokeStyle = isDark ? 'rgba(16, 185, 129, 0.55)' : 'rgba(5, 150, 105, 0.45)';
-                  ctx.lineWidth = 1;
-                  ctx.stroke();
-                  ctx.fillStyle = isDark ? '#34d399' : '#047857';
-                  ctx.textAlign = 'left';
-                  ctx.textBaseline = 'middle';
-                  ctx.fillText(renkoTag, 17, 20.5);
+                    ? `AUTO · RENKO · ${boxSz >= 100 ? Math.round(boxSz) : boxSz.toFixed(2)}`
+                    : 'AUTO · RENKO';
+                  drawAutoChartHudPill(ctx, maxW, isDark, renkoTag, 'RENKO', '#00f5b8');
                   ctx.restore();
                   ctx.restore();
                   return;
@@ -602,11 +652,11 @@ export class CandleStylePrimitive {
                 const colorTheme = exoMeta.colorTheme || 'exochart_pro';
                 const displayMode = exoMeta.displayMode || 'bid_ask';
 
-                let exoAskCol = isDark ? '#00f2fe' : '#0891b2';
-                let exoBidCol = isDark ? '#ff1361' : '#e11d48';
+                let exoAskCol = isDark ? '#00f5d4' : '#0d9488';
+                let exoBidCol = isDark ? '#ff2a6d' : '#e11d48';
                 let pocCol = isDark ? '#fbbf24' : '#d97706';
-                let vaLineCol = isDark ? 'rgba(56, 189, 248, 0.85)' : 'rgba(2, 132, 199, 0.80)';
-                let vaBgCol = isDark ? 'rgba(56, 189, 248, 0.08)' : 'rgba(2, 132, 199, 0.06)';
+                let vaLineCol = isDark ? 'rgba(56, 189, 248, 0.88)' : 'rgba(2, 132, 199, 0.82)';
+                let vaBgCol = isDark ? 'rgba(56, 189, 248, 0.09)' : 'rgba(2, 132, 199, 0.07)';
 
                 if (colorTheme === 'matrix') {
                   exoAskCol = isDark ? '#10b981' : '#059669';
@@ -640,16 +690,24 @@ export class CandleStylePrimitive {
                   const candleCol = isCandleUp ? exoAskCol : exoBidCol;
                   const topBarY = Math.min(yHigh, yLow);
                   const botBarY = Math.max(yHigh, yLow);
+                  const cardH = Math.max(4, botBarY - topBarY);
 
-                  // Institutional dark card background for candle
-                  if (exoW >= 20) {
-                    ctx.fillStyle = isDark ? 'rgba(11, 16, 27, 0.84)' : 'rgba(248, 250, 252, 0.95)';
-                    ctx.fillRect(x - exoW / 2, topBarY, exoW, Math.max(4, botBarY - topBarY));
-                    ctx.strokeStyle = isDark
-                      ? 'rgba(148, 163, 184, 0.28)'
-                      : 'rgba(100, 116, 139, 0.36)';
-                    ctx.lineWidth = 0.85;
-                    ctx.strokeRect(x - exoW / 2, topBarY, exoW, Math.max(4, botBarY - topBarY));
+                  // Modern frosted obsidian glass card background for each cluster bar
+                  if (exoW >= 11) {
+                    const cardR = Math.min(4.5, exoW * 0.14);
+                    drawRoundedRectPath(ctx, x - exoW / 2, topBarY, exoW, cardH, cardR);
+                    if (isDark) {
+                      const cGrad = ctx.createLinearGradient(x, topBarY, x, topBarY + cardH);
+                      cGrad.addColorStop(0, 'rgba(16, 24, 43, 0.88)');
+                      cGrad.addColorStop(1, 'rgba(9, 13, 24, 0.84)');
+                      ctx.fillStyle = cGrad;
+                    } else {
+                      ctx.fillStyle = 'rgba(248, 250, 252, 0.95)';
+                    }
+                    ctx.fill();
+                    ctx.strokeStyle = colorWithAlpha(candleCol, isDark ? 0.34 : 0.36);
+                    ctx.lineWidth = 0.9;
+                    ctx.stroke();
                   }
 
                   // Value Area bracket background (VAH to VAL 70%)
@@ -888,6 +946,9 @@ export class CandleStylePrimitive {
                   }
                 }
 
+                if (opts.isAutoChart && autoZoom?.enabled) {
+                  drawAutoChartHudPill(ctx, maxW, isDark, 'AUTO · EXOCHART', 'EXOCHART', exoAskCol);
+                }
                 ctx.restore();
                 ctx.restore();
                 return;
@@ -1563,7 +1624,11 @@ export class CandleStylePrimitive {
                   : isCandleUp;
 
                 const overrideCol = barColors ? barColors.get(bar.time) : null;
-                const baseCol = overrideCol || (isTrendUp ? opts.upColor : opts.downColor);
+                const autoUpCol = isDark ? '#00e5a8' : '#059669';
+                const autoDnCol = isDark ? '#ff3366' : '#e11d48';
+                const baseCol = overrideCol || (opts.isAutoChart && autoZoom?.enabled
+                  ? (isTrendUp ? autoUpCol : autoDnCol)
+                  : (isTrendUp ? opts.upColor : opts.downColor));
 
                 const bodyTop = Math.min(yOpen, yClose);
                 const bodyBot = Math.max(yOpen, yClose);
@@ -1799,6 +1864,18 @@ export class CandleStylePrimitive {
                             : shiftColorRgb(baseCol, -18, 0.82);
                   ctx.stroke();
                   ctx.restore();
+                }
+              }
+
+              if (opts.isAutoChart && autoZoom?.enabled) {
+                if (renderHeatmap && renderSvp) {
+                  drawAutoChartHudPill(ctx, maxW, isDark, 'AUTO · HEATMAP + VP', 'HEAT+VP', '#818cf8');
+                } else if (renderSvp) {
+                  drawAutoChartHudPill(ctx, maxW, isDark, 'AUTO · SESSION VP', 'SVP', '#38bdf8');
+                } else if (renderHeatmap) {
+                  drawAutoChartHudPill(ctx, maxW, isDark, 'AUTO · HEATMAP', 'HEATMAP', '#f59e0b');
+                } else {
+                  drawAutoChartHudPill(ctx, maxW, isDark, 'AUTO · CANDLES', 'CANDLES', '#00e5a8');
                 }
               }
 

@@ -92,16 +92,16 @@ const DEFAULT_CHART_SETTINGS = {
     colorTheme: 'exochart_pro',
   },
   auto_zoom: {
-    defaultsVer: 5,
+    defaultsVer: 6,
     enabled: true,
     enableExochartZoomIn: true,
     enableFootprintZoomIn: true,
     enableSvpZoomOut: true,
     enableHeatmapZoomOut: true,
     enableRenkoZoomOut: true,
-    exochartBarSpacing: 60,
-    footprintBarSpacing: 60,
-    svpBarSpacing: 20,
+    exochartBarSpacing: 16,
+    footprintBarSpacing: 16,
+    svpBarSpacing: 16,
     heatmapBarSpacing: 20,
     renkoBarSpacing: 2,
     renkoBoxMode: 'dr_devendra',
@@ -177,6 +177,12 @@ function loadSavedChartSettings() {
         base.auto_zoom.defaultsVer = 4;
         base.auto_zoom.enableHeatmapZoomOut = true;
         base.auto_zoom.heatmapBarSpacing = 20;
+      }
+      if (parsed.auto_zoom && Number(parsed.auto_zoom.defaultsVer || 0) < 6) {
+        base.auto_zoom.defaultsVer = 6;
+        base.auto_zoom.exochartBarSpacing = 16;
+        base.auto_zoom.footprintBarSpacing = 16;
+        base.auto_zoom.svpBarSpacing = 16;
       }
       delete base.auto_zoom.enableOrderFlowHeatmap;
       delete base.auto_zoom.enableWebglAcceleration;
@@ -1088,6 +1094,7 @@ function syncCandleStylePrimitiveForPane(pane) {
         isTPO,
         isHeatmap,
         isKagi,
+        isAutoChart: pane.chartType === 'auto_chart',
         autoZoom: isAutoZoom ? state.chartSettings.auto_zoom : null,
         chartMeta: pane.chartMeta,
         isHollowCandles: pane.chartType === 'hollow_candles',
