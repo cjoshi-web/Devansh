@@ -1,16 +1,11 @@
 // Devansh PWA Service Worker
-const CACHE_NAME = 'devansh-cache-v11';
+const CACHE_NAME = 'devansh-cache-v12';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
   '/manifest.json',
   '/devansh-logo.jpg',
-  '/devansh-emblem.jpg',
-  '/icon.svg',
-  '/favicon.ico',
-  '/favicon.jpg',
-  '/pwa-192x192.jpg',
-  '/pwa-512x512.jpg'
+  '/icon.svg'
 ];
 
 self.addEventListener('install', (event) => {
