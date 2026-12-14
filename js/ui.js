@@ -163,6 +163,7 @@ export function createUIController(callbacks) {
     'menu-icon-svp': ICONS.sessionVolProfile,
     'menu-icon-tpo': ICONS.tpoProfile,
     'menu-icon-heatmap': ICONS.heatmap,
+    'menu-icon-dom-heatmap': ICONS.domHeatmap,
     'menu-icon-line-break': ICONS.lineBreak,
     'menu-icon-kagi': ICONS.kagiChart,
   };
@@ -867,6 +868,7 @@ export function createUIController(callbacks) {
       session_volume_profile: 'Session VP',
       tpo: 'TPO Profile',
       heatmap: 'Heatmap',
+      dom_heatmap: 'DOM Heatmap',
       line_break: 'Line Break',
       kagi: 'Kagi',
     };
@@ -887,6 +889,7 @@ export function createUIController(callbacks) {
       session_volume_profile: 'SVP',
       tpo: 'TPO',
       heatmap: 'Heat',
+      dom_heatmap: 'DOM',
       line_break: 'LineBrk',
       kagi: 'Kagi',
     };
@@ -907,6 +910,7 @@ export function createUIController(callbacks) {
       session_volume_profile: ICONS.sessionVolProfile,
       tpo: ICONS.tpoProfile,
       heatmap: ICONS.heatmap,
+      dom_heatmap: ICONS.domHeatmap,
       line_break: ICONS.lineBreak,
       kagi: ICONS.kagiChart,
     };
@@ -1466,6 +1470,24 @@ export function createUIController(callbacks) {
         wrap.appendChild(lbl);
         wrap.appendChild(inp);
         targetGrid.appendChild(wrap);
+      } else if (field.type === 'text') {
+        const wrap = document.createElement('div');
+        wrap.className = 'form-field';
+        const lbl = document.createElement('label');
+        lbl.className = 'form-label';
+        lbl.textContent = field.label;
+
+        const inp = document.createElement('input');
+        inp.type = 'text';
+        inp.className = 'form-input';
+        if (field.placeholder) inp.placeholder = field.placeholder;
+        inp.value = String(params[field.key] ?? '');
+
+        inputRefs[field.key] = inp;
+        fieldWraps[field.key] = { wrap, showWhen: field.showWhen };
+        wrap.appendChild(lbl);
+        wrap.appendChild(inp);
+        targetGrid.appendChild(wrap);
       } else if (field.type === 'color') {
         const wrap = document.createElement('div');
         wrap.className = 'form-field';
@@ -1641,6 +1663,15 @@ export function createUIController(callbacks) {
           inputRefs[field.key] = inp;
           fieldWraps[field.key] = { wrap: row, showWhen: field.showWhen };
           ctrlWrap.appendChild(inp);
+        } else if (field.type === 'text') {
+          const inp = document.createElement('input');
+          inp.type = 'text';
+          inp.className = 'form-input';
+          if (field.placeholder) inp.placeholder = field.placeholder;
+          inp.value = String(params[field.key] ?? '');
+          inputRefs[field.key] = inp;
+          fieldWraps[field.key] = { wrap: row, showWhen: field.showWhen };
+          ctrlWrap.appendChild(inp);
         } else if (field.type === 'color') {
           const chip = document.createElement('label');
           chip.className = 'tv-color-chip';
@@ -1658,21 +1689,49 @@ export function createUIController(callbacks) {
           inputRefs[field.key] = inp;
           fieldWraps[field.key] = { wrap: row, showWhen: field.showWhen };
           ctrlWrap.appendChild(chip);
-        } else if (field.type === 'select') {
+        } else if (field.type === 'select' || field.type === 'timeframe') {
           const sel = document.createElement('select');
           sel.className = 'form-select';
-          const opts = typeof field.options === 'function' ? field.options() : field.options || [];
-          for (const opt of opts) {
-            const optEl = document.createElement('option');
-            optEl.value = opt.value;
-            optEl.textContent = opt.label;
-            sel.appendChild(optEl);
-          }
-          sel.value = String(params[field.key] ?? '');
+          const populateSelectOptions = (selectedVal) => {
+            sel.innerHTML = '';
+            const opts = typeof field.options === 'function' ? field.options() : field.options || [];
+            for (const opt of opts) {
+              const optEl = document.createElement('option');
+              optEl.value = opt.value;
+              optEl.textContent = opt.label;
+              sel.appendChild(optEl);
+            }
+            sel.value = String(selectedVal ?? '');
+          };
+          populateSelectOptions(params[field.key]);
           sel.addEventListener('change', syncConditionalFields);
           inputRefs[field.key] = sel;
           fieldWraps[field.key] = { wrap: row, showWhen: field.showWhen };
           ctrlWrap.appendChild(sel);
+
+          if (field.type === 'timeframe') {
+            ctrlWrap.style.flexDirection = 'column';
+            ctrlWrap.style.alignItems = 'flex-end';
+            const toggleCustomBtn = document.createElement('button');
+            toggleCustomBtn.type = 'button';
+            toggleCustomBtn.className = 'inline-custom-toggle';
+            toggleCustomBtn.textContent = '+ Add custom interval';
+
+            const customPanel = buildCustomIntervalWidget((newTf) => {
+              populateSelectOptions(newTf);
+              customPanel.classList.add('hidden');
+              toggleCustomBtn.classList.remove('hidden');
+            });
+            customPanel.classList.add('hidden');
+
+            toggleCustomBtn.addEventListener('click', () => {
+              customPanel.classList.remove('hidden');
+              toggleCustomBtn.classList.add('hidden');
+            });
+
+            ctrlWrap.appendChild(toggleCustomBtn);
+            ctrlWrap.appendChild(customPanel);
+          }
         }
 
         row.appendChild(labelWrap);
@@ -1857,7 +1916,12 @@ export function createUIController(callbacks) {
           updatedParams[field.key] = Number.isFinite(num)
             ? Math.max(minVal, Math.min(maxVal, num))
             : def.defaultParams[field.key];
-        } else if (field.type === 'select' || field.type === 'timeframe' || field.type === 'color') {
+        } else if (
+          field.type === 'select' ||
+          field.type === 'timeframe' ||
+          field.type === 'color' ||
+          field.type === 'text'
+        ) {
           updatedParams[field.key] = el.value;
         } else if (field.type === 'boolean') {
           updatedParams[field.key] = el.checked;
@@ -1900,6 +1964,7 @@ export function createUIController(callbacks) {
       { id: 'session_volume_profile', label: 'Session VP' },
       { id: 'tpo', label: 'TPO Profile' },
       { id: 'heatmap', label: 'Heatmap' },
+      { id: 'dom_heatmap', label: 'DOM Heatmap' },
     ];
     let activeTab =
       preferredTab && configurableTabs.some((t) => t.id === preferredTab)
@@ -3608,6 +3673,88 @@ export function createUIController(callbacks) {
         });
         footer.append(resetBtn, saveBtn);
         card.appendChild(footer);
+      } else if (activeTab === 'dom_heatmap') {
+        const cfg = allSettings.dom_heatmap || {
+          priceBins: 44,
+          persistence: 16,
+          palette: 'bookmap_pro',
+          threshold: 10,
+          domWidthPx: 148,
+          showDomLadder: true,
+          showTradeBubbles: true,
+          showWalls: true,
+          showCandles: true,
+        };
+        const title = document.createElement('div');
+        title.className = 'setting-title';
+        title.textContent = 'DOM Heatmap Settings';
+        card.appendChild(title);
+
+        const desc = document.createElement('div');
+        desc.className = 'setting-desc';
+        desc.textContent =
+          'Bookmap-style orderbook liquidity heatmap showing resting Bid/Ask depth, live right-edge DOM ladder, aggressive volume bubbles, and liquidity walls.';
+        card.appendChild(desc);
+
+        const grid = document.createElement('div');
+        grid.className = 'form-grid';
+        const binsInp = makeNumberInput(cfg.priceBins ?? 44, { min: 20, max: 84, step: 2 });
+        const persistInp = makeNumberInput(cfg.persistence ?? 16, { min: 2, max: 48, step: 1 });
+        const threshInp = makeNumberInput(cfg.threshold ?? 10, { min: 2, max: 55, step: 2 });
+        const widthInp = makeNumberInput(cfg.domWidthPx ?? 148, { min: 100, max: 220, step: 4 });
+        const paletteSel = makeSelect(
+          [
+            { value: 'bookmap_pro', label: 'Bookmap Pro (Bid Green / Ask Red)' },
+            { value: 'cyber_depth', label: 'Cyber Depth (Cyan / Magenta)' },
+            { value: 'thermal', label: 'Thermal Glow (Indigo → Gold)' },
+          ],
+          cfg.palette || 'bookmap_pro'
+        );
+        grid.append(
+          makeField('Price Resolution (Bins)', binsInp),
+          makeField('Orderbook Persistence (Bars)', persistInp),
+          makeField('Depth Cutoff Threshold (%)', threshInp),
+          makeField('DOM Ladder Width (px)', widthInp),
+          makeField('Heatmap Palette', paletteSel)
+        );
+        card.appendChild(grid);
+
+        const chkLadder = makeCheckbox('Show Live Right-Side DOM Ladder', cfg.showDomLadder !== false);
+        const chkBubbles = makeCheckbox('Show Aggressive Volume Trade Bubbles', cfg.showTradeBubbles !== false);
+        const chkWalls = makeCheckbox('Highlight Resting Bid/Ask Walls', cfg.showWalls !== false);
+        const chkCandles = makeCheckbox('Overlay Price Candles (Off = Trace Line)', cfg.showCandles !== false);
+        card.append(chkLadder.row, chkBubbles.row, chkWalls.row, chkCandles.row);
+
+        const footer = document.createElement('div');
+        footer.className = 'sheet-footer';
+        const resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.className = 'secondary-btn';
+        resetBtn.textContent = 'Reset Default';
+        resetBtn.addEventListener('click', () => {
+          callbacks.onUpdateChartSettings?.('dom_heatmap', null, { reset: true });
+          closeAllModals();
+        });
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'primary-btn';
+        saveBtn.textContent = 'Apply Settings';
+        saveBtn.addEventListener('click', () => {
+          callbacks.onUpdateChartSettings?.('dom_heatmap', {
+            priceBins: Math.max(20, Math.min(84, Math.round(Number(binsInp.value) || 44))),
+            persistence: Math.max(2, Math.min(48, Math.round(Number(persistInp.value) || 16))),
+            threshold: Math.max(2, Math.min(55, Math.round(Number(threshInp.value) || 10))),
+            domWidthPx: Math.max(100, Math.min(220, Math.round(Number(widthInp.value) || 148))),
+            palette: paletteSel.value,
+            showDomLadder: chkLadder.input.checked,
+            showTradeBubbles: chkBubbles.input.checked,
+            showWalls: chkWalls.input.checked,
+            showCandles: chkCandles.input.checked,
+          });
+          closeAllModals();
+        });
+        footer.append(resetBtn, saveBtn);
+        card.appendChild(footer);
       }
 
       settingsBodyEl.appendChild(card);
@@ -3786,6 +3933,16 @@ export function createUIController(callbacks) {
               ? 'Polarity'
               : 'Thermal';
       chartInfoEl.textContent = `Heatmap (${hm?.priceBins ?? 36} Bins · ${palLbl})`;
+    } else if (chartType === 'dom_heatmap') {
+      chartInfoEl.classList.remove('hidden');
+      const dh = chartSettings?.dom_heatmap;
+      const palLbl =
+        dh?.palette === 'cyber_depth'
+          ? 'Cyber Depth'
+          : dh?.palette === 'thermal'
+            ? 'Thermal'
+            : 'Bookmap Pro';
+      chartInfoEl.textContent = `DOM Heatmap (${dh?.priceBins ?? 44} Bins · ${palLbl}${dh?.showDomLadder !== false ? ' · DOM Ladder' : ''})`;
     } else if (chartType === 'auto_chart') {
       chartInfoEl.classList.remove('hidden');
       chartInfoEl.textContent =
@@ -4036,6 +4193,44 @@ export function createUIController(callbacks) {
         nameEl.textContent = `${def.shortName}${multiTag} (${instance.params.rsiLength ?? 9})`;
       } else if (instance.id === 'swing_highway') {
         nameEl.textContent = `${def.shortName}${multiTag} (RSI ${instance.params.rsiLength ?? 14})`;
+      } else if (instance.id === 'high_low') {
+        const tf = instance.params.timeframe || '30m';
+        const modeTxt = instance.params.candleMode === 'all_candles' ? 'All' : '1st Candle';
+        nameEl.textContent = `${def.shortName}${multiTag} (${formatTimeframeCode(tf)} · ${modeTxt})`;
+      } else if (instance.id === 'cpr') {
+        const tf = String(instance.params.timeframe || 'daily');
+        const tfLbl = tf === 'weekly' ? 'W' : tf === 'monthly' ? 'M' : 'D';
+        nameEl.textContent = `${def.shortName}${multiTag} (${tfLbl})`;
+      } else if (instance.id === 'vwap') {
+        const ap = String(instance.params.anchorPeriod || 'session');
+        const apLbl = ap === 'week' ? 'Weekly' : ap === 'month' ? 'Monthly' : 'Session';
+        nameEl.textContent = `${def.shortName}${multiTag} (${apLbl})`;
+      } else if (instance.id === 'ema') {
+        const tf = instance.params.timeframe || 'chart';
+        const tfPrefix = tf === 'chart' ? '' : `${formatTimeframeCode(tf)} · `;
+        const l1 = instance.params.length ?? 20;
+        const l2 = instance.params.showEma2 ? `, ${instance.params.length2 ?? 50}` : '';
+        nameEl.textContent = `${def.shortName}${multiTag} (${tfPrefix}${l1}${l2})`;
+      } else if (instance.id === 'anchored_vwap') {
+        const mode = instance.params.anchorMode || 'swing_high';
+        const modeMap = {
+          swing_high: 'Swing High',
+          swing_low: 'Swing Low',
+          highest_volume: 'Max Vol',
+          session_open: 'Session',
+          week_open: 'Week',
+          month_open: 'Month',
+          custom_time: 'Custom',
+        };
+        nameEl.textContent = `${def.shortName}${multiTag} (${modeMap[mode] || 'Anchor'})`;
+      } else if (instance.id === 'rsi') {
+        nameEl.textContent = `${def.shortName}${multiTag} (${instance.params.length ?? 14})`;
+      } else if (instance.id === 'adx') {
+        nameEl.textContent = `${def.shortName}${multiTag} (${instance.params.diLength ?? 14}, ${instance.params.adxSmoothing ?? 14})`;
+      } else if (instance.id === 'atr') {
+        nameEl.textContent = `${def.shortName}${multiTag} (${instance.params.length ?? 14} · ${instance.params.smoothing || 'RMA'})`;
+      } else if (instance.id === 'obv') {
+        nameEl.textContent = `${def.shortName}${multiTag}`;
       } else {
         nameEl.textContent = `${def.shortName}${multiTag}`;
       }
@@ -4117,6 +4312,60 @@ export function createUIController(callbacks) {
           avgEl.className = 'legend-meta';
           avgEl.textContent = `Avg ${formatPrice(valInfo.value)}`;
           row.appendChild(avgEl);
+        }
+      } else if (valInfo && instance.id === 'high_low' && Number.isFinite(valInfo.high) && Number.isFinite(valInfo.low)) {
+        const hiEl = document.createElement('span');
+        hiEl.className = 'indicator-legend-val val-up';
+        hiEl.style.color = valInfo.highColor || '#10b981';
+        hiEl.textContent = `H ${formatPrice(valInfo.high)}`;
+        row.appendChild(hiEl);
+
+        const loEl = document.createElement('span');
+        loEl.className = 'indicator-legend-val val-down';
+        loEl.style.color = valInfo.lowColor || '#ef4444';
+        loEl.textContent = `L ${formatPrice(valInfo.low)}`;
+        row.appendChild(loEl);
+      } else if (valInfo && instance.id === 'cpr' && Number.isFinite(valInfo.pivot)) {
+        const pEl = document.createElement('span');
+        pEl.className = 'indicator-legend-val';
+        pEl.style.color = valInfo.pivotColor || '#f59e0b';
+        pEl.textContent = `P ${formatPrice(valInfo.pivot)}`;
+        row.appendChild(pEl);
+
+        if (Number.isFinite(valInfo.tc) && Number.isFinite(valInfo.bc)) {
+          const bandEl = document.createElement('span');
+          bandEl.className = 'legend-meta';
+          bandEl.textContent = `TC ${formatPrice(valInfo.tc)} · BC ${formatPrice(valInfo.bc)}${valInfo.isNarrow ? ' · NARROW' : ''}`;
+          row.appendChild(bandEl);
+        }
+      } else if (
+        valInfo &&
+        (instance.id === 'vwap' || instance.id === 'ema' || instance.id === 'anchored_vwap') &&
+        Number.isFinite(valInfo.value)
+      ) {
+        const valEl = document.createElement('span');
+        valEl.className = `indicator-legend-val ${valInfo.direction === 1 ? 'val-up' : valInfo.direction === -1 ? 'val-down' : ''}`;
+        if (valInfo.color) valEl.style.color = valInfo.color;
+        valEl.textContent = formatPrice(valInfo.value);
+        row.appendChild(valEl);
+
+        if (instance.id === 'ema' && Number.isFinite(valInfo.ema2)) {
+          const e2El = document.createElement('span');
+          e2El.className = 'legend-meta';
+          e2El.textContent = `EMA2 ${formatPrice(valInfo.ema2)}`;
+          row.appendChild(e2El);
+        }
+      } else if (
+        valInfo &&
+        (instance.id === 'rsi' || instance.id === 'adx' || instance.id === 'atr' || instance.id === 'obv') &&
+        Array.isArray(valInfo.items)
+      ) {
+        for (const item of valInfo.items.slice(0, 3)) {
+          const itEl = document.createElement('span');
+          itEl.className = 'indicator-legend-val';
+          if (item.color) itEl.style.color = item.color;
+          itEl.textContent = item.text;
+          row.appendChild(itEl);
         }
       } else if (valInfo && Number.isFinite(valInfo.value)) {
         const valEl = document.createElement('span');

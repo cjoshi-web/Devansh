@@ -297,6 +297,7 @@ export const CHART_TYPES = [
   { id: 'session_volume_profile', label: 'Session Vol Profile' },
   { id: 'tpo', label: 'TPO (Market Profile)' },
   { id: 'heatmap', label: 'Heatmap Chart' },
+  { id: 'dom_heatmap', label: 'DOM Heatmap' },
   { id: 'line_break', label: 'Line Break' },
   { id: 'kagi', label: 'Kagi' },
 ];

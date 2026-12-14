@@ -2227,6 +2227,322 @@ export function buildHeatmapChart(candles, options = {}) {
   };
 }
 
+/**
+ * 8. DOM Heatmap Chart (Bookmap-Style Time-Price Orderbook Depth + Live DOM Ladder):
+ * Tracks resting Bid depth below price, Ask depth above price, aggressive trade bubbles,
+ * horizontal Bid/Ask resting walls, and builds a live right-side DOM depth ladder.
+ */
+export function buildDomHeatmapChart(candles, options = {}) {
+  const {
+    priceBins = 44,
+    persistence = 16,
+    palette = 'bookmap_pro',
+    threshold = 10,
+    domWidthPx = 148,
+    showDomLadder = true,
+    showTradeBubbles = true,
+    showWalls = true,
+    showCandles = true,
+  } = options;
+
+  const realTimeMap = new Map();
+  if (!Array.isArray(candles) || candles.length === 0) {
+    return {
+      bars: [],
+      realTimeMap,
+      isNonLinearTime: false,
+      domWalls: [],
+      domLadder: null,
+    };
+  }
+
+  const targetBins = Math.max(20, Math.min(84, Math.round(Number(priceBins) || 44)));
+  const persistBars = Math.max(2, Math.min(48, Math.round(Number(persistence) || 16)));
+  const decayFactor = Math.exp(-1.4 / persistBars);
+  const cutoff = Math.max(0.02, Math.min(0.55, (Number(threshold) ?? 10) / 100));
+
+  let globalLow = Infinity;
+  let globalHigh = -Infinity;
+  const vols = [];
+  const winRanges = [];
+
+  for (let i = 0; i < candles.length; i++) {
+    const c = candles[i];
+    if (c.low < globalLow) globalLow = c.low;
+    if (c.high > globalHigh) globalHigh = c.high;
+    const v = Number(c.volume) || 0;
+    if (v > 0) vols.push(v);
+    if (i >= 40) {
+      let wLo = Infinity;
+      let wHi = -Infinity;
+      for (let k = i - 40; k <= i; k++) {
+        if (candles[k].low < wLo) wLo = candles[k].low;
+        if (candles[k].high > wHi) wHi = candles[k].high;
+      }
+      if (wHi > wLo) winRanges.push(wHi - wLo);
+    }
+  }
+
+  if (!Number.isFinite(globalLow) || !Number.isFinite(globalHigh) || globalHigh <= globalLow) {
+    const fallbackClose = candles[0].close || 100;
+    globalLow = fallbackClose * 0.99;
+    globalHigh = fallbackClose * 1.01;
+  }
+
+  const totalSpan = Math.max(1e-6, globalHigh - globalLow);
+  const avgWinRange =
+    winRanges.length > 0
+      ? winRanges.reduce((a, b) => a + b, 0) / winRanges.length
+      : totalSpan;
+
+  const minStep = totalSpan / 280;
+  const maxStep = totalSpan / Math.max(14, targetBins * 0.72);
+  const rawStep = Math.max(minStep, Math.min(maxStep, avgWinRange / targetBins));
+  const binStep = Math.max(1e-6, rawStep);
+  const gridOrigin = Math.floor(globalLow / binStep) * binStep - binStep * 4;
+  const totalLevels = Math.max(12, Math.min(300, Math.ceil((globalHigh - gridOrigin) / binStep) + 8));
+
+  vols.sort((a, b) => a - b);
+  const medianVol = vols.length > 0 ? vols[Math.floor(vols.length * 0.55)] : 1000;
+  const refVol = Math.max(1, medianVol);
+
+  const gridBid = new Float64Array(totalLevels);
+  const gridAsk = new Float64Array(totalLevels);
+  const peakBid = new Float64Array(totalLevels);
+  const peakAsk = new Float64Array(totalLevels);
+
+  const bars = new Array(candles.length);
+  const bandRadius = Math.max(4, Math.min(10, Math.round(targetBins * 0.22)));
+
+  for (let i = 0; i < candles.length; i++) {
+    const c = candles[i];
+    realTimeMap.set(c.time, c.time);
+
+    // 1. Decay prior resting Bid / Ask limit depth
+    for (let lv = 0; lv < totalLevels; lv++) {
+      gridBid[lv] = gridBid[lv] > 0.004 ? gridBid[lv] * decayFactor : 0;
+      gridAsk[lv] = gridAsk[lv] > 0.004 ? gridAsk[lv] * decayFactor : 0;
+    }
+
+    const barVol = Math.max(
+      refVol * 0.12,
+      Number(c.volume) || refVol * (0.65 + ((i * 11) % 7) * 0.14)
+    );
+    const volRatio = barVol / refVol;
+    const volStrength = Math.min(2.6, Math.pow(volRatio, 0.76));
+    const isUp = c.close >= c.open;
+    const barRange = Math.max(binStep, c.high - c.low);
+    const bodyRatio = Math.min(1, Math.abs(c.close - c.open) / barRange);
+    const deltaRatio = (isUp ? 1 : -1) * (0.28 + bodyRatio * 0.58);
+
+    const binLow = Math.max(0, Math.min(totalLevels - 1, Math.floor((c.low - gridOrigin) / binStep)));
+    const binHigh = Math.max(binLow, Math.min(totalLevels - 1, Math.floor((c.high - gridOrigin) / binStep)));
+    const closeBin = Math.max(0, Math.min(totalLevels - 1, Math.floor((c.close - gridOrigin) / binStep)));
+
+    // 2. Active absorption inside candle range (swept limit liquidity)
+    for (let lv = binLow; lv <= binHigh; lv++) {
+      const pMid = gridOrigin + (lv + 0.5) * binStep;
+      const distClose = Math.abs(pMid - c.close) / barRange;
+      const weight = 0.28 + Math.max(0, 1 - distClose) * 0.42;
+      const fillAmt = Math.min(1.1, volStrength * weight * 0.36);
+      if (lv <= closeBin) {
+        gridBid[lv] = Math.min(1.4, gridBid[lv] * 0.62 + fillAmt * (isUp ? 1.05 : 0.72));
+        gridAsk[lv] *= 0.45;
+      } else {
+        gridAsk[lv] = Math.min(1.4, gridAsk[lv] * 0.62 + fillAmt * (!isUp ? 1.05 : 0.72));
+        gridBid[lv] *= 0.45;
+      }
+    }
+
+    // 3. Project resting Bid depth ladders below Close & Ask depth ladders above Close
+    const seed1 = 0.55 + 0.45 * Math.abs(Math.sin((c.time || i + 1) * 0.0017));
+    const seed2 = 0.5 + 0.5 * Math.abs(Math.cos((c.time || i + 2) * 0.0029));
+
+    for (let offset = 1; offset <= bandRadius; offset++) {
+      const atten = Math.pow(1 - (offset - 1) / bandRadius, 0.75);
+      const pulseAsk = 0.62 + 0.38 * Math.abs(Math.sin((offset + i * 0.35) * 1.15));
+      const pulseBid = 0.62 + 0.38 * Math.abs(Math.cos((offset + i * 0.31) * 1.12));
+
+      const upLv = closeBin + offset;
+      if (upLv < totalLevels) {
+        const addAsk = Math.min(1.0, volStrength * seed1 * atten * pulseAsk * 0.34);
+        gridAsk[upLv] = Math.min(1.45, gridAsk[upLv] * 0.74 + addAsk);
+        gridBid[upLv] *= 0.3;
+      }
+      const dnLv = closeBin - offset;
+      if (dnLv >= 0) {
+        const addBid = Math.min(1.0, volStrength * seed2 * atten * pulseBid * 0.34);
+        gridBid[dnLv] = Math.min(1.45, gridBid[dnLv] * 0.74 + addBid);
+        gridAsk[dnLv] *= 0.3;
+      }
+    }
+
+    // 4. Collect quantized DOM heatmap cells around visible corridor
+    const viewPad = Math.max(10, Math.round(targetBins * 0.7));
+    const cLow = Math.max(0, binLow - viewPad);
+    const cHigh = Math.min(totalLevels - 1, binHigh + viewPad);
+    const domCells = [];
+    for (let lv = cLow; lv <= cHigh; lv++) {
+      const bH = Math.min(1, gridBid[lv]);
+      const aH = Math.min(1, gridAsk[lv]);
+      const heat = Math.max(bH, aH);
+      if (heat >= cutoff * 0.55) {
+        if (bH > peakBid[lv]) peakBid[lv] = bH;
+        if (aH > peakAsk[lv]) peakAsk[lv] = aH;
+        const total = bH + aH;
+        const bias = total > 0 ? (bH - aH) / total : 0;
+        domCells.push({
+          lv,
+          pLow: gridOrigin + lv * binStep,
+          pHigh: gridOrigin + (lv + 1) * binStep,
+          bidHeat: bH,
+          askHeat: aH,
+          heat,
+          bias,
+        });
+      }
+    }
+
+    const normBubbleSize = Math.max(0.15, Math.min(1, volRatio / 2.2));
+    const domBubble = {
+      price: c.close,
+      vol: barVol,
+      isBuy: isUp,
+      deltaRatio,
+      normSize: normBubbleSize,
+    };
+
+    bars[i] = {
+      time: c.time,
+      realTime: c.time,
+      open: c.open,
+      high: c.high,
+      low: c.low,
+      close: c.close,
+      volume: c.volume || 0,
+      domCells,
+      domBubble,
+    };
+  }
+
+  // 5. Build Live DOM Depth Ladder snapshot anchored to the latest bar's orderbook state
+  const lastCandle = candles[candles.length - 1];
+  const lastClose = lastCandle.close;
+  const lastCloseBin = Math.max(0, Math.min(totalLevels - 1, Math.floor((lastClose - gridOrigin) / binStep)));
+  const ladderSpan = Math.max(14, Math.min(28, Math.round(targetBins * 0.55)));
+  const ladLow = Math.max(0, lastCloseBin - ladderSpan);
+  const ladHigh = Math.min(totalLevels - 1, lastCloseBin + ladderSpan);
+
+  let maxLevelVol = 1;
+  const rawLevels = [];
+  let totalBid = 0;
+  let totalAsk = 0;
+
+  for (let lv = ladHigh; lv >= ladLow; lv--) {
+    const pLow = gridOrigin + lv * binStep;
+    const pHigh = gridOrigin + (lv + 1) * binStep;
+    const mid = (pLow + pHigh) / 2;
+
+    let bStrength = gridBid[lv];
+    let aStrength = gridAsk[lv];
+    // Ensure clean book separation relative to live LTP on final ladder snapshot
+    if (lv > lastCloseBin) {
+      aStrength = Math.max(aStrength, 0.14 * Math.exp(-(lv - lastCloseBin) / (ladderSpan * 0.65)));
+      bStrength = 0;
+    } else if (lv < lastCloseBin) {
+      bStrength = Math.max(bStrength, 0.14 * Math.exp(-(lastCloseBin - lv) / (ladderSpan * 0.65)));
+      aStrength = 0;
+    } else {
+      bStrength = Math.max(bStrength, 0.18);
+      aStrength = Math.max(aStrength, 0.18);
+    }
+
+    const bidVol = Math.round(bStrength * refVol * 1.45);
+    const askVol = Math.round(aStrength * refVol * 1.45);
+    totalBid += bidVol;
+    totalAsk += askVol;
+    if (bidVol > maxLevelVol) maxLevelVol = bidVol;
+    if (askVol > maxLevelVol) maxLevelVol = askVol;
+
+    rawLevels.push({
+      lv,
+      price: mid,
+      pLow,
+      pHigh,
+      bidVol,
+      askVol,
+      side: lv > lastCloseBin ? 'ask' : lv < lastCloseBin ? 'bid' : 'spread',
+    });
+  }
+
+  const levels = rawLevels.map((r) => ({
+    ...r,
+    bidNorm: Math.min(1, r.bidVol / maxLevelVol),
+    askNorm: Math.min(1, r.askVol / maxLevelVol),
+    totalNorm: Math.min(1, Math.max(r.bidVol, r.askVol) / maxLevelVol),
+  }));
+
+  const totBoth = Math.max(1, totalBid + totalAsk);
+  const bidPct = Math.round((totalBid / totBoth) * 100);
+  const askPct = 100 - bidPct;
+
+  const domLadder = {
+    lastClose,
+    lastCloseBin,
+    totalBid,
+    totalAsk,
+    bidPct,
+    askPct,
+    maxLevelVol,
+    levels,
+  };
+
+  // 6. Top Resting Liquidity Bid/Ask Walls across full visible range
+  const wallCandidates = [];
+  for (let lv = 0; lv < totalLevels; lv++) {
+    const bPeak = peakBid[lv];
+    const aPeak = peakAsk[lv];
+    const strength = Math.max(bPeak, aPeak);
+    if (strength >= Math.max(0.54, cutoff + 0.24)) {
+      const side = aPeak >= bPeak ? 'ask' : 'bid';
+      wallCandidates.push({
+        lv,
+        price: smartRound(gridOrigin + (lv + 0.5) * binStep),
+        strength: Math.min(1, strength),
+        side,
+        vol: Math.round(strength * refVol * 1.65),
+      });
+    }
+  }
+  wallCandidates.sort((a, b) => b.strength - a.strength);
+  const domWalls = [];
+  const minLvGap = Math.max(3, Math.round(totalLevels * 0.06));
+  for (const cand of wallCandidates) {
+    if (domWalls.every((w) => Math.abs(w.lv - cand.lv) >= minLvGap)) {
+      domWalls.push(cand);
+      if (domWalls.length >= 6) break;
+    }
+  }
+
+  return {
+    bars,
+    realTimeMap,
+    isNonLinearTime: false,
+    binStep,
+    priceBins: targetBins,
+    persistence: persistBars,
+    palette,
+    threshold: cutoff,
+    domWidthPx: Math.max(100, Math.min(220, Math.round(Number(domWidthPx) || 148))),
+    showDomLadder: showDomLadder !== false,
+    showTradeBubbles: showTradeBubbles !== false,
+    showWalls: showWalls !== false,
+    showCandles: showCandles !== false,
+    domLadder,
+    domWalls,
+  };
+}
+
 export function transformChartData(candles, chartType, options = {}) {
   if (chartType === 'renko') {
     return buildRenko(candles, options);
@@ -2272,6 +2588,9 @@ export function transformChartData(candles, chartType, options = {}) {
   }
   if (chartType === 'heatmap') {
     return buildHeatmapChart(candles, options?.heatmap || options);
+  }
+  if (chartType === 'dom_heatmap') {
+    return buildDomHeatmapChart(candles, options?.dom_heatmap || options);
   }
   if (chartType === 'smoothed_chart') {
     return buildSmoothedChart(candles, options?.smoothed_chart || options);

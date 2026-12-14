@@ -30,9 +30,27 @@ import { smoothingSupertrendIndicator } from './smoothingSupertrend.js';
 import { swingHighwayIndicator } from './swingHighway.js';
 import { renkoTimeBoxIndicator } from './renkoTimeBox.js';
 import { levelsIndicator } from './levels.js';
+import { highLowIndicator } from './highLow.js';
+import { cprIndicator } from './cpr.js';
+import { vwapIndicator } from './vwap.js';
+import { emaIndicator } from './ema.js';
+import { anchoredVwapIndicator } from './anchoredVwap.js';
+import { rsiIndicator } from './rsi.js';
+import { adxIndicator } from './adx.js';
+import { atrIndicator } from './atr.js';
+import { obvIndicator } from './obv.js';
 import { resolveRenderProfile } from '../js/appearance.js';
 
 export const AVAILABLE_INDICATORS = [
+  cprIndicator,
+  vwapIndicator,
+  emaIndicator,
+  anchoredVwapIndicator,
+  rsiIndicator,
+  adxIndicator,
+  atrIndicator,
+  obvIndicator,
+  highLowIndicator,
   levelsIndicator,
   renkoTimeBoxIndicator,
   eliteShikharIndicator,
@@ -230,6 +248,198 @@ function resolveHeatmapCellFill(heat, bias, palette, isDark, cutoff) {
   return interpolateStopsColor(stops, norm, alpha);
 }
 
+function resolveDomHeatmapFill(heat, bias, palette, isDark, cutoff) {
+  const norm = Math.max(0, Math.min(1, (heat - cutoff * 0.52) / Math.max(0.18, 1 - cutoff * 0.52)));
+  if (norm <= 0.02) return null;
+  const alpha = isDark ? 0.14 + Math.pow(norm, 0.88) * 0.72 : 0.12 + Math.pow(norm, 0.88) * 0.54;
+  if (palette === 'thermal') {
+    return interpolateStopsColor(HEATMAP_STOPS.thermal, norm, alpha);
+  }
+  const isBid = bias >= 0;
+  if (palette === 'cyber_depth') {
+    const stops = isBid
+      ? [[8, 51, 68], [6, 182, 212], [165, 243, 252]]
+      : [[74, 4, 78], [217, 70, 239], [245, 208, 254]];
+    return interpolateStopsColor(stops, norm, alpha);
+  }
+  // Default 'bookmap_pro': Bid emerald-teal / Ask crimson-amber
+  const stops = isBid
+    ? [[6, 78, 59], [16, 185, 129], [110, 231, 183]]
+    : [[127, 29, 29], [239, 68, 68], [251, 191, 36]];
+  return interpolateStopsColor(stops, norm, alpha);
+}
+
+function drawDomForegroundOverlays(ctx, { visible, series, maxW, maxH, estSpacing, isDark, domMeta }) {
+  const showBubbles = domMeta.showTradeBubbles !== false;
+  const showLadder = domMeta.showDomLadder !== false;
+  const rawDomW = Number(domMeta.domWidthPx) || 148;
+  const domW = showLadder ? Math.min(rawDomW, Math.max(92, Math.round(maxW * 0.25))) : 0;
+  const plotRight = showLadder ? Math.max(60, maxW - domW - 8) : maxW;
+
+  // 1. Aggressive Trade Volume Bubbles
+  if (showBubbles && estSpacing >= 3.5) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, plotRight, maxH);
+    ctx.clip();
+
+    const maxR = Math.max(4, Math.min(18, estSpacing * 0.72));
+    for (let i = 0; i < visible.length; i++) {
+      const { bar, x } = visible[i];
+      const bub = bar.domBubble;
+      if (!bub || bub.normSize < 0.28) continue;
+      const yP = series.priceToCoordinate(bub.price);
+      if (yP == null || yP < 8 || yP > maxH - 8) continue;
+
+      const rad = Math.max(3, Math.min(maxR, 3 + bub.normSize * (maxR - 3)));
+      const fillCol = bub.isBuy ? '#10b981' : '#ef4444';
+      const rimCol = bub.isBuy ? '#6ee7b7' : '#fda4af';
+
+      const bGrad = ctx.createRadialGradient(x - rad * 0.25, yP - rad * 0.25, rad * 0.1, x, yP, rad);
+      bGrad.addColorStop(0, colorWithAlpha(rimCol, 0.78));
+      bGrad.addColorStop(0.55, colorWithAlpha(fillCol, 0.56));
+      bGrad.addColorStop(1, colorWithAlpha(fillCol, 0.22));
+
+      ctx.beginPath();
+      ctx.arc(x, yP, rad, 0, Math.PI * 2);
+      ctx.fillStyle = bGrad;
+      ctx.fill();
+      ctx.strokeStyle = colorWithAlpha(rimCol, 0.9);
+      ctx.lineWidth = rad >= 8 ? 1.3 : 1;
+      ctx.stroke();
+
+      if (rad >= 10 && estSpacing >= 14) {
+        ctx.font = '700 8.5px "JetBrains Mono", monospace';
+        ctx.fillStyle = isDark ? '#f8fafc' : '#0f172a';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(compactVolLabel(bub.vol), x, yP + 0.5);
+      }
+    }
+    ctx.restore();
+  }
+
+  // 2. Live Right-Edge DOM Depth Ladder HUD
+  const ladder = domMeta.domLadder;
+  if (showLadder && ladder && Array.isArray(ladder.levels) && ladder.levels.length > 0 && maxW >= 240 && maxH >= 150) {
+    const isNarrow = maxW < 540;
+    const ladX = maxW - domW - 4;
+    const ladY = isNarrow ? 50 : 8;
+    const ladH = Math.max(80, maxH - ladY - 8);
+    const headerH = 34;
+
+    ctx.save();
+    drawRoundedRectPath(ctx, ladX, ladY, domW, ladH, 8);
+    ctx.fillStyle = isDark ? 'rgba(10, 15, 29, 0.88)' : 'rgba(248, 250, 252, 0.92)';
+    ctx.fill();
+    ctx.strokeStyle = isDark ? 'rgba(56, 189, 248, 0.28)' : 'rgba(15, 23, 42, 0.16)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.save();
+    drawRoundedRectPath(ctx, ladX, ladY, domW, ladH, 8);
+    ctx.clip();
+
+    // Header + Bid/Ask Imbalance Bar
+    ctx.fillStyle = isDark ? 'rgba(15, 23, 42, 0.95)' : 'rgba(226, 232, 240, 0.85)';
+    ctx.fillRect(ladX, ladY, domW, headerH);
+
+    ctx.font = '700 9px "Plus Jakarta Sans", sans-serif';
+    ctx.fillStyle = isDark ? '#e2e8f0' : '#0f172a';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('DOM', ladX + 8, ladY + 11);
+
+    ctx.font = '700 8.5px "JetBrains Mono", monospace';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = isDark ? '#34d399' : '#059669';
+    ctx.fillText(`${ladder.bidPct}%`, ladX + domW - 36, ladY + 11);
+    ctx.fillStyle = isDark ? '#94a3b8' : '#64748b';
+    ctx.fillText('/', ladX + domW - 28, ladY + 11);
+    ctx.fillStyle = isDark ? '#fb7185' : '#e11d48';
+    ctx.fillText(`${ladder.askPct}%`, ladX + domW - 7, ladY + 11);
+
+    // Imbalance progress bar
+    const barX = ladX + 8;
+    const barY = ladY + 22;
+    const barW = domW - 16;
+    const bidW = Math.max(2, Math.round((ladder.bidPct / 100) * barW));
+    drawRoundedRectPath(ctx, barX, barY, barW, 5, 2.5);
+    ctx.fillStyle = isDark ? 'rgba(239, 68, 68, 0.78)' : 'rgba(225, 29, 72, 0.72)';
+    ctx.fill();
+    drawRoundedRectPath(ctx, barX, barY, bidW, 5, 2.5);
+    ctx.fillStyle = isDark ? 'rgba(16, 185, 129, 0.88)' : 'rgba(5, 150, 105, 0.84)';
+    ctx.fill();
+
+    // Level depth bars aligned vertically to exact price coordinates
+    const barAreaTop = ladY + headerH + 2;
+    const barAreaBot = ladY + ladH - 4;
+    const innerW = domW - 10;
+    const isCyber = domMeta.palette === 'cyber_depth';
+    const bidCol = isCyber ? '#06b6d4' : '#10b981';
+    const askCol = isCyber ? '#d946ef' : '#ef4444';
+
+    let lastLabelY = -999;
+    for (let i = 0; i < ladder.levels.length; i++) {
+      const lv = ladder.levels[i];
+      const yT = series.priceToCoordinate(lv.pHigh);
+      const yB = series.priceToCoordinate(lv.pLow);
+      if (yT == null || yB == null) continue;
+      const top = Math.min(yT, yB);
+      const h = Math.max(2, Math.abs(yB - yT) - 1);
+      if (top + h < barAreaTop || top > barAreaBot) continue;
+
+      const clampedTop = Math.max(barAreaTop, top);
+      const clampedBot = Math.min(barAreaBot, top + h);
+      const rowH = Math.max(1.5, clampedBot - clampedTop);
+      const midY = (clampedTop + clampedBot) / 2;
+
+      const isAsk = lv.side === 'ask';
+      const norm = isAsk ? lv.askNorm : lv.bidNorm;
+      const volVal = isAsk ? lv.askVol : lv.bidVol;
+      if (norm <= 0.02 || volVal <= 0) continue;
+
+      const depthW = Math.max(4, norm * innerW);
+      const depthX = ladX + domW - 5 - depthW;
+      const baseHex = isAsk ? askCol : bidCol;
+
+      drawRoundedRectPath(ctx, depthX, clampedTop, depthW, rowH, Math.min(3, rowH / 2));
+      ctx.fillStyle = colorWithAlpha(baseHex, 0.24 + norm * 0.56);
+      ctx.fill();
+      if (norm >= 0.72) {
+        ctx.strokeStyle = colorWithAlpha(baseHex, 0.88);
+        ctx.lineWidth = 0.85;
+        ctx.stroke();
+      }
+
+      if (rowH >= 1.5 && midY >= barAreaTop + 6 && midY <= barAreaBot - 6 && Math.abs(midY - lastLabelY) >= 15) {
+        ctx.font = `${norm >= 0.68 ? '700' : '600'} ${isNarrow ? 8 : 8.5}px "JetBrains Mono", monospace`;
+        ctx.fillStyle = isDark ? 'rgba(241, 245, 249, 0.94)' : 'rgba(15, 23, 42, 0.92)';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(compactVolLabel(volVal), ladX + domW - 7, midY + 0.5);
+        lastLabelY = midY;
+      }
+    }
+
+    // LTP / Best Spread hairline across DOM panel
+    const yLtp = series.priceToCoordinate(ladder.lastClose);
+    if (yLtp != null && yLtp >= barAreaTop && yLtp <= barAreaBot) {
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 1.25;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(ladX + 4, yLtp);
+      ctx.lineTo(ladX + domW - 4, yLtp);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    ctx.restore();
+    ctx.restore();
+  }
+}
+
 /**
  * Lightweight Charts v4 Series Primitive for rendering 14+ stylized Candle/Brick
  * finishes + Point & Figure, Kagi, Volume Candle, Volume Footprint, Session VP, and TPO.
@@ -251,6 +461,7 @@ export class CandleStylePrimitive {
       isSessionVolProfile: false,
       isTPO: false,
       isHeatmap: false,
+      isDomHeatmap: false,
       isKagi: false,
       isAutoChart: false,
       chartMeta: null,
@@ -289,6 +500,7 @@ export class CandleStylePrimitive {
       isSessionVolProfile,
       isTPO,
       isHeatmap,
+      isDomHeatmap,
       isKagi,
       autoZoom,
     } = this._options;
@@ -300,6 +512,7 @@ export class CandleStylePrimitive {
       isSessionVolProfile ||
       isTPO ||
       isHeatmap ||
+      isDomHeatmap ||
       isKagi ||
       Boolean(autoZoom?.enabled);
     if (!isSpecial && (!candleStyle || candleStyle === 'classic')) {
@@ -1340,6 +1553,118 @@ export class CandleStylePrimitive {
                 ctx.globalAlpha = 0.94;
               }
 
+              // 0C-3. DOM Heatmap Chart (Resting Bid/Ask Liquidity Heatmap + Walls; Foreground Bubbles & DOM Ladder drawn after candles)
+              if (opts.isDomHeatmap) {
+                const domMeta = opts.chartMeta || {};
+                const palette = domMeta.palette || 'bookmap_pro';
+                const cutoff = Number.isFinite(domMeta.threshold) ? domMeta.threshold : 0.1;
+                const domShowCandles = domMeta.showCandles !== false;
+                const domShowWalls = domMeta.showWalls !== false;
+                const showLadder = domMeta.showDomLadder !== false;
+                const rawDomW = Number(domMeta.domWidthPx) || 148;
+                const domW = showLadder ? Math.min(rawDomW, Math.max(92, Math.round(maxW * 0.25))) : 0;
+                const plotRight = showLadder ? Math.max(60, maxW - domW - 8) : maxW;
+                const cellW = Math.max(2, estSpacing * 1.04);
+                const cellHalfW = cellW / 2;
+
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(0, 0, plotRight, maxH);
+                ctx.clip();
+
+                for (let i = 0; i < visible.length; i++) {
+                  const { bar, x } = visible[i];
+                  const cells = bar.domCells;
+                  if (!Array.isArray(cells) || cells.length === 0) continue;
+                  const cellX = x - cellHalfW;
+                  for (let cIdx = 0; cIdx < cells.length; cIdx++) {
+                    const cell = cells[cIdx];
+                    const fill = resolveDomHeatmapFill(cell.heat, cell.bias, palette, isDark, cutoff);
+                    if (!fill) continue;
+                    const yT = series.priceToCoordinate(cell.pHigh);
+                    const yB = series.priceToCoordinate(cell.pLow);
+                    if (yT == null || yB == null) continue;
+                    const top = Math.min(yT, yB);
+                    const ch = Math.max(1.5, Math.abs(yB - yT) + 0.6);
+                    if (top > maxH || top + ch < 0) continue;
+                    ctx.fillStyle = fill;
+                    ctx.fillRect(cellX, top, cellW, ch);
+                  }
+                }
+
+                // Horizontal Resting Bid / Ask Walls extending up to the DOM Ladder
+                if (domShowWalls && Array.isArray(domMeta.domWalls)) {
+                  for (let w = 0; w < domMeta.domWalls.length; w++) {
+                    const wall = domMeta.domWalls[w];
+                    const yW = series.priceToCoordinate(wall.price);
+                    if (yW == null || yW < 12 || yW > maxH - 12) continue;
+                    const wCol = wall.side === 'bid'
+                      ? (palette === 'cyber_depth' ? '#22d3ee' : '#34d399')
+                      : (palette === 'cyber_depth' ? '#e879f9' : '#fb7185');
+                    ctx.save();
+                    ctx.strokeStyle = colorWithAlpha(wCol, 0.42 + wall.strength * 0.36);
+                    ctx.lineWidth = wall.strength >= 0.8 ? 1.4 : 1;
+                    ctx.setLineDash([6, 4]);
+                    ctx.beginPath();
+                    ctx.moveTo(0, yW);
+                    ctx.lineTo(plotRight, yW);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+
+                    // Compact Bid/Ask Wall Volume Tag near DOM boundary
+                    const tagTxt = `${wall.side === 'bid' ? 'B' : 'A'} ${compactVolLabel(wall.vol)}`;
+                    ctx.font = '700 8.5px "JetBrains Mono", monospace';
+                    const tw = Math.ceil(ctx.measureText(tagTxt).width) + 10;
+                    const tx = Math.max(6, plotRight - tw - 4);
+                    drawRoundedRectPath(ctx, tx, yW - 8, tw, 15, 4);
+                    ctx.fillStyle = isDark ? 'rgba(11, 16, 27, 0.86)' : 'rgba(255, 255, 255, 0.9)';
+                    ctx.fill();
+                    ctx.strokeStyle = colorWithAlpha(wCol, 0.65);
+                    ctx.lineWidth = 0.85;
+                    ctx.stroke();
+                    ctx.fillStyle = wCol;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(tagTxt, tx + tw / 2, yW);
+                    ctx.restore();
+                  }
+                }
+
+                // Pure Close Trace Line if candlesticks are toggled off
+                if (!domShowCandles) {
+                  ctx.save();
+                  ctx.lineJoin = 'round';
+                  ctx.lineCap = 'round';
+                  ctx.strokeStyle = isDark ? 'rgba(15, 23, 42, 0.72)' : 'rgba(255, 255, 255, 0.88)';
+                  ctx.lineWidth = 4;
+                  ctx.beginPath();
+                  let started = false;
+                  for (let i = 0; i < visible.length; i++) {
+                    const yC = series.priceToCoordinate(visible[i].bar.close);
+                    if (yC == null) continue;
+                    if (!started) {
+                      ctx.moveTo(visible[i].x, yC);
+                      started = true;
+                    } else {
+                      ctx.lineTo(visible[i].x, yC);
+                    }
+                  }
+                  ctx.stroke();
+                  ctx.strokeStyle = isDark ? '#f8fafc' : '#0f172a';
+                  ctx.lineWidth = 1.85;
+                  ctx.stroke();
+                  ctx.restore();
+
+                  ctx.restore();
+                  drawDomForegroundOverlays(ctx, { visible, series, maxW, maxH, estSpacing, isDark, domMeta });
+                  ctx.restore();
+                  return;
+                }
+
+                ctx.restore();
+                ctx.globalAlpha = 0.94;
+              }
+
               // 0D. Clean High-Contrast Session Volume Profile
               if (renderSvp && Array.isArray(opts.chartMeta?.svpSessions)) {
                 const svpMeta = opts.chartMeta;
@@ -1865,6 +2190,18 @@ export class CandleStylePrimitive {
                   ctx.stroke();
                   ctx.restore();
                 }
+              }
+
+              if (opts.isDomHeatmap) {
+                drawDomForegroundOverlays(ctx, {
+                  visible,
+                  series,
+                  maxW,
+                  maxH,
+                  estSpacing,
+                  isDark,
+                  domMeta: opts.chartMeta || {},
+                });
               }
 
               if (opts.isAutoChart && autoZoom?.enabled) {
@@ -2855,6 +3192,7 @@ export class IndicatorManager {
   constructor() {
     this.seriesRefs = [];
     this.priceLines = [];
+    this.subPaneOutputs = [];
     this.computedResults = new Map();
     this.primitive = null;
     this.primitiveSeries = null;
@@ -2889,6 +3227,7 @@ export class IndicatorManager {
       }
     }
     this.seriesRefs = [];
+    this.subPaneOutputs = [];
     this.computedResults.clear();
   }
 
@@ -2957,6 +3296,11 @@ export class IndicatorManager {
         getCandlesForTimeframe,
       });
       this.computedResults.set(instanceKey, output);
+
+      if (def.pane === 'separate') {
+        this.subPaneOutputs.push({ instance, instanceKey, def, output });
+        continue;
+      }
 
       for (const line of output.lines || []) {
         const cleanData = [];
