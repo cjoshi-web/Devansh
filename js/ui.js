@@ -16,12 +16,10 @@ import {
   THEME_OPTIONS,
   UI_STYLES,
   ICON_PACKS,
-  CHART_TYPES,
   CANDLE_STYLES,
   INDICATOR_STYLES,
   LEGEND_STYLES,
   CANDLE_PRESETS,
-  RENDER_MODE_OPTIONS,
   normalizeRenderMode,
   getThemeMeta,
 } from './appearance.js';
@@ -86,8 +84,8 @@ export function getCandlePointsDisplay(bar) {
 export function createUIController(callbacks) {
   const modalBackdrop = document.getElementById('modal-backdrop');
   const modalSearch = document.getElementById('modal-search');
-  const modalIndicators = document.getElementById('modal-indicators');
-  const modalAppearance = document.getElementById('modal-appearance');
+  const indicatorsDropdownMenu = document.getElementById('indicators-dropdown-menu');
+  const btnIndicators = document.getElementById('btn-indicators');
   const modalIndicatorSettings = document.getElementById('modal-indicator-settings');
   const modalSettings = document.getElementById('modal-settings');
 
@@ -96,17 +94,18 @@ export function createUIController(callbacks) {
   const indicatorsSearchInput = document.getElementById('indicators-search-input');
   const indicatorsCategoriesEl = document.getElementById('indicators-categories');
   const indicatorsBodyEl = document.getElementById('indicators-modal-body');
-  const appearanceBodyEl = document.getElementById('appearance-modal-body');
   const indicatorSettingsTitleEl = document.getElementById('indicator-settings-title');
   const indicatorSettingsTabsEl = document.getElementById('indicator-settings-tabs');
   const indicatorSettingsBodyEl = document.getElementById('indicator-settings-body');
   const indicatorSettingsFooterEl = document.getElementById('indicator-settings-footer');
+  const settingsTitleEl = document.getElementById('settings-modal-title');
   const settingsBodyEl = document.getElementById('settings-modal-body');
 
   let searchDebounce = null;
   let searchSeq = 0;
   let activeTimeframe = '30m';
   let activeIndicatorCategory = 'All';
+  let lastSettingsSnapshot = null;
 
   // Populate static inline SVG icons
   document.getElementById('icon-search').innerHTML = ICONS.search;
@@ -121,6 +120,9 @@ export function createUIController(callbacks) {
   document.getElementById('icon-legend-chevron').innerHTML = ICONS.chevronDown;
   document.getElementById('modal-search-icon').innerHTML = ICONS.search;
   document.getElementById('indicators-search-icon').innerHTML = ICONS.search;
+  document.getElementById('icon-chart-nav-live').innerHTML = ICONS.forward;
+  document.getElementById('icon-rotate-screen').innerHTML = ICONS.rotate;
+
 
   const railIcons = {
     'icon-replay': ICONS.replay,
@@ -141,12 +143,8 @@ export function createUIController(callbacks) {
     'mob-more-icon-fullscreen': ICONS.fullscreen,
     'mob-more-icon-theme': ICONS.moon,
     'mob-more-icon-reset': ICONS.resetDevansh,
-    'mob-icon-search': ICONS.search,
-    'mob-icon-tf': ICONS.clock,
-    'mob-icon-type': ICONS.renko,
-    'mob-icon-indicators': ICONS.indicators,
-    'mob-icon-settings': ICONS.sliders,
-    'mob-icon-appearance': ICONS.palette,
+    'icon-legend-settings': ICONS.settings,
+    'icon-tf-clock': ICONS.clock,
     'menu-icon-renko': ICONS.renko,
     'menu-icon-auto-chart': ICONS.autoChart,
     'menu-icon-candles': ICONS.candles,
@@ -186,12 +184,33 @@ export function createUIController(callbacks) {
     btnLegendCollapse.setAttribute('aria-expanded', String(!isCollapsed));
   });
 
+  let activeVisualPickerEl = null;
+  let activeVisualPickerTrigger = null;
+
+  function closeVisualPickerMenu() {
+    if (activeVisualPickerEl) {
+      activeVisualPickerEl.remove();
+      activeVisualPickerEl = null;
+    }
+    if (activeVisualPickerTrigger) {
+      activeVisualPickerTrigger.classList.remove('is-open');
+      activeVisualPickerTrigger.setAttribute('aria-expanded', 'false');
+      activeVisualPickerTrigger = null;
+    }
+  }
+
+  function closeIndicatorsMenu() {
+    if (!indicatorsDropdownMenu) return;
+    indicatorsDropdownMenu.classList.add('hidden');
+    btnIndicators?.setAttribute('aria-expanded', 'false');
+  }
+
   function closeAllModals() {
+    closeVisualPickerMenu();
+    closeIndicatorsMenu();
     modalBackdrop.classList.add('hidden');
     modalBackdrop.setAttribute('aria-hidden', 'true');
     modalSearch.classList.add('hidden');
-    modalIndicators.classList.add('hidden');
-    modalAppearance?.classList.add('hidden');
     modalIndicatorSettings.classList.add('hidden');
     modalSettings.classList.add('hidden');
     document.getElementById('modal-fib-settings')?.classList.add('hidden');
@@ -200,9 +219,13 @@ export function createUIController(callbacks) {
   }
 
   function openModal(targetModal) {
+    closeVisualPickerMenu();
+    closeChartTypeMenu?.();
+    closeTfMenu?.();
+    closeIndicatorsMenu?.();
+    closeLayoutMenu?.();
+    closeMobileMoreMenu?.();
     modalSearch.classList.add('hidden');
-    modalIndicators.classList.add('hidden');
-    modalAppearance?.classList.add('hidden');
     modalIndicatorSettings.classList.add('hidden');
     modalSettings.classList.add('hidden');
     document.getElementById('modal-fib-settings')?.classList.add('hidden');
@@ -213,6 +236,21 @@ export function createUIController(callbacks) {
     targetModal.classList.remove('hidden');
   }
 
+  let backdropTouchStarted = false;
+  modalBackdrop.addEventListener(
+    'touchstart',
+    (e) => {
+      backdropTouchStarted = e.target === modalBackdrop;
+    },
+    { passive: true }
+  );
+  modalBackdrop.addEventListener('touchend', (e) => {
+    if (backdropTouchStarted && e.target === modalBackdrop) {
+      backdropTouchStarted = false;
+      if (e.cancelable) e.preventDefault();
+      closeAllModals();
+    }
+  });
   modalBackdrop.addEventListener('click', (e) => {
     if (e.target === modalBackdrop) {
       closeAllModals();
@@ -227,14 +265,12 @@ export function createUIController(callbacks) {
   // Timeframe Dropdown Popover + Custom Interval Creator
   // =========================================================================
   const btnTfMenu = document.getElementById('btn-tf-menu');
-  const mobBtnTf = document.getElementById('mob-btn-tf');
   const tfDropdownMenu = document.getElementById('tf-dropdown-menu');
   const tfFavStrip = document.getElementById('tf-fav-strip');
 
   function closeTfMenu() {
     tfDropdownMenu.classList.add('hidden');
     btnTfMenu.setAttribute('aria-expanded', 'false');
-    mobBtnTf?.setAttribute('aria-expanded', 'false');
   }
 
   function positionPopover(triggerEl, menuEl, menuWidth) {
@@ -346,35 +382,28 @@ export function createUIController(callbacks) {
     return box;
   }
 
-  function createMenuRow(value, label, code, isActive, removable = false) {
+  function createTfListRow(value, code, labelText, isActive, removable = false) {
     const wrap = document.createElement('div');
-    wrap.className = 'menu-item-wrap';
+    wrap.className = 'menu-item-wrap tf-list-row';
 
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `menu-item tf-menu-item ${isActive ? 'active' : ''}`;
+    btn.className = `menu-item ${isActive ? 'active' : ''}`;
     btn.setAttribute('data-tf', value);
     btn.setAttribute('role', 'menuitem');
 
-    const leftSpan = document.createElement('span');
-    leftSpan.textContent = label;
+    const left = document.createElement('span');
+    left.className = 'menu-left';
+    left.textContent = labelText || code;
 
-    const rightSpan = document.createElement('span');
-    rightSpan.className = 'menu-right';
-
+    const right = document.createElement('span');
+    right.className = 'menu-right';
     const codeSpan = document.createElement('span');
     codeSpan.className = 'menu-code';
     codeSpan.textContent = code;
+    right.appendChild(codeSpan);
 
-    const checkSpan = document.createElement('span');
-    checkSpan.className = 'menu-check';
-    checkSpan.innerHTML = isActive ? ICONS.check : '';
-
-    rightSpan.appendChild(codeSpan);
-    rightSpan.appendChild(checkSpan);
-    btn.appendChild(leftSpan);
-    btn.appendChild(rightSpan);
-
+    btn.append(left, right);
     btn.addEventListener('click', () => {
       closeTfMenu();
       callbacks.onChangeTimeframe(value);
@@ -383,8 +412,8 @@ export function createUIController(callbacks) {
     const isFav = getFavoriteTimeframes().includes(value);
     const favBtn = document.createElement('button');
     favBtn.type = 'button';
-    favBtn.className = `tf-fav-star-btn ${isFav ? 'is-fav' : ''}`;
-    favBtn.title = isFav ? `Unpin ${code} from top bar` : `Pin ${code} to top bar (Favorite)`;
+    favBtn.className = `menu-star-btn ${isFav ? 'is-fav' : ''}`;
+    favBtn.title = isFav ? `Unpin ${code}` : `Pin ${code} to top bar`;
     favBtn.setAttribute('aria-label', favBtn.title);
     favBtn.innerHTML = isFav ? ICONS.starFilled : ICONS.star;
     favBtn.addEventListener('click', (e) => {
@@ -393,8 +422,7 @@ export function createUIController(callbacks) {
       updateTimeframeUI(activeTimeframe);
     });
 
-    wrap.appendChild(btn);
-    wrap.appendChild(favBtn);
+    wrap.append(btn, favBtn);
 
     if (removable) {
       const delBtn = document.createElement('button');
@@ -429,44 +457,12 @@ export function createUIController(callbacks) {
     handle.setAttribute('aria-hidden', 'true');
     tfDropdownMenu.appendChild(handle);
 
-    const mobTitle = document.createElement('div');
-    mobTitle.className = 'popover-mobile-title';
-    mobTitle.textContent = 'Select Timeframe';
-    tfDropdownMenu.appendChild(mobTitle);
+    const mobileTitle = document.createElement('div');
+    mobileTitle.className = 'popover-mobile-title';
+    mobileTitle.textContent = 'Select Timeframe';
+    tfDropdownMenu.appendChild(mobileTitle);
 
-    const favHint = document.createElement('div');
-    favHint.className = 'tf-fav-hint';
-    favHint.textContent = '★ Star timeframes to pin on top bar';
-    tfDropdownMenu.appendChild(favHint);
-
-    if (window.innerWidth <= 768) {
-      const quickGrid = document.createElement('div');
-      quickGrid.className = 'tf-quick-grid';
-      for (const qTf of QUICK_TIMEFRAMES) {
-        const chip = document.createElement('button');
-        chip.type = 'button';
-        chip.className = `tf-quick-chip ${qTf === currentInterval ? 'active' : ''}`;
-        chip.textContent = formatTimeframeCode(qTf);
-        chip.addEventListener('click', () => {
-          closeTfMenu();
-          callbacks.onChangeTimeframe(qTf);
-        });
-        quickGrid.appendChild(chip);
-      }
-      tfDropdownMenu.appendChild(quickGrid);
-
-      const qDiv = document.createElement('div');
-      qDiv.className = 'menu-divider';
-      tfDropdownMenu.appendChild(qDiv);
-    }
-
-    STANDARD_TIMEFRAME_GROUPS.forEach((group, gIdx) => {
-      if (gIdx > 0) {
-        const div = document.createElement('div');
-        div.className = 'menu-divider';
-        tfDropdownMenu.appendChild(div);
-      }
-
+    for (const group of STANDARD_TIMEFRAME_GROUPS) {
       const secLabel = document.createElement('div');
       secLabel.className = 'menu-section-label';
       secLabel.textContent = group.group;
@@ -474,10 +470,10 @@ export function createUIController(callbacks) {
 
       for (const item of group.items) {
         tfDropdownMenu.appendChild(
-          createMenuRow(item.value, item.label, item.code, item.value === currentInterval, false)
+          createTfListRow(item.value, item.code, item.label, item.value === currentInterval, false)
         );
       }
-    });
+    }
 
     const customs = getCustomTimeframes();
     if (customs.length > 0) {
@@ -492,10 +488,10 @@ export function createUIController(callbacks) {
 
       for (const cVal of customs) {
         tfDropdownMenu.appendChild(
-          createMenuRow(
+          createTfListRow(
             cVal,
-            formatTimeframeLabel(cVal),
             formatTimeframeCode(cVal),
+            formatTimeframeLabel(cVal),
             cVal === currentInterval,
             true
           )
@@ -516,11 +512,13 @@ export function createUIController(callbacks) {
 
   function toggleTfMenuFrom(triggerEl) {
     closeChartTypeMenu();
+    closeIndicatorsMenu();
     closeLayoutMenu?.();
+    closeMobileMoreMenu?.();
     const isHidden = tfDropdownMenu.classList.contains('hidden');
     if (isHidden) {
       renderTimeframeDropdown(activeTimeframe);
-      positionPopover(triggerEl, tfDropdownMenu, 254);
+      positionPopover(triggerEl, tfDropdownMenu, 244);
       tfDropdownMenu.classList.remove('hidden');
       triggerEl.setAttribute('aria-expanded', 'true');
     } else {
@@ -531,11 +529,6 @@ export function createUIController(callbacks) {
   btnTfMenu.addEventListener('click', (e) => {
     e.stopPropagation();
     toggleTfMenuFrom(btnTfMenu);
-  });
-
-  mobBtnTf?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    toggleTfMenuFrom(mobBtnTf);
   });
 
   function updateTimeframeUI(interval) {
@@ -558,8 +551,8 @@ export function createUIController(callbacks) {
       }
     }
 
-    const mobTfLabel = document.getElementById('mob-tf-label');
-    if (mobTfLabel) mobTfLabel.textContent = code;
+    const mobileTfLabel = document.getElementById('mobile-tf-label');
+    if (mobileTfLabel) mobileTfLabel.textContent = code;
 
     if (!tfDropdownMenu.classList.contains('hidden')) {
       renderTimeframeDropdown(interval);
@@ -570,21 +563,21 @@ export function createUIController(callbacks) {
   // Chart Type Dropdown Popover
   // =========================================================================
   const btnChartType = document.getElementById('btn-chart-type');
-  const mobBtnType = document.getElementById('mob-btn-type');
   const chartTypeMenu = document.getElementById('chart-type-menu');
 
   function closeChartTypeMenu() {
     chartTypeMenu.classList.add('hidden');
     btnChartType.setAttribute('aria-expanded', 'false');
-    mobBtnType?.setAttribute('aria-expanded', 'false');
   }
 
   function toggleChartTypeMenuFrom(triggerEl) {
     closeTfMenu();
+    closeIndicatorsMenu();
     closeLayoutMenu();
+    closeMobileMoreMenu?.();
     const isHidden = chartTypeMenu.classList.contains('hidden');
     if (isHidden) {
-      positionPopover(triggerEl, chartTypeMenu, 194);
+      positionPopover(triggerEl, chartTypeMenu, 244);
       chartTypeMenu.classList.remove('hidden');
       triggerEl.setAttribute('aria-expanded', 'true');
     } else {
@@ -595,11 +588,6 @@ export function createUIController(callbacks) {
   btnChartType.addEventListener('click', (e) => {
     e.stopPropagation();
     toggleChartTypeMenuFrom(btnChartType);
-  });
-
-  mobBtnType?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    toggleChartTypeMenuFrom(mobBtnType);
   });
 
   // =========================================================================
@@ -694,6 +682,7 @@ export function createUIController(callbacks) {
     e.stopPropagation();
     closeTfMenu();
     closeChartTypeMenu();
+    closeIndicatorsMenu();
     if (!layoutMenu) return;
     const isHidden = layoutMenu.classList.contains('hidden');
     if (isHidden) {
@@ -733,6 +722,7 @@ export function createUIController(callbacks) {
     if (!mobileMoreMenu) return;
     closeChartTypeMenu();
     closeTfMenu();
+    closeIndicatorsMenu();
     closeLayoutMenu();
     const isHidden = mobileMoreMenu.classList.contains('hidden');
     if (isHidden) {
@@ -772,21 +762,28 @@ export function createUIController(callbacks) {
   wireMobileAction('mob-more-reset', 'btn-reset-devansh');
 
   function handleOutsideDismiss(target) {
+    if (!target) return;
     if (
       !chartTypeMenu.classList.contains('hidden') &&
       !chartTypeMenu.contains(target) &&
-      !btnChartType.contains(target) &&
-      (!mobBtnType || !mobBtnType.contains(target))
+      !btnChartType.contains(target)
     ) {
       closeChartTypeMenu();
     }
     if (
       !tfDropdownMenu.classList.contains('hidden') &&
       !tfDropdownMenu.contains(target) &&
-      !btnTfMenu.contains(target) &&
-      (!mobBtnTf || !mobBtnTf.contains(target))
+      !btnTfMenu.contains(target)
     ) {
       closeTfMenu();
+    }
+    if (
+      indicatorsDropdownMenu &&
+      !indicatorsDropdownMenu.classList.contains('hidden') &&
+      !indicatorsDropdownMenu.contains(target) &&
+      (!btnIndicators || !btnIndicators.contains(target))
+    ) {
+      closeIndicatorsMenu();
     }
     if (
       layoutMenu &&
@@ -804,25 +801,46 @@ export function createUIController(callbacks) {
     ) {
       closeMobileMoreMenu();
     }
+    if (
+      activeVisualPickerEl &&
+      !activeVisualPickerEl.contains(target) &&
+      (!activeVisualPickerTrigger || !activeVisualPickerTrigger.contains(target))
+    ) {
+      closeVisualPickerMenu();
+    }
   }
 
-  document.addEventListener('click', (e) => {
-    handleOutsideDismiss(e.target);
-  });
+  document.addEventListener(
+    'click',
+    (e) => {
+      handleOutsideDismiss(e.target);
+    },
+    true
+  );
+
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      handleOutsideDismiss(e.target);
+    },
+    { capture: true, passive: true }
+  );
 
   document.addEventListener(
     'touchstart',
     (e) => {
       handleOutsideDismiss(e.target);
     },
-    { passive: true }
+    { capture: true, passive: true }
   );
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      closeVisualPickerMenu();
       closeAllModals();
       closeChartTypeMenu();
       closeTfMenu();
+      closeIndicatorsMenu();
       closeLayoutMenu();
       closeMobileMoreMenu();
       return;
@@ -918,11 +936,6 @@ export function createUIController(callbacks) {
     document.getElementById('chart-type-label').textContent = labelMap[chartType] || 'Renko';
     const topIcon = document.getElementById('icon-candles');
     if (topIcon) topIcon.innerHTML = iconMap[chartType] || ICONS.renko;
-
-    const mobTypeLbl = document.getElementById('mob-type-label');
-    if (mobTypeLbl) mobTypeLbl.textContent = mobLabelMap[chartType] || 'Renko';
-    const mobTypeIcon = document.getElementById('mob-icon-type');
-    if (mobTypeIcon) mobTypeIcon.innerHTML = iconMap[chartType] || ICONS.renko;
 
     chartTypeMenu.querySelectorAll('.menu-item').forEach((item) => {
       const type = item.getAttribute('data-type');
@@ -1163,47 +1176,14 @@ export function createUIController(callbacks) {
 
       const row = document.createElement('div');
       row.className = `ind-modern-row ${isEnabled ? 'is-active' : ''}`;
+      if (def.description) row.title = def.description;
 
-      const info = document.createElement('div');
-      info.className = 'ind-modern-info';
-
-      const titleLine = document.createElement('div');
-      titleLine.className = 'ind-modern-title-line';
-
-      const dot = document.createElement('span');
-      dot.className = 'ind-modern-dot';
-      titleLine.appendChild(dot);
-
-      const nameSpan = document.createElement('span');
-      nameSpan.className = 'ind-modern-name';
-      nameSpan.textContent = def.name;
-      titleLine.appendChild(nameSpan);
-
-      if (activeCount > 0) {
-        const countBadge = document.createElement('span');
-        countBadge.className = 'ind-active-count-badge';
-        countBadge.textContent = `${activeCount}× on chart`;
-        titleLine.appendChild(countBadge);
-      }
-
-      const catTag = document.createElement('span');
-      catTag.className = 'ind-modern-cat-tag';
-      catTag.textContent = def.category || 'Technical';
-      titleLine.appendChild(catTag);
-
-      const desc = document.createElement('div');
-      desc.className = 'ind-modern-desc';
-      desc.textContent = def.description;
-
-      info.appendChild(titleLine);
-      info.appendChild(desc);
-
-      const actions = document.createElement('div');
-      actions.className = 'ind-modern-actions';
+      const leftGroup = document.createElement('div');
+      leftGroup.className = 'ind-compact-left';
 
       const favBtn = document.createElement('button');
       favBtn.type = 'button';
-      favBtn.className = 'ind-lib-icon-btn';
+      favBtn.className = `ind-compact-star ${isFav ? 'is-fav' : ''}`;
       favBtn.title = isFav ? 'Remove from Favorites' : 'Add to Favorites';
       favBtn.setAttribute('aria-label', favBtn.title);
       favBtn.innerHTML = isFav ? ICONS.starFilled : ICONS.star;
@@ -1212,7 +1192,29 @@ export function createUIController(callbacks) {
         toggleFavoriteIndicator(def.id);
         renderIndicatorsLibrary();
       });
-      actions.appendChild(favBtn);
+
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'ind-modern-name';
+      nameSpan.textContent = def.name;
+
+      leftGroup.append(favBtn, nameSpan);
+
+      if (activeCount > 0) {
+        const countEl = document.createElement('span');
+        countEl.className = 'ind-compact-count';
+        countEl.textContent = activeCount > 1 ? `(${activeCount})` : 'Active';
+        leftGroup.appendChild(countEl);
+      }
+
+      const rightGroup = document.createElement('div');
+      rightGroup.className = 'ind-modern-actions';
+
+      if (def.category) {
+        const catEl = document.createElement('span');
+        catEl.className = 'ind-compact-cat';
+        catEl.textContent = def.category;
+        rightGroup.appendChild(catEl);
+      }
 
       if (isEnabled) {
         const latestInst = matchingInstances[matchingInstances.length - 1];
@@ -1220,7 +1222,7 @@ export function createUIController(callbacks) {
 
         const gearBtn = document.createElement('button');
         gearBtn.type = 'button';
-        gearBtn.className = 'ind-lib-icon-btn';
+        gearBtn.className = 'ind-lib-icon-btn ind-compact-icon-btn';
         gearBtn.title =
           activeCount > 1
             ? `Configure latest ${def.name} (#${activeCount})`
@@ -1229,13 +1231,14 @@ export function createUIController(callbacks) {
         gearBtn.innerHTML = ICONS.settings;
         gearBtn.addEventListener('click', (e) => {
           e.stopPropagation();
+          closeIndicatorsMenu();
           openIndicatorSettingsModal(latestKey);
         });
-        actions.appendChild(gearBtn);
+        rightGroup.appendChild(gearBtn);
 
         const minusBtn = document.createElement('button');
         minusBtn.type = 'button';
-        minusBtn.className = 'ind-lib-icon-btn ind-lib-minus-btn';
+        minusBtn.className = 'ind-lib-icon-btn ind-compact-icon-btn ind-lib-minus-btn';
         minusBtn.title =
           activeCount > 1 ? `Remove last ${def.name} instance` : `Remove ${def.name}`;
         minusBtn.setAttribute('aria-label', minusBtn.title);
@@ -1249,23 +1252,22 @@ export function createUIController(callbacks) {
           }
           renderIndicatorsLibrary();
         });
-        actions.appendChild(minusBtn);
+        rightGroup.appendChild(minusBtn);
       }
 
       const addBtn = document.createElement('button');
       addBtn.type = 'button';
-      addBtn.className = `ind-add-btn ${isEnabled ? 'has-instances' : ''}`;
+      addBtn.className = `ind-add-btn ind-compact-add-btn ${isEnabled ? 'has-instances' : ''}`;
       addBtn.title = isEnabled ? `Add another ${def.name}` : `Add ${def.name}`;
       addBtn.setAttribute('aria-label', addBtn.title);
-      addBtn.innerHTML = `${ICONS.plus}<span>Add</span>`;
+      addBtn.innerHTML = ICONS.plus;
       addBtn.addEventListener('click', async (e) => {
         e.stopPropagation();
         await addOneInstance(def.id);
       });
-      actions.appendChild(addBtn);
+      rightGroup.appendChild(addBtn);
 
-      row.appendChild(info);
-      row.appendChild(actions);
+      row.append(leftGroup, rightGroup);
 
       row.addEventListener('click', async () => {
         await addOneInstance(def.id);
@@ -1280,12 +1282,27 @@ export function createUIController(callbacks) {
   });
 
   function openIndicatorsModal() {
-    openModal(modalIndicators);
+    if (!indicatorsDropdownMenu) return;
+    const isHidden = indicatorsDropdownMenu.classList.contains('hidden');
+    if (!isHidden) {
+      closeIndicatorsMenu();
+      return;
+    }
+    closeAllModals();
+    closeChartTypeMenu();
+    closeTfMenu();
+    closeLayoutMenu();
+    closeMobileMoreMenu();
     if (indicatorsSearchInput) {
       indicatorsSearchInput.value = '';
+      indicatorsSearchInput.blur();
     }
     renderIndicatorsLibrary();
-    setTimeout(() => indicatorsSearchInput?.focus(), 40);
+    if (btnIndicators) {
+      positionPopover(btnIndicators, indicatorsDropdownMenu, 288);
+    }
+    indicatorsDropdownMenu.classList.remove('hidden');
+    btnIndicators?.setAttribute('aria-expanded', 'true');
   }
 
   function openIndicatorSettingsModal(instanceKey) {
@@ -1944,758 +1961,708 @@ export function createUIController(callbacks) {
   }
 
   // =========================================================================
-  // Tabbed Chart & Session Settings Modal
+  // Unified 2-Pane Settings Studio Modal
   // =========================================================================
   function openSettingsModal(snapshot, preferredTab = null) {
+    lastSettingsSnapshot = snapshot || { chartSettings: {} };
+    if (settingsTitleEl) settingsTitleEl.textContent = 'Settings';
     openModal(modalSettings);
-    const allSettings = snapshot.chartSettings || {};
-    const configurableTabs = [
-      { id: 'auto_zoom', label: 'Auto Chart (LOD)' },
-      { id: 'sessions', label: 'Sessions & Zones' },
-      { id: 'alerts', label: '🔔 Alerts & Push' },
-      { id: 'renko', label: 'Renko' },
-      { id: 'smoothed_chart', label: 'Smoothing Chart' },
-      { id: 'point_and_figure', label: 'P&F (X/O)' },
-      { id: 'line_break', label: 'Line Break' },
-      { id: 'kagi', label: 'Kagi' },
-      { id: 'volume_candle', label: 'Vol Candle' },
-      { id: 'volume_footprint', label: 'Footprint' },
-      { id: 'exochart', label: 'Exochart' },
-      { id: 'session_volume_profile', label: 'Session VP' },
-      { id: 'tpo', label: 'TPO Profile' },
-      { id: 'heatmap', label: 'Heatmap' },
-      { id: 'dom_heatmap', label: 'DOM Heatmap' },
+    const allSettings = lastSettingsSnapshot.chartSettings || {};
+
+    const navSections = [
+      { id: 'chart', label: 'Chart Settings', icon: ICONS.candles },
+      { id: 'themes', label: 'Themes & Look', icon: ICONS.palette },
+      { id: 'canvas', label: 'Candles & Canvas', icon: ICONS.sliders },
+      { id: 'sessions', label: 'Sessions & Zones', icon: ICONS.clock },
+      { id: 'alerts', label: 'Alerts & Push', icon: ICONS.bell },
     ];
-    let activeTab =
-      preferredTab && configurableTabs.some((t) => t.id === preferredTab)
-        ? preferredTab
-        : configurableTabs.some((t) => t.id === snapshot.chartType)
-          ? snapshot.chartType
-          : snapshot.chartType === 'auto_chart'
-            ? 'auto_zoom'
-            : 'sessions';
 
-    function makeField(labelText, controlEl) {
-      const wrap = document.createElement('div');
-      wrap.className = 'form-field';
-      const lbl = document.createElement('label');
-      lbl.className = 'form-label';
-      lbl.textContent = labelText;
-      wrap.appendChild(lbl);
-      wrap.appendChild(controlEl);
-      return wrap;
+    const chartConfigOptions = [
+      { id: 'auto_zoom', label: 'Auto Chart (LOD)', icon: ICONS.autoChart },
+      { id: 'renko', label: 'Renko', icon: ICONS.renko },
+      { id: 'smoothed_chart', label: 'Smoothing Chart', icon: ICONS.smoothedChart },
+      { id: 'point_and_figure', label: 'Point & Figure', icon: ICONS.pointAndFigure },
+      { id: 'line_break', label: 'Line Break', icon: ICONS.lineBreak },
+      { id: 'kagi', label: 'Kagi', icon: ICONS.kagiChart },
+      { id: 'volume_candle', label: 'Volume Candle', icon: ICONS.volumeCandle },
+      { id: 'volume_footprint', label: 'Footprint', icon: ICONS.volumeFootprint },
+      { id: 'exochart', label: 'Exochart', icon: ICONS.exochart },
+      { id: 'session_volume_profile', label: 'Session VP', icon: ICONS.sessionVolProfile },
+      { id: 'tpo', label: 'TPO Profile', icon: ICONS.tpoProfile },
+      { id: 'heatmap', label: 'Heatmap', icon: ICONS.heatmap },
+      { id: 'dom_heatmap', label: 'DOM Heatmap', icon: ICONS.domHeatmap },
+    ];
+
+    const normalizedPref = preferredTab === 'auto_chart' ? 'auto_zoom' : preferredTab;
+    const normalizedSnapChart =
+      lastSettingsSnapshot.chartType === 'auto_chart' ? 'auto_zoom' : lastSettingsSnapshot.chartType;
+
+    let activeSection = 'chart';
+    if (normalizedPref === 'themes') {
+      activeSection = 'themes';
+    } else if (normalizedPref === 'canvas' || normalizedPref === 'appearance') {
+      activeSection = 'canvas';
+    } else if (normalizedPref === 'sessions') {
+      activeSection = 'sessions';
+    } else if (normalizedPref === 'alerts') {
+      activeSection = 'alerts';
+    } else if (chartConfigOptions.some((c) => c.id === normalizedPref)) {
+      activeSection = 'chart';
     }
 
-    function makeSelect(options, value) {
-      const sel = document.createElement('select');
-      sel.className = 'form-select';
-      for (const opt of options) {
-        const o = document.createElement('option');
-        o.value = opt.value;
-        o.textContent = opt.label;
-        sel.appendChild(o);
-      }
-      sel.value = String(value);
-      return sel;
-    }
+    let selectedChartType = chartConfigOptions.some((c) => c.id === normalizedPref)
+      ? normalizedPref
+      : chartConfigOptions.some((c) => c.id === normalizedSnapChart)
+        ? normalizedSnapChart
+        : 'auto_zoom';
 
-    function makeNumberInput(value, { min = 0, max = 100000, step = 'any' } = {}) {
-      const inp = document.createElement('input');
-      inp.type = 'number';
-      inp.className = 'form-input';
-      inp.min = String(min);
-      inp.max = String(max);
-      inp.step = String(step);
-      inp.value = String(value);
-      return inp;
-    }
+    function renderSettingsTab(preserveScroll = false) {
+      closeVisualPickerMenu();
+      const prevMain = settingsBodyEl.querySelector('.settings-main');
+      const savedScrollTop = preserveScroll && prevMain ? prevMain.scrollTop : 0;
 
-    function makeCheckbox(labelText, checked) {
-      const lbl = document.createElement('label');
-      lbl.className = 'checkbox-row';
-      const chk = document.createElement('input');
-      chk.type = 'checkbox';
-      chk.checked = Boolean(checked);
-      const span = document.createElement('span');
-      span.textContent = labelText;
-      lbl.appendChild(chk);
-      lbl.appendChild(span);
-      return { row: lbl, input: chk };
-    }
-
-    function renderSettingsTab() {
       settingsBodyEl.innerHTML = '';
 
-      const tabsStrip = document.createElement('div');
-      tabsStrip.className = 'settings-tabs-strip';
-      for (const t of configurableTabs) {
+      const layout = document.createElement('div');
+      layout.className = 'settings-studio-layout';
+
+      const sidebar = document.createElement('nav');
+      sidebar.className = 'settings-sidebar';
+      sidebar.setAttribute('aria-label', 'Settings categories');
+
+      for (const item of navSections) {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = `settings-tab-pill ${activeTab === t.id ? 'active' : ''}`;
-        btn.textContent = t.label;
+        btn.className = `settings-nav-btn ${activeSection === item.id ? 'active' : ''}`;
+        btn.dataset.settingsNav = item.id;
+
+        const iconSpan = document.createElement('span');
+        iconSpan.className = 'settings-nav-icon';
+        iconSpan.innerHTML = item.icon;
+
+        const textSpan = document.createElement('span');
+        textSpan.textContent = item.label;
+
+        btn.append(iconSpan, textSpan);
         btn.addEventListener('click', () => {
-          activeTab = t.id;
-          renderSettingsTab();
+          activeSection = item.id;
+          renderSettingsTab(false);
         });
-        tabsStrip.appendChild(btn);
+        sidebar.appendChild(btn);
       }
-      settingsBodyEl.appendChild(tabsStrip);
+
+      const mainEl = document.createElement('div');
+      mainEl.className = 'settings-main';
+
+      layout.append(sidebar, mainEl);
+      settingsBodyEl.appendChild(layout);
+
       requestAnimationFrame(() => {
-        tabsStrip.querySelector('.settings-tab-pill.active')?.scrollIntoView({
+        sidebar.querySelector('.settings-nav-btn.active')?.scrollIntoView({
           inline: 'center',
           block: 'nearest',
         });
+        if (preserveScroll && savedScrollTop > 0) {
+          mainEl.scrollTop = savedScrollTop;
+        }
       });
 
-      const card = document.createElement('div');
-      card.className = 'setting-card';
+      if (activeSection === 'themes') {
+        renderThemesLookSection(mainEl, () => renderSettingsTab(true));
+        return;
+      }
+
+      if (activeSection === 'canvas') {
+        renderCandlesCanvasSection(mainEl, () => renderSettingsTab(true));
+        return;
+      }
+
+      if (activeSection === 'chart') {
+        const selectorSec = makeStudioCard();
+        const selectorStack = document.createElement('div');
+        selectorStack.className = 'studio-clean-stack';
+
+        const activeChartComparable =
+          lastSettingsSnapshot.chartType === 'auto_chart'
+            ? 'auto_zoom'
+            : lastSettingsSnapshot.chartType;
+
+        let chartStatusEl;
+        if (selectedChartType === activeChartComparable) {
+          chartStatusEl = document.createElement('span');
+          chartStatusEl.className = 'studio-chart-switch-pill';
+          chartStatusEl.textContent = 'Active';
+        } else {
+          chartStatusEl = document.createElement('button');
+          chartStatusEl.type = 'button';
+          chartStatusEl.className = 'secondary-btn studio-action-btn';
+          chartStatusEl.textContent = 'Use on Chart';
+          chartStatusEl.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            const targetChart = selectedChartType === 'auto_zoom' ? 'auto_chart' : selectedChartType;
+            callbacks.onChangeChartType?.(targetChart);
+            lastSettingsSnapshot = { ...lastSettingsSnapshot, chartType: targetChart };
+            renderSettingsTab(false);
+          });
+        }
+
+        selectorStack.appendChild(
+          createVisualPickerRow({
+            iconSvg: ICONS.candles,
+            labelText: 'Configure Chart',
+            options: chartConfigOptions.map((c) => ({ value: c.id, label: c.label, icon: c.icon })),
+            activeValue: selectedChartType,
+            renderPreview: (opt) => buildSvgIconPreview(opt.icon || ICONS.candles),
+            extraEl: chartStatusEl,
+            menuWidth: 320,
+            onSelect: (val) => {
+              selectedChartType = val;
+              renderSettingsTab(false);
+            },
+          })
+        );
+        selectorSec.appendChild(selectorStack);
+        mainEl.appendChild(selectorSec);
+      }
+
+      const activeTab = activeSection === 'chart' ? selectedChartType : activeSection;
+      const snap = lastSettingsSnapshot || { chartSettings: {} };
 
       if (activeTab === 'sessions') {
         const cfg = { ...DEFAULT_SESSION_SETTINGS, ...(allSettings.sessions || {}) };
-        const marketInfo = classifyAssetMarket(snapshot.activeMeta || {});
+        const marketInfo = classifyAssetMarket(snap.activeMeta || {});
+        const extStats = snap.extendedHoursStats || { preCount: 0, postCount: 0, isIntraday: true };
+        const symLbl = snap.activeMeta?.symbol || 'Chart';
 
-        const title = document.createElement('div');
-        title.className = 'setting-title';
-        title.textContent = 'Session Lines & Global Session Zones';
-        card.appendChild(title);
-
-        const assetBanner = document.createElement('div');
-        assetBanner.className = 'info-banner';
-        assetBanner.textContent = `Asset Profile: ${snapshot.activeMeta?.symbol || 'Chart'} (${marketInfo.label}) · Works on all chart types`;
-        card.appendChild(assetBanner);
-
-        // 1. Session-Wise Vertical Line Block (Default ON)
-        const breakBlock = document.createElement('div');
-        breakBlock.className = 'session-section-block';
-        const breakHead = document.createElement('div');
-        breakHead.className = 'session-section-title';
-        breakHead.textContent = 'Session End Vertical Separator';
-        breakBlock.appendChild(breakHead);
-
-        const chkBreaks = makeCheckbox(
-          'Show Session-Wise Vertical Line (Default ON)',
-          cfg.showSessionBreaks !== false
+        mainEl.appendChild(
+          makeStudioHeader('Sessions & Zones', `${symLbl} (${marketInfo.label}) · Applies to all charts`)
         );
-        breakBlock.appendChild(chkBreaks.row);
 
-        const breakGrid = document.createElement('div');
-        breakGrid.className = 'form-grid';
-        const lineStyleSel = makeSelect(
-          [
-            { value: 'dashed', label: 'Dashed (Subtle)' },
+        const sepSec = makeStudioCard('Separator & Extended Hours');
+        const sepStack = document.createElement('div');
+        sepStack.className = 'studio-clean-stack';
+
+        const lineStyleRow = createVisualPickerRow({
+          iconSvg: ICONS.sliders,
+          labelText: 'Separator Line Style',
+          options: [
+            { value: 'dashed', label: 'Dashed' },
             { value: 'dotted', label: 'Dotted' },
             { value: 'solid', label: 'Solid' },
           ],
-          cfg.breakLineStyle || 'dashed'
-        );
-        const lineOpacityInp = makeNumberInput(
+          activeValue: cfg.breakLineStyle || 'dashed',
+          renderPreview: (opt) => buildLineStyleMiniPreview(opt.value),
+          columns: 1,
+          menuWidth: 210,
+          onSelect: () => {},
+        });
+        const lineOpacityInp = buildCleanNumberInput(
           Math.round((cfg.breakLineOpacity ?? 0.28) * 100),
           { min: 6, max: 85, step: 2 }
         );
-        breakGrid.append(
-          makeField('Line Style', lineStyleSel),
-          makeField('Line Opacity (%)', lineOpacityInp)
+        sepStack.append(
+          lineStyleRow,
+          createCleanControlRow(ICONS.eye, 'Line Opacity', lineOpacityInp, '%')
         );
-        breakBlock.appendChild(breakGrid);
-        card.appendChild(breakBlock);
+        sepSec.appendChild(sepStack);
 
-        // 2. Extended Trading Hours (Pre-Market & After-Market, Default OFF)
-        const extHoursBlock = document.createElement('div');
-        extHoursBlock.className = 'session-section-block';
-        const extHead = document.createElement('div');
-        extHead.className = 'session-section-title';
-        extHead.textContent = 'Extended Trading Hours (Default OFF)';
-        extHoursBlock.appendChild(extHead);
-
-        const extStats = snapshot.extendedHoursStats || { preCount: 0, postCount: 0, isIntraday: true };
-        const extStatusBanner = document.createElement('div');
-        extStatusBanner.className = 'info-banner';
-        const symLbl = snapshot.activeMeta?.symbol || 'Chart';
-        const tfLbl = snapshot.activeInterval || '';
-        if (!extStats.isIntraday) {
-          extStatusBanner.textContent = `${symLbl} (${tfLbl}): Extended hours apply to intraday timeframes (1m–4h). Switch to an intraday timeframe to view Pre/After-Market candles.`;
-        } else if (extStats.preCount > 0 || extStats.postCount > 0) {
-          extStatusBanner.textContent = `${symLbl} (${tfLbl}): ${extStats.preCount.toLocaleString()} Pre-Market · ${extStats.postCount.toLocaleString()} After-Market candles ready to show/hide.`;
-        } else {
-          extStatusBanner.textContent = `${symLbl} (${tfLbl}): Exchange feed has 0 Pre/After-Market candles (Indian indices & 24/7 crypto trade regular only; US stocks like AAPL, NVDA, TSLA, SPY have full Pre & Post sessions).`;
-        }
-        extHoursBlock.appendChild(extStatusBanner);
+        const sepToggles = document.createElement('div');
+        sepToggles.className = 'studio-toggles-grid';
+        const chkBreaks = createCompactIconToggleRow(
+          ICONS.clock,
+          'Session Separator',
+          cfg.showSessionBreaks !== false
+        );
+        const chkLabels = createCompactIconToggleRow(
+          ICONS.drawText,
+          'Zone Labels',
+          cfg.showSessionLabels !== false
+        );
+        const chkPreMarket = createCompactIconToggleRow(
+          ICONS.sun,
+          `Pre-Market${extStats.preCount > 0 ? ` (${extStats.preCount})` : ''}`,
+          Boolean(cfg.showPreMarket)
+        );
+        const chkAfterMarket = createCompactIconToggleRow(
+          ICONS.moon,
+          `After-Market${extStats.postCount > 0 ? ` (${extStats.postCount})` : ''}`,
+          Boolean(cfg.showAfterMarket)
+        );
+        sepToggles.append(chkBreaks, chkLabels, chkPreMarket, chkAfterMarket);
+        sepSec.appendChild(sepToggles);
 
         if (extStats.isIntraday && extStats.preCount === 0 && extStats.postCount === 0) {
-          const loadUsSampleBtn = document.createElement('button');
-          loadUsSampleBtn.type = 'button';
-          loadUsSampleBtn.className = 'secondary-btn';
-          loadUsSampleBtn.style.cssText = 'align-self: flex-start; font-size: 11.5px; padding: 6px 10px; margin-bottom: 4px;';
-          loadUsSampleBtn.textContent = 'Switch to AAPL (Has Pre & After-Market Candles)';
-          loadUsSampleBtn.addEventListener('click', () => {
+          const ethRow = document.createElement('div');
+          ethRow.className = 'studio-row-clean';
+          const ethLeft = document.createElement('span');
+          ethLeft.className = 'studio-muted-note';
+          ethLeft.textContent = `${symLbl} has no Pre/After candles`;
+          const loadUsBtn = document.createElement('button');
+          loadUsBtn.type = 'button';
+          loadUsBtn.className = 'secondary-btn studio-action-btn';
+          loadUsBtn.textContent = 'Switch to AAPL';
+          loadUsBtn.addEventListener('click', () => {
             callbacks.onSelectSymbol?.('AAPL');
             closeAllModals();
           });
-          extHoursBlock.appendChild(loadUsSampleBtn);
+          ethRow.append(ethLeft, loadUsBtn);
+          sepSec.appendChild(ethRow);
         }
+        mainEl.appendChild(sepSec);
 
-        const chkPreMarket = makeCheckbox(
-          `Show Pre-Market Candles${extStats.preCount > 0 ? ` (${extStats.preCount})` : ''}`,
-          Boolean(cfg.showPreMarket)
-        );
-        const chkAfterMarket = makeCheckbox(
-          `Show After-Market (Post-Market) Candles${extStats.postCount > 0 ? ` (${extStats.postCount})` : ''}`,
-          Boolean(cfg.showAfterMarket)
-        );
-        extHoursBlock.append(chkPreMarket.row, chkAfterMarket.row);
-        card.appendChild(extHoursBlock);
-
-        // 3. All World Market Session Zones (Default OFF)
-        const zoneBlock = document.createElement('div');
-        zoneBlock.className = 'session-section-block';
-        const zoneHead = document.createElement('div');
-        zoneHead.className = 'session-section-title';
-        zoneHead.textContent = `World Market Session Zones (${GLOBAL_SESSION_DEFS.length} · Default OFF)`;
-        zoneBlock.appendChild(zoneHead);
-
-        const zoneDesc = document.createElement('div');
-        zoneDesc.className = 'setting-desc';
-        zoneDesc.textContent =
-          'Highlight global market trading windows on intraday timeframes (1m–4h) across Candlesticks, Renko, P&F, and all other chart types.';
-        zoneBlock.appendChild(zoneDesc);
-
-        const makeZoneToggle = (def, checked) => {
-          const row = document.createElement('label');
-          row.className = 'checkbox-row session-zone-row';
-
-          const left = document.createElement('span');
-          left.className = 'session-zone-left';
-
-          const chk = document.createElement('input');
-          chk.type = 'checkbox';
-          chk.checked = Boolean(checked);
-
-          const dot = document.createElement('span');
-          dot.className = `session-dot session-dot-${def.id === 'newyork' ? 'ny' : def.id}`;
-
-          const lbl = document.createElement('span');
-          lbl.textContent = def.title;
-
-          left.append(chk, dot, lbl);
-
-          const hours = document.createElement('span');
-          hours.className = 'session-zone-hours';
-          const fmtUtc = (m) => {
-            const hh = Math.floor(m / 60);
-            const mm = m % 60;
-            return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
-          };
-          hours.textContent = `${fmtUtc(def.startMinUtc)}–${fmtUtc(def.endMinUtc)} UTC · ${def.istHours}`;
-
-          row.append(left, hours);
-          return { row, input: chk };
-        };
-
-        const zoneInputs = {};
+        const zoneSec = makeStudioCard(`Global Market Zones (${GLOBAL_SESSION_DEFS.length})`);
+        const zoneGrid = document.createElement('div');
+        zoneGrid.className = 'studio-toggles-grid';
+        const zoneTiles = {};
         for (const def of GLOBAL_SESSION_DEFS) {
-          const toggle = makeZoneToggle(def, cfg[def.settingKey]);
-          zoneInputs[def.settingKey] = toggle.input;
-          zoneBlock.appendChild(toggle.row);
+          const tile = createSessionZoneTile(def, cfg[def.settingKey]);
+          zoneTiles[def.settingKey] = tile;
+          zoneGrid.appendChild(tile);
         }
+        zoneSec.appendChild(zoneGrid);
 
-        const zoneOptsGrid = document.createElement('div');
-        zoneOptsGrid.className = 'form-grid';
-        const zoneOpacityInp = makeNumberInput(
+        const zoneStack = document.createElement('div');
+        zoneStack.className = 'studio-clean-stack';
+        const zoneOpacityInp = buildCleanNumberInput(
           Math.round((cfg.zoneOpacity ?? 0.12) * 100),
           { min: 4, max: 40, step: 1 }
         );
-        const chkLabels = makeCheckbox('Show Zone Labels', cfg.showSessionLabels !== false);
-        zoneOptsGrid.append(makeField('Zone Fill Opacity (%)', zoneOpacityInp), chkLabels.row);
-        zoneBlock.appendChild(zoneOptsGrid);
-        card.appendChild(zoneBlock);
+        zoneStack.appendChild(
+          createCleanControlRow(ICONS.palette, 'Zone Fill Opacity', zoneOpacityInp, '%')
+        );
+        zoneSec.appendChild(zoneStack);
+        mainEl.appendChild(zoneSec);
 
-        const footer = document.createElement('div');
-        footer.className = 'sheet-footer';
-        const resetBtn = document.createElement('button');
-        resetBtn.type = 'button';
-        resetBtn.className = 'secondary-btn';
-        resetBtn.textContent = 'Reset Default';
-        resetBtn.addEventListener('click', () => {
-          callbacks.onUpdateChartSettings?.('sessions', null, { reset: true });
-          closeAllModals();
-        });
-        const saveBtn = document.createElement('button');
-        saveBtn.type = 'button';
-        saveBtn.className = 'primary-btn';
-        saveBtn.textContent = 'Apply Settings';
-        saveBtn.addEventListener('click', () => {
-          const nextSessions = {
-            showSessionBreaks: chkBreaks.input.checked,
-            breakLineStyle: lineStyleSel.value,
-            breakLineOpacity: Math.max(0.06, Math.min(0.85, (Number(lineOpacityInp.value) || 34) / 100)),
-            showPreMarket: Boolean(chkPreMarket.input.checked),
-            showAfterMarket: Boolean(chkAfterMarket.input.checked),
-            showSessionLabels: chkLabels.input.checked,
-            zoneOpacity: Math.max(0.04, Math.min(0.4, (Number(zoneOpacityInp.value) || 12) / 100)),
-          };
-          for (const def of GLOBAL_SESSION_DEFS) {
-            nextSessions[def.settingKey] = Boolean(zoneInputs[def.settingKey]?.checked);
-          }
-          callbacks.onUpdateChartSettings?.('sessions', nextSessions);
-          closeAllModals();
-        });
-        footer.append(resetBtn, saveBtn);
-        card.appendChild(footer);
+        mainEl.appendChild(
+          makeStudioFooter({
+            onReset: () => {
+              callbacks.onUpdateChartSettings?.('sessions', null, { reset: true });
+              closeAllModals();
+            },
+            onApply: () => {
+              const nextSessions = {
+                showSessionBreaks: chkBreaks.getChecked(),
+                breakLineStyle: lineStyleRow.getValue(),
+                breakLineOpacity: Math.max(0.06, Math.min(0.85, (Number(lineOpacityInp.value) || 34) / 100)),
+                showPreMarket: chkPreMarket.getChecked(),
+                showAfterMarket: chkAfterMarket.getChecked(),
+                showSessionLabels: chkLabels.getChecked(),
+                zoneOpacity: Math.max(0.04, Math.min(0.4, (Number(zoneOpacityInp.value) || 12) / 100)),
+              };
+              for (const def of GLOBAL_SESSION_DEFS) {
+                nextSessions[def.settingKey] = Boolean(zoneTiles[def.settingKey]?.getChecked());
+              }
+              callbacks.onUpdateChartSettings?.('sessions', nextSessions);
+              closeAllModals();
+            },
+          })
+        );
       } else if (activeTab === 'alerts') {
-        const title = document.createElement('div');
-        title.className = 'setting-title';
-        title.textContent = 'Indicator Alerts & Closed-App Push Notifications';
-        card.appendChild(title);
+        mainEl.appendChild(
+          makeStudioHeader('Alerts & Push', '24/7 indicator signals & device lock-screen alerts')
+        );
 
-        const info = document.createElement('div');
-        info.className = 'info-banner';
-        info.textContent =
-          'Receive real background push notifications even when the app or browser tab is closed. Our server scans your active indicators 24/7 and pushes BUY/SELL/EXIT alerts directly to your device.';
-        card.appendChild(info);
+        const deviceSec = makeStudioCard('Device Push & Audio');
+        const deviceStack = document.createElement('div');
+        deviceStack.className = 'studio-clean-stack';
 
-        const deviceBlock = document.createElement('div');
-        deviceBlock.className = 'session-section-block';
-        const deviceHead = document.createElement('div');
-        deviceHead.className = 'session-section-title';
-        deviceHead.textContent = 'Device Push Permission & Audio';
-        deviceBlock.appendChild(deviceHead);
+        const statusChip = document.createElement('div');
+        statusChip.className = 'studio-status-chip';
+        statusChip.textContent = 'Checking push status...';
 
-        const statusHint = document.createElement('div');
-        statusHint.className = 'setting-desc';
-        statusHint.style.marginBottom = '4px';
-
-        const permRow = document.createElement('div');
-        permRow.style.cssText = 'display: flex; flex-wrap: wrap; gap: 8px;';
+        const actionRow = document.createElement('div');
+        actionRow.className = 'studio-row-clean';
 
         const permBtn = document.createElement('button');
         permBtn.type = 'button';
-        permBtn.className = 'primary-btn';
-        permBtn.style.cssText = 'flex: 1; min-width: 190px; justify-content: center;';
+        permBtn.className = 'primary-btn studio-action-btn';
 
         const standaloneBtn = document.createElement('a');
         standaloneBtn.href = typeof window !== 'undefined' ? window.location.href : '/';
         standaloneBtn.target = '_blank';
         standaloneBtn.rel = 'noopener noreferrer';
-        standaloneBtn.className = 'primary-btn hidden';
-        standaloneBtn.style.cssText = 'flex: 1; min-width: 210px; justify-content: center; text-decoration: none;';
-        standaloneBtn.textContent = '↗ Open Standalone App to Enable Push';
+        standaloneBtn.className = 'primary-btn studio-action-btn hidden';
+        standaloneBtn.textContent = 'Open Standalone App';
+
+        const testBtn = document.createElement('button');
+        testBtn.type = 'button';
+        testBtn.className = 'secondary-btn studio-action-btn';
+        testBtn.textContent = 'Test Alert';
+        testBtn.addEventListener('click', () => {
+          sendTestPushNotification(snap.activeMeta?.symbol || 'Devansh');
+        });
 
         const syncPermBtn = async () => {
           const diag = await getPushDiagnostics();
           if (diag.perm === 'granted') {
             permBtn.classList.remove('hidden');
             standaloneBtn.classList.add('hidden');
-            permBtn.textContent = diag.webPushActive
-              ? '✓ Background Push Active (Closed-App Ready)'
-              : '✓ Push Enabled (Click to Sync Background Push)';
-            statusHint.textContent =
-              'Device push subscription is active. Alerts will deliver to your lock screen even when the app is completely closed.';
+            permBtn.textContent = diag.webPushActive ? 'Push Active' : 'Sync Push';
+            statusChip.textContent = 'Background push active for closed-app notifications';
           } else if (diag.perm === 'iframe_restricted') {
             permBtn.classList.add('hidden');
             standaloneBtn.classList.remove('hidden');
-            statusHint.textContent =
-              'Browser security blocks notifications inside preview frames even if enabled in Browser Settings. Open Standalone App in its own tab (or Install PWA) to activate native closed-app push notifications.';
+            statusChip.textContent = 'Preview iframe blocks push — open standalone tab';
           } else if (diag.perm === 'denied') {
             permBtn.classList.remove('hidden');
             standaloneBtn.classList.add('hidden');
-            permBtn.textContent = '↻ Re-check Browser Permission';
-            statusHint.textContent =
-              'Browser site permission is still blocked for this origin. Click the lock/tune icon beside the address bar → Notifications → Allow, then tap Re-check.';
+            permBtn.textContent = 'Re-check Permission';
+            statusChip.textContent = 'Allow site notifications in browser lock menu';
           } else if (diag.perm === 'unsupported') {
             permBtn.classList.remove('hidden');
             standaloneBtn.classList.add('hidden');
-            permBtn.textContent = '⚠ Browser Push Unsupported';
-            statusHint.textContent =
-              'This browser does not support Web Push notifications. In-app banners and audio chimes remain active while open.';
+            permBtn.textContent = 'Push Unsupported';
+            statusChip.textContent = 'In-app banners & audio chime active while open';
           } else {
             permBtn.classList.remove('hidden');
             standaloneBtn.classList.add('hidden');
-            permBtn.textContent = '🔔 Enable Background Push Notifications';
-            statusHint.textContent =
-              'Tap Enable to subscribe this device for 24/7 closed-app push notifications.';
+            permBtn.textContent = 'Enable Push';
+            statusChip.textContent = 'Enable background push for closed-app alerts';
           }
         };
         syncPermBtn();
-        subscribePermissionChanges(() => {
-          syncPermBtn();
-        });
+        subscribePermissionChanges(() => syncPermBtn());
         permBtn.addEventListener('click', async () => {
           await requestNotificationPermission();
           await syncPermBtn();
         });
 
-        const testBtn = document.createElement('button');
-        testBtn.type = 'button';
-        testBtn.className = 'secondary-btn';
-        testBtn.style.cssText = 'justify-content: center;';
-        testBtn.textContent = '🔊 Send Test Alert';
-        testBtn.addEventListener('click', () => {
-          sendTestPushNotification(snapshot.activeMeta?.symbol || 'Devansh');
-        });
-
-        permRow.append(permBtn, standaloneBtn, testBtn);
-        deviceBlock.append(statusHint, permRow);
+        const btnGroup = document.createElement('div');
+        btnGroup.className = 'studio-row-right';
+        btnGroup.append(permBtn, standaloneBtn, testBtn);
+        actionRow.append(statusChip, btnGroup);
+        deviceStack.appendChild(actionRow);
+        deviceSec.appendChild(deviceStack);
 
         const prefs = getNotificationPrefs();
-        const chkGlobal = makeCheckbox(
-          'Enable Live Indicator Signal Alerts (Global Master Switch)',
-          prefs.globalEnabled !== false
+        const alertToggles = document.createElement('div');
+        alertToggles.className = 'studio-toggles-grid';
+        alertToggles.append(
+          createCompactIconToggleRow(
+            ICONS.bell,
+            'Signal Alerts',
+            prefs.globalEnabled !== false,
+            (v) => saveNotificationPrefs({ globalEnabled: v })
+          ),
+          createCompactIconToggleRow(
+            ICONS.play,
+            'Audio Chime',
+            prefs.soundEnabled !== false,
+            (v) => saveNotificationPrefs({ soundEnabled: v })
+          )
         );
-        const chkSound = makeCheckbox(
-          'Play Audio Chime When Signal Triggers',
-          prefs.soundEnabled !== false
-        );
-        chkGlobal.input.addEventListener('change', () => {
-          saveNotificationPrefs({ globalEnabled: chkGlobal.input.checked });
-        });
-        chkSound.input.addEventListener('change', () => {
-          saveNotificationPrefs({ soundEnabled: chkSound.input.checked });
-        });
-        deviceBlock.append(chkGlobal.row, chkSound.row);
+        deviceSec.appendChild(alertToggles);
+        mainEl.appendChild(deviceSec);
 
-        card.appendChild(deviceBlock);
-
-        const indBlock = document.createElement('div');
-        indBlock.className = 'session-section-block';
         const activeList = callbacks.getActiveIndicators?.() || [];
-        const indHead = document.createElement('div');
-        indHead.className = 'session-section-title';
-        indHead.textContent = `Per-Indicator Alert Rules (${activeList.length} Active)`;
-        indBlock.appendChild(indHead);
-
+        const indSec = makeStudioCard(`Indicator Alert Rules (${activeList.length})`);
         if (activeList.length === 0) {
-          const emptyDesc = document.createElement('div');
-          emptyDesc.className = 'setting-desc';
-          emptyDesc.textContent =
-            'No indicators are currently added on this chart. Add any indicator to set BUY, SELL, or EXIT push notifications for it.';
-          indBlock.appendChild(emptyDesc);
-
+          const emptyRow = document.createElement('div');
+          emptyRow.className = 'studio-row-clean';
+          const note = document.createElement('span');
+          note.className = 'studio-muted-note';
+          note.textContent = 'No active indicators yet';
           const addIndBtn = document.createElement('button');
           addIndBtn.type = 'button';
-          addIndBtn.className = 'secondary-btn';
-          addIndBtn.style.cssText = 'align-self: flex-start;';
-          addIndBtn.textContent = '+ Open Indicators to Add Alert';
+          addIndBtn.className = 'secondary-btn studio-action-btn';
+          addIndBtn.textContent = '+ Indicators';
           addIndBtn.addEventListener('click', () => {
             closeAllModals();
             openIndicatorsModal(callbacks.getActiveIndicators?.() || []);
           });
-          indBlock.appendChild(addIndBtn);
+          emptyRow.append(note, addIndBtn);
+          indSec.appendChild(emptyRow);
         } else {
+          const rulesStack = document.createElement('div');
+          rulesStack.className = 'studio-clean-stack';
           for (const inst of activeList) {
             const def = getIndicatorDefinition(inst.id);
             if (!def) continue;
             const resolvedKey = inst.instanceId || inst.id;
             const alertCfg = inst.params?.alerts || { enabled: true, notifyOn: 'all' };
 
-            const row = document.createElement('div');
-            row.style.cssText =
-              'display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--tv-border); border-radius: 8px; background: rgba(255,255,255,0.02);';
+            const ruleRow = document.createElement('div');
+            ruleRow.className = 'studio-alert-row';
 
-            const chk = makeCheckbox(def.name, alertCfg.enabled !== false);
-            chk.row.style.cssText = 'margin: 0; flex: 1; min-width: 150px;';
+            const left = document.createElement('div');
+            left.className = 'studio-row-left';
+            const sw = document.createElement('button');
+            sw.type = 'button';
+            let isOn = alertCfg.enabled !== false;
+            sw.className = `toggle-switch ${isOn ? 'on' : ''}`;
+            sw.setAttribute('aria-pressed', String(isOn));
+            sw.innerHTML = '<span class="toggle-knob"></span>';
 
-            const rightControls = document.createElement('div');
-            rightControls.style.cssText = 'display: flex; align-items: center; gap: 6px;';
+            const nameEl = document.createElement('span');
+            nameEl.className = 'studio-row-title';
+            nameEl.textContent = def.name;
+            left.append(sw, nameEl);
 
-            const sigSel = makeSelect(
-              [
-                { value: 'all', label: 'All (Buy/Sell/Exit)' },
-                { value: 'entries', label: 'Entries Only' },
-                { value: 'exits', label: 'Exits Only' },
-              ],
-              alertCfg.notifyOn || 'all'
-            );
-            sigSel.style.cssText = 'padding: 4px 8px; font-size: 12px; min-width: 138px;';
+            let notifyVal = alertCfg.notifyOn || 'all';
+            const right = document.createElement('div');
+            right.className = 'studio-alert-controls';
 
-            const commitAlertRule = () => {
-              callbacks.onUpdateIndicatorParams?.(resolvedKey, {
-                alerts: {
-                  enabled: chk.input.checked,
-                  notifyOn: sigSel.value,
-                },
+            const seg = document.createElement('div');
+            seg.className = 'segmented-control';
+            const segBtns = [];
+            for (const opt of [
+              { value: 'all', label: 'All' },
+              { value: 'entries', label: 'Entry' },
+              { value: 'exits', label: 'Exit' },
+            ]) {
+              const b = document.createElement('button');
+              b.type = 'button';
+              b.className = `segmented-btn ${notifyVal === opt.value ? 'active' : ''}`;
+              b.textContent = opt.label;
+              b.addEventListener('click', () => {
+                notifyVal = opt.value;
+                for (const item of segBtns) {
+                  item.b.classList.toggle('active', item.v === notifyVal);
+                }
+                callbacks.onUpdateIndicatorParams?.(resolvedKey, {
+                  alerts: { enabled: isOn, notifyOn: notifyVal },
+                });
               });
-            };
-            chk.input.addEventListener('change', commitAlertRule);
-            sigSel.addEventListener('change', commitAlertRule);
+              segBtns.push({ b, v: opt.value });
+              seg.appendChild(b);
+            }
+
+            sw.addEventListener('click', () => {
+              isOn = !isOn;
+              sw.classList.toggle('on', isOn);
+              sw.setAttribute('aria-pressed', String(isOn));
+              callbacks.onUpdateIndicatorParams?.(resolvedKey, {
+                alerts: { enabled: isOn, notifyOn: notifyVal },
+              });
+            });
 
             const gearBtn = document.createElement('button');
             gearBtn.type = 'button';
-            gearBtn.className = 'secondary-btn';
-            gearBtn.style.cssText = 'padding: 4px 8px; font-size: 11.5px;';
-            gearBtn.textContent = 'Config';
+            gearBtn.className = 'studio-mini-gear-btn';
+            gearBtn.title = `${def.name} Settings`;
+            gearBtn.innerHTML = ICONS.settings;
             gearBtn.addEventListener('click', () => {
               closeAllModals();
               openIndicatorSettingsModal(resolvedKey);
             });
 
-            rightControls.append(sigSel, gearBtn);
-            row.append(chk.row, rightControls);
-            indBlock.appendChild(row);
+            right.append(seg, gearBtn);
+            ruleRow.append(left, right);
+            rulesStack.appendChild(ruleRow);
           }
+          indSec.appendChild(rulesStack);
         }
-        card.appendChild(indBlock);
-
-        const footer = document.createElement('div');
-        footer.className = 'sheet-footer';
-        const doneBtn = document.createElement('button');
-        doneBtn.type = 'button';
-        doneBtn.className = 'primary-btn';
-        doneBtn.textContent = 'Done';
-        doneBtn.addEventListener('click', closeAllModals);
-        footer.appendChild(doneBtn);
-        card.appendChild(footer);
+        mainEl.appendChild(indSec);
+        mainEl.appendChild(makeStudioFooter({ doneOnly: true }));
       } else if (activeTab === 'renko') {
-        const renkoCfg = snapshot.renko;
-        const title = document.createElement('div');
-        title.className = 'setting-title';
-        title.textContent = 'Renko Brick Size & Calculation';
-        card.appendChild(title);
-
-        const liveAtrInfo = document.createElement('div');
-        liveAtrInfo.className = 'info-banner';
+        const renkoCfg = snap.renko || {};
         const pctLabel = renkoCfg.pctValue ?? 0.25;
+        let subText = `Brick: ${formatPrice(snap.currentBoxSize)}`;
         if (renkoCfg.boxMode === 'auto_vol') {
-          const bpd = renkoCfg.autoBricksPerDay ?? 14;
-          const pName =
-            renkoCfg.autoPreset === 'scalp'
-              ? 'Scalp'
-              : renkoCfg.autoPreset === 'swing'
-                ? 'Swing'
-                : renkoCfg.autoPreset === 'custom'
-                  ? 'Custom'
-                  : 'Intraday';
-          const volStr = snapshot.currentDailyVol > 0 ? `  ·  Daily Vol: ${formatPrice(snapshot.currentDailyVol)}` : '';
-          liveAtrInfo.textContent =
-            `Active Brick Value: ${formatPrice(snapshot.currentBoxSize)} (Auto ${pName} · ${bpd} B/day)${volStr}`;
+          subText = `Brick: ${formatPrice(snap.currentBoxSize)} · Auto ${renkoCfg.autoPreset || 'intraday'} (${renkoCfg.autoBricksPerDay ?? 14} B/day)`;
         } else if (renkoCfg.boxMode === 'dr_devendra') {
-          const divVal = renkoCfg.devendraDivisor ?? 12;
-          const atr6hStr =
-            snapshot.currentDevendraAtr > 0
-              ? `  ·  6H 5D ATR: ${formatPrice(snapshot.currentDevendraAtr)}`
-              : '';
-          liveAtrInfo.textContent = `Active Brick Value: ${formatPrice(snapshot.currentBoxSize)} (Dr. Devendra ÷${divVal})${atr6hStr}`;
+          subText = `Brick: ${formatPrice(snap.currentBoxSize)} · Dr. Devendra ÷${renkoCfg.devendraDivisor ?? 12}`;
         } else if (renkoCfg.boxMode === 'pct_ltp') {
-          liveAtrInfo.textContent =
-            `Active Brick Value: ${formatPrice(snapshot.currentBoxSize)} (${pctLabel}% of LTP)  ·  ATR(${renkoCfg.atrLength}): ${formatPrice(snapshot.currentAtrValue)}`;
+          subText = `Brick: ${formatPrice(snap.currentBoxSize)} · ${pctLabel}% LTP`;
         } else if (renkoCfg.boxMode === 'pct_compounding') {
-          liveAtrInfo.textContent =
-            `Active Mode: ${pctLabel}% Compounding (Latest step ~${formatPrice(snapshot.currentBoxSize)})  ·  ATR(${renkoCfg.atrLength}): ${formatPrice(snapshot.currentAtrValue)}`;
-        } else if (renkoCfg.boxMode === 'fixed') {
-          liveAtrInfo.textContent =
-            `Active Brick Value: ${formatPrice(snapshot.currentBoxSize)} (Fixed)  ·  ATR(${renkoCfg.atrLength}): ${formatPrice(snapshot.currentAtrValue)}`;
-        } else {
-          liveAtrInfo.textContent =
-            `Active Brick Value: ${formatPrice(snapshot.currentBoxSize)}  ·  Current ATR(${renkoCfg.atrLength}): ${formatPrice(snapshot.currentAtrValue)}`;
+          subText = `${pctLabel}% Compounding (~${formatPrice(snap.currentBoxSize)})`;
+        } else if (renkoCfg.boxMode === 'atr') {
+          subText = `Brick: ${formatPrice(snap.currentBoxSize)} · ATR(${renkoCfg.atrLength ?? 5})`;
         }
-        card.appendChild(liveAtrInfo);
+        mainEl.appendChild(makeStudioHeader('Renko Bricks', subText));
 
-        const explain = document.createElement('div');
-        explain.className = 'setting-desc';
-        explain.textContent =
-          'Auto Volatility & Dr. Devendra Brick Size (6H 5-Day ATR ÷ 12) automatically adapt brick size to any market. Or choose ATR, Fixed Size, or Percentage.';
-        card.appendChild(explain);
+        const sec1 = makeStudioCard('Brick Size Calculation');
+        const stack1 = document.createElement('div');
+        stack1.className = 'studio-clean-stack';
 
-        const grid = document.createElement('div');
-        grid.className = 'form-grid';
+        const bricksPerDayInput = buildCleanNumberInput(renkoCfg.autoBricksPerDay ?? 14, { min: 2, max: 120, step: 1 });
+        const atrInput = buildCleanNumberInput(renkoCfg.atrLength ?? 5, { min: 1, max: 100, step: 1 });
+        const fixedInput = buildCleanNumberInput(renkoCfg.fixedBoxSize || snap.currentAtrValue || 50, { min: 0.01, step: 'any' });
+        const pctInput = buildCleanNumberInput(renkoCfg.pctValue ?? 0.25, { min: 0.02, max: 50, step: 0.05 });
+        const devendraInput = buildCleanNumberInput(renkoCfg.devendraDivisor ?? 12, { min: 1, max: 200, step: 'any' });
+        const renkoMaLenInput = buildCleanNumberInput(renkoCfg.sourceMaLength ?? 5, { min: 1, max: 200, step: 1 });
 
-        const modeSelect = makeSelect(
-          [
-            { value: 'auto_vol', label: 'Auto Volatility (Daily ATR Target)' },
-            { value: 'dr_devendra', label: 'Dr. Devendra Brick Size' },
-            { value: 'atr', label: 'ATR (Chart Timeframe)' },
-            { value: 'fixed', label: 'Traditional (Fixed Size)' },
-            { value: 'pct_ltp', label: 'Percentage (LTP)' },
-            { value: 'pct_compounding', label: 'Percentage (Compounding)' },
+        let autoPresetRow;
+        let bricksPerDayRow;
+        let devendraRow;
+        let atrRow;
+        let fixedRow;
+        let pctRow;
+        let renkoMaLenRow;
+
+        const modeRow = createVisualPickerRow({
+          iconSvg: ICONS.renko,
+          labelText: 'Box Size Method',
+          options: [
+            { value: 'auto_vol', label: 'Auto Volatility', code: 'AUTO' },
+            { value: 'dr_devendra', label: 'Dr. Devendra (6H ATR)', code: 'DEV' },
+            { value: 'atr', label: 'Chart ATR', code: 'ATR' },
+            { value: 'fixed', label: 'Fixed Size', code: 'FIX' },
+            { value: 'pct_ltp', label: '% of LTP', code: '%LTP' },
+            { value: 'pct_compounding', label: '% Compounding', code: '%CMP' },
           ],
-          renkoCfg.boxMode
-        );
-        const modeField = makeField('Box Size Method', modeSelect);
-
-        const autoPresetSelect = makeSelect(
-          [
-            { value: 'scalp', label: 'Scalp (Fast · 24 bricks/day)' },
-            { value: 'intraday', label: 'Intraday (Balanced · 14 bricks/day)' },
-            { value: 'swing', label: 'Swing (Trend · 6 bricks/day)' },
-            { value: 'custom', label: 'Custom Bricks / Day' },
-          ],
-          renkoCfg.autoPreset || 'intraday'
-        );
-        const autoPresetField = makeField('Auto Style Preset', autoPresetSelect);
-
-        const bricksPerDayInput = makeNumberInput(renkoCfg.autoBricksPerDay ?? 14, { min: 2, max: 120, step: 1 });
-        const bricksPerDayField = makeField('Target Bricks / Day', bricksPerDayInput);
-
-        autoPresetSelect.addEventListener('change', () => {
-          const presetVal = RENKO_AUTO_PRESETS[autoPresetSelect.value];
-          if (presetVal) bricksPerDayInput.value = String(presetVal);
+          activeValue: renkoCfg.boxMode || 'dr_devendra',
+          renderPreview: (opt) => buildPresetBadgePreview(opt.code),
+          menuWidth: 310,
+          onSelect: () => syncVisibility(),
         });
+
+        autoPresetRow = createVisualPickerRow({
+          iconSvg: ICONS.sliders,
+          labelText: 'Auto Style Preset',
+          options: [
+            { value: 'scalp', label: 'Scalp (24 B/day)', code: '24' },
+            { value: 'intraday', label: 'Intraday (14 B/day)', code: '14' },
+            { value: 'swing', label: 'Swing (6 B/day)', code: '6' },
+            { value: 'custom', label: 'Custom', code: 'CUS' },
+          ],
+          activeValue: renkoCfg.autoPreset || 'intraday',
+          renderPreview: (opt) => buildPresetBadgePreview(opt.code),
+          menuWidth: 270,
+          onSelect: (val) => {
+            const presetVal = RENKO_AUTO_PRESETS[val];
+            if (presetVal) bricksPerDayInput.value = String(presetVal);
+          },
+        });
+
         bricksPerDayInput.addEventListener('input', () => {
           const n = Number(bricksPerDayInput.value);
           const matched = Object.entries(RENKO_AUTO_PRESETS).find(([, v]) => v === n);
-          autoPresetSelect.value = matched ? matched[0] : 'custom';
+          autoPresetRow.setValue(matched ? matched[0] : 'custom');
         });
 
-        const atrInput = makeNumberInput(renkoCfg.atrLength, { min: 1, max: 100, step: 1 });
-        const atrField = makeField('ATR Length', atrInput);
+        bricksPerDayRow = createCleanControlRow(ICONS.candles, 'Target Bricks / Day', bricksPerDayInput, 'B/d');
+        devendraRow = createCleanControlRow(ICONS.sliders, '6H 5D ATR Divisor', devendraInput, '÷');
+        atrRow = createCleanControlRow(ICONS.indicators, 'ATR Length', atrInput);
+        fixedRow = createCleanControlRow(ICONS.drawMeasure, 'Fixed Brick Value', fixedInput);
+        pctRow = createCleanControlRow(ICONS.indicators, 'Percentage Step', pctInput, '%');
 
-        const fixedInput = makeNumberInput(renkoCfg.fixedBoxSize || snapshot.currentAtrValue || 50, { min: 0.01, step: 'any' });
-        const fixedField = makeField('Fixed Brick Value', fixedInput);
+        stack1.append(modeRow, autoPresetRow, bricksPerDayRow, devendraRow, atrRow, fixedRow, pctRow);
+        sec1.appendChild(stack1);
+        mainEl.appendChild(sec1);
 
-        const pctInput = makeNumberInput(renkoCfg.pctValue ?? 0.25, { min: 0.02, max: 50, step: 0.05 });
-        const pctField = makeField('Percentage (%)', pctInput);
+        const sec2 = makeStudioCard('Price Source Smoothing');
+        const stack2 = document.createElement('div');
+        stack2.className = 'studio-clean-stack';
 
-        const devendraInput = makeNumberInput(renkoCfg.devendraDivisor ?? 12, { min: 1, max: 200, step: 'any' });
-        const devendraField = makeField('6H 5-Day ATR Divisor (Default 12)', devendraInput);
-
-        const renkoMaTypeSel = makeSelect(
-          [
-            { value: 'None', label: 'None (Raw Price / Classic)' },
-            ...MA_TYPE_OPTIONS.map((v) => ({ value: v, label: v })),
+        const renkoMaTypeRow = createVisualPickerRow({
+          iconSvg: ICONS.smoothedChart,
+          labelText: 'Source MA Type',
+          options: [
+            { value: 'None', label: 'None (Raw)', code: 'RAW' },
+            ...MA_TYPE_OPTIONS.map((v) => ({ value: v, label: v, code: v.slice(0, 3) })),
           ],
-          renkoCfg.sourceMaType || 'None'
-        );
-        const renkoMaTypeField = makeField('Source Smoothing (MA Type)', renkoMaTypeSel);
-
-        const renkoMaLenInput = makeNumberInput(renkoCfg.sourceMaLength ?? 5, { min: 1, max: 200, step: 1 });
-        const renkoMaLenField = makeField('Smoothing Length', renkoMaLenInput);
+          activeValue: renkoCfg.sourceMaType || 'None',
+          renderPreview: (opt) => buildPresetBadgePreview(opt.code),
+          menuWidth: 270,
+          onSelect: () => syncVisibility(),
+        });
+        renkoMaLenRow = createCleanControlRow(ICONS.sliders, 'Smoothing Length', renkoMaLenInput);
 
         const syncVisibility = () => {
-          const mode = modeSelect.value;
-          autoPresetField.classList.toggle('hidden', mode !== 'auto_vol');
-          bricksPerDayField.classList.toggle('hidden', mode !== 'auto_vol');
-          devendraField.classList.toggle('hidden', mode !== 'dr_devendra');
-          atrField.classList.toggle('hidden', mode !== 'atr');
-          fixedField.classList.toggle('hidden', mode !== 'fixed');
-          pctField.classList.toggle('hidden', mode !== 'pct_ltp' && mode !== 'pct_compounding');
-          renkoMaLenField.classList.toggle('hidden', renkoMaTypeSel.value === 'None');
+          const mode = modeRow.getValue();
+          autoPresetRow.classList.toggle('hidden', mode !== 'auto_vol');
+          bricksPerDayRow.classList.toggle('hidden', mode !== 'auto_vol');
+          devendraRow.classList.toggle('hidden', mode !== 'dr_devendra');
+          atrRow.classList.toggle('hidden', mode !== 'atr');
+          fixedRow.classList.toggle('hidden', mode !== 'fixed');
+          pctRow.classList.toggle('hidden', mode !== 'pct_ltp' && mode !== 'pct_compounding');
+          renkoMaLenRow.classList.toggle('hidden', renkoMaTypeRow.getValue() === 'None');
         };
-        modeSelect.addEventListener('change', syncVisibility);
-        renkoMaTypeSel.addEventListener('change', syncVisibility);
         syncVisibility();
 
-        grid.append(
-          modeField,
-          autoPresetField,
-          bricksPerDayField,
-          devendraField,
-          atrField,
-          fixedField,
-          pctField,
-          renkoMaTypeField,
-          renkoMaLenField
-        );
-        card.appendChild(grid);
+        stack2.append(renkoMaTypeRow, renkoMaLenRow);
+        sec2.appendChild(stack2);
+        mainEl.appendChild(sec2);
 
-        const footer = document.createElement('div');
-        footer.className = 'sheet-footer';
-        const resetBtn = document.createElement('button');
-        resetBtn.type = 'button';
-        resetBtn.className = 'secondary-btn';
-        resetBtn.textContent = 'Reset Default';
-        resetBtn.addEventListener('click', () => {
-          callbacks.onUpdateRenkoSettings({
-            boxMode: 'dr_devendra',
-            atrLength: 5,
-            fixedBoxSize: snapshot.currentAtrValue || 50,
-            pctValue: 0.25,
-            autoPreset: 'intraday',
-            autoBricksPerDay: 14,
-            devendraDivisor: 12,
-            sourceMaType: 'None',
-            sourceMaLength: 5,
-          });
-          closeAllModals();
-        });
-        const saveBtn = document.createElement('button');
-        saveBtn.type = 'button';
-        saveBtn.className = 'primary-btn';
-        saveBtn.textContent = 'Apply Settings';
-        saveBtn.addEventListener('click', () => {
-          const validModes = new Set(['atr', 'auto_vol', 'dr_devendra', 'fixed', 'pct_ltp', 'pct_compounding']);
-          const selectedMode = validModes.has(modeSelect.value) ? modeSelect.value : 'dr_devendra';
-          const rawPct = Number(pctInput.value);
-          const rawBpd = Number(bricksPerDayInput.value);
-          const rawDiv = Number(devendraInput.value);
-          callbacks.onUpdateRenkoSettings({
-            boxMode: selectedMode,
-            autoPreset: autoPresetSelect.value || 'intraday',
-            autoBricksPerDay: Number.isFinite(rawBpd) ? Math.max(2, Math.min(120, Math.round(rawBpd))) : 14,
-            devendraDivisor: Number.isFinite(rawDiv) && rawDiv >= 1 ? Math.min(200, rawDiv) : 12,
-            atrLength: Math.max(1, Math.min(100, Number(atrInput.value) || 5)),
-            fixedBoxSize: Math.max(0.01, Number(fixedInput.value) || snapshot.currentAtrValue || 50),
-            pctValue: Number.isFinite(rawPct) ? Math.max(0.02, Math.min(50, rawPct)) : 0.25,
-            sourceMaType: renkoMaTypeSel.value || 'None',
-            sourceMaLength: Math.max(1, Math.min(200, Math.round(Number(renkoMaLenInput.value) || 5))),
-          });
-          closeAllModals();
-        });
-        footer.append(resetBtn, saveBtn);
-        card.appendChild(footer);
+        mainEl.appendChild(
+          makeStudioFooter({
+            onReset: () => {
+              callbacks.onUpdateRenkoSettings({
+                boxMode: 'dr_devendra',
+                atrLength: 5,
+                fixedBoxSize: snap.currentAtrValue || 50,
+                pctValue: 0.25,
+                autoPreset: 'intraday',
+                autoBricksPerDay: 14,
+                devendraDivisor: 12,
+                sourceMaType: 'None',
+                sourceMaLength: 5,
+              });
+              closeAllModals();
+            },
+            onApply: () => {
+              const validModes = new Set(['atr', 'auto_vol', 'dr_devendra', 'fixed', 'pct_ltp', 'pct_compounding']);
+              const selectedMode = validModes.has(modeRow.getValue()) ? modeRow.getValue() : 'dr_devendra';
+              const rawPct = Number(pctInput.value);
+              const rawBpd = Number(bricksPerDayInput.value);
+              const rawDiv = Number(devendraInput.value);
+              callbacks.onUpdateRenkoSettings({
+                boxMode: selectedMode,
+                autoPreset: autoPresetRow.getValue() || 'intraday',
+                autoBricksPerDay: Number.isFinite(rawBpd) ? Math.max(2, Math.min(120, Math.round(rawBpd))) : 14,
+                devendraDivisor: Number.isFinite(rawDiv) && rawDiv >= 1 ? Math.min(200, rawDiv) : 12,
+                atrLength: Math.max(1, Math.min(100, Number(atrInput.value) || 5)),
+                fixedBoxSize: Math.max(0.01, Number(fixedInput.value) || snap.currentAtrValue || 50),
+                pctValue: Number.isFinite(rawPct) ? Math.max(0.02, Math.min(50, rawPct)) : 0.25,
+                sourceMaType: renkoMaTypeRow.getValue() || 'None',
+                sourceMaLength: Math.max(1, Math.min(200, Math.round(Number(renkoMaLenInput.value) || 5))),
+              });
+              closeAllModals();
+            },
+          })
+        );
       } else if (activeTab === 'smoothed_chart') {
         const cfg = allSettings.smoothed_chart || { length: 10, maType: 'EMA' };
-        const title = document.createElement('div');
-        title.className = 'setting-title';
-        title.textContent = 'Smoothing Chart Settings';
-        card.appendChild(title);
-
-        if (snapshot.chartType === 'smoothed_chart') {
-          const info = document.createElement('div');
-          info.className = 'info-banner';
-          info.textContent =
-            cfg.maType === 'None'
-              ? 'Active Smoothing: None (Raw Candles)'
-              : `Active Smoothing: ${cfg.maType || 'EMA'} (${cfg.length ?? 10} periods)`;
-          card.appendChild(info);
-        }
-
-        const desc = document.createElement('div');
-        desc.className = 'setting-desc';
-        desc.textContent = 'Configure the smoothing length and Moving Average type (EMA, SMA, WMA, HMA, KAMA, VIDYA, etc.) applied to Open, High, Low, and Close prices.';
-        card.appendChild(desc);
-
-        const grid = document.createElement('div');
-        grid.className = 'form-grid';
-        const lenInp = makeNumberInput(cfg.length ?? 10, { min: 1, max: 200, step: 1 });
-        const maTypeSel = makeSelect(
-          [
-            { value: 'None', label: 'None (Raw Candles)' },
-            ...MA_TYPE_OPTIONS.map((v) => ({ value: v, label: v })),
-          ],
-          cfg.maType || 'EMA'
+        mainEl.appendChild(
+          makeStudioHeader(
+            'Smoothing Chart',
+            cfg.maType === 'None' ? 'Raw OHLC candles' : `OHLC smoothed via ${cfg.maType || 'EMA'} (${cfg.length ?? 10})`
+          )
         );
-        const lenField = makeField('Smoothing Length', lenInp);
-        const maField = makeField('MA Type', maTypeSel);
-        const syncSmoothedVis = () => {
-          lenField.classList.toggle('hidden', maTypeSel.value === 'None');
-        };
-        maTypeSel.addEventListener('change', syncSmoothedVis);
-        syncSmoothedVis();
-        grid.append(maField, lenField);
-        card.appendChild(grid);
 
-        const footer = document.createElement('div');
-        footer.className = 'sheet-footer';
-        const resetBtn = document.createElement('button');
-        resetBtn.type = 'button';
-        resetBtn.className = 'secondary-btn';
-        resetBtn.textContent = 'Reset Default';
-        resetBtn.addEventListener('click', () => {
-          callbacks.onUpdateChartSettings?.('smoothed_chart', null, { reset: true });
-          closeAllModals();
+        const sec = makeStudioCard('OHLC Smoothing');
+        const stack = document.createElement('div');
+        stack.className = 'studio-clean-stack';
+
+        const lenInp = buildCleanNumberInput(cfg.length ?? 10, { min: 1, max: 200, step: 1 });
+        const lenRow = createCleanControlRow(ICONS.sliders, 'Smoothing Length', lenInp);
+        const maRow = createVisualPickerRow({
+          iconSvg: ICONS.smoothedChart,
+          labelText: 'MA Type',
+          options: [
+            { value: 'None', label: 'None (Raw)', code: 'RAW' },
+            ...MA_TYPE_OPTIONS.map((v) => ({ value: v, label: v, code: v.slice(0, 3) })),
+          ],
+          activeValue: cfg.maType || 'EMA',
+          renderPreview: (opt) => buildPresetBadgePreview(opt.code),
+          menuWidth: 270,
+          onSelect: () => syncSmoothedVis(),
         });
-        const saveBtn = document.createElement('button');
-        saveBtn.type = 'button';
-        saveBtn.className = 'primary-btn';
-        saveBtn.textContent = 'Apply Settings';
-        saveBtn.addEventListener('click', () => {
-          callbacks.onUpdateChartSettings?.('smoothed_chart', {
-            length: Math.max(1, Math.min(200, Math.round(Number(lenInp.value) || 10))),
-            maType: maTypeSel.value || 'EMA',
-          });
-          closeAllModals();
-        });
-        footer.append(resetBtn, saveBtn);
-        card.appendChild(footer);
+        const syncSmoothedVis = () => {
+          lenRow.classList.toggle('hidden', maRow.getValue() === 'None');
+        };
+        syncSmoothedVis();
+
+        stack.append(maRow, lenRow);
+        sec.appendChild(stack);
+        mainEl.appendChild(sec);
+
+        mainEl.appendChild(
+          makeStudioFooter({
+            onReset: () => {
+              callbacks.onUpdateChartSettings?.('smoothed_chart', null, { reset: true });
+              closeAllModals();
+            },
+            onApply: () => {
+              callbacks.onUpdateChartSettings?.('smoothed_chart', {
+                length: Math.max(1, Math.min(200, Math.round(Number(lenInp.value) || 10))),
+                maType: maRow.getValue() || 'EMA',
+              });
+              closeAllModals();
+            },
+          })
+        );
       } else if (activeTab === 'point_and_figure') {
         const cfg = allSettings.point_and_figure || {
           boxMode: 'atr',
@@ -2707,266 +2674,221 @@ export function createUIController(callbacks) {
           devendraDivisor: 12,
           reversalBoxes: 3,
         };
-        const title = document.createElement('div');
-        title.className = 'setting-title';
-        title.textContent = 'Point & Figure (X/O) Settings';
-        card.appendChild(title);
+        const sub =
+          snap.chartType === 'point_and_figure' && snap.currentBoxSize > 0
+            ? `Active Box: ${formatPrice(snap.currentBoxSize)} · ${cfg.reversalBoxes ?? 3}-Box Reversal`
+            : 'Configure X/O column box size & reversal rule';
+        mainEl.appendChild(makeStudioHeader('Point & Figure (X/O)', sub));
 
-        if (snapshot.chartType === 'point_and_figure' && snapshot.currentBoxSize > 0) {
-          const info = document.createElement('div');
-          info.className = 'info-banner';
-          info.textContent = `Active Box Size: ${formatPrice(snapshot.currentBoxSize)} · Reversal: ${cfg.reversalBoxes ?? 3} Boxes`;
-          card.appendChild(info);
-        }
+        const sec = makeStudioCard('Box Sizing & Reversal');
+        const stack = document.createElement('div');
+        stack.className = 'studio-clean-stack';
 
-        const desc = document.createElement('div');
-        desc.className = 'setting-desc';
-        desc.textContent = 'Configure Point & Figure box sizing method and number of reversal boxes required to flip between X and O columns.';
-        card.appendChild(desc);
+        const revInp = buildCleanNumberInput(cfg.reversalBoxes ?? 3, { min: 1, max: 10, step: 1 });
+        const atrInp = buildCleanNumberInput(cfg.atrLength ?? 5, { min: 1, max: 100, step: 1 });
+        const fixedInp = buildCleanNumberInput(cfg.fixedBoxSize ?? 50, { min: 0.01, step: 'any' });
+        const pctInp = buildCleanNumberInput(cfg.pctValue ?? 0.25, { min: 0.02, max: 50, step: 0.05 });
+        const bpdInp = buildCleanNumberInput(cfg.autoBricksPerDay ?? 14, { min: 2, max: 120, step: 1 });
+        const divInp = buildCleanNumberInput(cfg.devendraDivisor ?? 12, { min: 1, max: 200, step: 'any' });
 
-        const grid = document.createElement('div');
-        grid.className = 'form-grid';
+        const fRev = createCleanControlRow(ICONS.pointAndFigure, 'Reversal Amount', revInp, 'Box');
+        const fAtr = createCleanControlRow(ICONS.indicators, 'ATR Length', atrInp);
+        const fFixed = createCleanControlRow(ICONS.drawMeasure, 'Fixed Box Size', fixedInp);
+        const fPct = createCleanControlRow(ICONS.indicators, 'Percentage Step', pctInp, '%');
+        const fBpd = createCleanControlRow(ICONS.candles, 'Target Boxes / Day', bpdInp, 'B/d');
+        const fDiv = createCleanControlRow(ICONS.sliders, '6H 5D ATR Divisor', divInp, '÷');
 
-        const modeSel = makeSelect(
-          [
-            { value: 'atr', label: 'ATR (Chart Timeframe)' },
-            { value: 'auto_vol', label: 'Auto Volatility (Daily ATR)' },
-            { value: 'dr_devendra', label: 'Dr. Devendra Brick Size' },
-            { value: 'fixed', label: 'Traditional (Fixed Size)' },
-            { value: 'pct_ltp', label: 'Percentage (LTP)' },
+        const modeRow = createVisualPickerRow({
+          iconSvg: ICONS.pointAndFigure,
+          labelText: 'Box Assignment',
+          options: [
+            { value: 'atr', label: 'Chart ATR', code: 'ATR' },
+            { value: 'auto_vol', label: 'Auto Volatility', code: 'AUTO' },
+            { value: 'dr_devendra', label: 'Dr. Devendra', code: 'DEV' },
+            { value: 'fixed', label: 'Fixed Size', code: 'FIX' },
+            { value: 'pct_ltp', label: '% of LTP', code: '%LTP' },
           ],
-          cfg.boxMode || 'atr'
-        );
-        const revInp = makeNumberInput(cfg.reversalBoxes ?? 3, { min: 1, max: 10, step: 1 });
-        const atrInp = makeNumberInput(cfg.atrLength ?? 5, { min: 1, max: 100, step: 1 });
-        const fixedInp = makeNumberInput(cfg.fixedBoxSize ?? 50, { min: 0.01, step: 'any' });
-        const pctInp = makeNumberInput(cfg.pctValue ?? 0.25, { min: 0.02, max: 50, step: 0.05 });
-        const bpdInp = makeNumberInput(cfg.autoBricksPerDay ?? 14, { min: 2, max: 120, step: 1 });
-        const divInp = makeNumberInput(cfg.devendraDivisor ?? 12, { min: 1, max: 200, step: 'any' });
-
-        const fMode = makeField('Box Assignment Method', modeSel);
-        const fRev = makeField('Reversal Amount (Boxes)', revInp);
-        const fAtr = makeField('ATR Length', atrInp);
-        const fFixed = makeField('Fixed Box Size', fixedInp);
-        const fPct = makeField('Percentage (%)', pctInp);
-        const fBpd = makeField('Target Boxes / Day', bpdInp);
-        const fDiv = makeField('6H 5D ATR Divisor', divInp);
+          activeValue: cfg.boxMode || 'atr',
+          renderPreview: (opt) => buildPresetBadgePreview(opt.code),
+          menuWidth: 280,
+          onSelect: () => syncPnf(),
+        });
 
         const syncPnf = () => {
-          const m = modeSel.value;
+          const m = modeRow.getValue();
           fAtr.classList.toggle('hidden', m !== 'atr');
           fFixed.classList.toggle('hidden', m !== 'fixed');
           fPct.classList.toggle('hidden', m !== 'pct_ltp');
           fBpd.classList.toggle('hidden', m !== 'auto_vol');
           fDiv.classList.toggle('hidden', m !== 'dr_devendra');
         };
-        modeSel.addEventListener('change', syncPnf);
         syncPnf();
 
-        grid.append(fMode, fRev, fAtr, fFixed, fPct, fBpd, fDiv);
-        card.appendChild(grid);
+        stack.append(modeRow, fRev, fAtr, fFixed, fPct, fBpd, fDiv);
+        sec.appendChild(stack);
+        mainEl.appendChild(sec);
 
-        const footer = document.createElement('div');
-        footer.className = 'sheet-footer';
-        const resetBtn = document.createElement('button');
-        resetBtn.type = 'button';
-        resetBtn.className = 'secondary-btn';
-        resetBtn.textContent = 'Reset Default';
-        resetBtn.addEventListener('click', () => {
-          callbacks.onUpdateChartSettings?.('point_and_figure', null, { reset: true });
-          closeAllModals();
-        });
-        const saveBtn = document.createElement('button');
-        saveBtn.type = 'button';
-        saveBtn.className = 'primary-btn';
-        saveBtn.textContent = 'Apply Settings';
-        saveBtn.addEventListener('click', () => {
-          callbacks.onUpdateChartSettings?.('point_and_figure', {
-            boxMode: modeSel.value,
-            reversalBoxes: Math.max(1, Math.min(10, Math.round(Number(revInp.value) || 3))),
-            atrLength: Math.max(1, Math.min(100, Math.round(Number(atrInp.value) || 5))),
-            fixedBoxSize: Math.max(0.01, Number(fixedInp.value) || 50),
-            pctValue: Math.max(0.02, Math.min(50, Number(pctInp.value) || 0.25)),
-            autoBricksPerDay: Math.max(2, Math.min(120, Math.round(Number(bpdInp.value) || 14))),
-            devendraDivisor: Math.max(1, Math.min(200, Number(divInp.value) || 12)),
-          });
-          closeAllModals();
-        });
-        footer.append(resetBtn, saveBtn);
-        card.appendChild(footer);
+        mainEl.appendChild(
+          makeStudioFooter({
+            onReset: () => {
+              callbacks.onUpdateChartSettings?.('point_and_figure', null, { reset: true });
+              closeAllModals();
+            },
+            onApply: () => {
+              callbacks.onUpdateChartSettings?.('point_and_figure', {
+                boxMode: modeRow.getValue(),
+                reversalBoxes: Math.max(1, Math.min(10, Math.round(Number(revInp.value) || 3))),
+                atrLength: Math.max(1, Math.min(100, Math.round(Number(atrInp.value) || 5))),
+                fixedBoxSize: Math.max(0.01, Number(fixedInp.value) || 50),
+                pctValue: Math.max(0.02, Math.min(50, Number(pctInp.value) || 0.25)),
+                autoBricksPerDay: Math.max(2, Math.min(120, Math.round(Number(bpdInp.value) || 14))),
+                devendraDivisor: Math.max(1, Math.min(200, Number(divInp.value) || 12)),
+              });
+              closeAllModals();
+            },
+          })
+        );
       } else if (activeTab === 'line_break') {
         const cfg = allSettings.line_break || { lineCount: 3, source: 'close' };
-        const title = document.createElement('div');
-        title.className = 'setting-title';
-        title.textContent = 'Line Break Settings';
-        card.appendChild(title);
+        mainEl.appendChild(makeStudioHeader('Line Break', 'Prior lines required for trend reversal'));
 
-        const desc = document.createElement('div');
-        desc.className = 'setting-desc';
-        desc.textContent = 'Controls how many prior lines price must exceed to trigger a trend reversal (classic default is 3-Line Break).';
-        card.appendChild(desc);
+        const sec = makeStudioCard('Line Break Rules');
+        const stack = document.createElement('div');
+        stack.className = 'studio-clean-stack';
 
-        const grid = document.createElement('div');
-        grid.className = 'form-grid';
-        const linesInp = makeNumberInput(cfg.lineCount ?? 3, { min: 1, max: 10, step: 1 });
-        const srcSel = makeSelect(
+        const linesInp = buildCleanNumberInput(cfg.lineCount ?? 3, { min: 1, max: 10, step: 1 });
+        const srcSeg = createCleanSegmentedRow(
+          ICONS.candles,
+          'Price Source',
           [
-            { value: 'close', label: 'Close Price' },
-            { value: 'hl', label: 'High / Low Extremes' },
+            { value: 'close', label: 'Close' },
+            { value: 'hl', label: 'High/Low' },
           ],
           cfg.source || 'close'
         );
-        grid.append(makeField('Number of Lines', linesInp), makeField('Price Source', srcSel));
-        card.appendChild(grid);
+        stack.append(createCleanControlRow(ICONS.lineBreak, 'Number of Lines', linesInp), srcSeg);
+        sec.appendChild(stack);
+        mainEl.appendChild(sec);
 
-        const footer = document.createElement('div');
-        footer.className = 'sheet-footer';
-        const resetBtn = document.createElement('button');
-        resetBtn.type = 'button';
-        resetBtn.className = 'secondary-btn';
-        resetBtn.textContent = 'Reset Default';
-        resetBtn.addEventListener('click', () => {
-          callbacks.onUpdateChartSettings?.('line_break', null, { reset: true });
-          closeAllModals();
-        });
-        const saveBtn = document.createElement('button');
-        saveBtn.type = 'button';
-        saveBtn.className = 'primary-btn';
-        saveBtn.textContent = 'Apply Settings';
-        saveBtn.addEventListener('click', () => {
-          callbacks.onUpdateChartSettings?.('line_break', {
-            lineCount: Math.max(1, Math.min(10, Math.round(Number(linesInp.value) || 3))),
-            source: srcSel.value === 'hl' ? 'hl' : 'close',
-          });
-          closeAllModals();
-        });
-        footer.append(resetBtn, saveBtn);
-        card.appendChild(footer);
+        mainEl.appendChild(
+          makeStudioFooter({
+            onReset: () => {
+              callbacks.onUpdateChartSettings?.('line_break', null, { reset: true });
+              closeAllModals();
+            },
+            onApply: () => {
+              callbacks.onUpdateChartSettings?.('line_break', {
+                lineCount: Math.max(1, Math.min(10, Math.round(Number(linesInp.value) || 3))),
+                source: srcSeg.getValue() === 'hl' ? 'hl' : 'close',
+              });
+              closeAllModals();
+            },
+          })
+        );
       } else if (activeTab === 'kagi') {
         const cfg = allSettings.kagi || { reversalMode: 'atr', atrLength: 14, pctValue: 1.0, fixedAmount: 50 };
-        const title = document.createElement('div');
-        title.className = 'setting-title';
-        title.textContent = 'Kagi Chart Settings';
-        card.appendChild(title);
+        mainEl.appendChild(makeStudioHeader('Kagi Chart', 'Yang (thick) & Yin (thin) reversal threshold'));
 
-        const desc = document.createElement('div');
-        desc.className = 'setting-desc';
-        desc.textContent = 'Thick Yang lines appear when breaking above prior Shoulders; thin Yin lines form below prior Waists.';
-        card.appendChild(desc);
+        const sec = makeStudioCard('Reversal Configuration');
+        const stack = document.createElement('div');
+        stack.className = 'studio-clean-stack';
 
-        const grid = document.createElement('div');
-        grid.className = 'form-grid';
-        const modeSel = makeSelect(
+        const atrInp = buildCleanNumberInput(cfg.atrLength ?? 14, { min: 2, max: 100, step: 1 });
+        const pctInp = buildCleanNumberInput(cfg.pctValue ?? 1.0, { min: 0.05, max: 25, step: 0.05 });
+        const fixedInp = buildCleanNumberInput(cfg.fixedAmount ?? 50, { min: 0.01, step: 'any' });
+
+        const fAtr = createCleanControlRow(ICONS.indicators, 'ATR Length', atrInp);
+        const fPct = createCleanControlRow(ICONS.indicators, 'Reversal Percentage', pctInp, '%');
+        const fFixed = createCleanControlRow(ICONS.drawMeasure, 'Fixed Reversal Points', fixedInp, 'pts');
+
+        const modeSeg = createCleanSegmentedRow(
+          ICONS.kagiChart,
+          'Reversal Method',
           [
-            { value: 'atr', label: 'ATR Reversal' },
-            { value: 'pct', label: 'Percentage Reversal (%)' },
-            { value: 'fixed', label: 'Fixed Amount Reversal' },
+            { value: 'atr', label: 'ATR' },
+            { value: 'pct', label: '%' },
+            { value: 'fixed', label: 'Fixed' },
           ],
-          cfg.reversalMode || 'atr'
+          cfg.reversalMode || 'atr',
+          () => syncKagi()
         );
-        const atrInp = makeNumberInput(cfg.atrLength ?? 14, { min: 2, max: 100, step: 1 });
-        const pctInp = makeNumberInput(cfg.pctValue ?? 1.0, { min: 0.05, max: 25, step: 0.05 });
-        const fixedInp = makeNumberInput(cfg.fixedAmount ?? 50, { min: 0.01, step: 'any' });
-
-        const fMode = makeField('Reversal Method', modeSel);
-        const fAtr = makeField('ATR Length', atrInp);
-        const fPct = makeField('Reversal Percentage (%)', pctInp);
-        const fFixed = makeField('Fixed Reversal Points', fixedInp);
 
         const syncKagi = () => {
-          const m = modeSel.value;
+          const m = modeSeg.getValue();
           fAtr.classList.toggle('hidden', m !== 'atr');
           fPct.classList.toggle('hidden', m !== 'pct');
           fFixed.classList.toggle('hidden', m !== 'fixed');
         };
-        modeSel.addEventListener('change', syncKagi);
         syncKagi();
 
-        grid.append(fMode, fAtr, fPct, fFixed);
-        card.appendChild(grid);
+        stack.append(modeSeg, fAtr, fPct, fFixed);
+        sec.appendChild(stack);
+        mainEl.appendChild(sec);
 
-        const footer = document.createElement('div');
-        footer.className = 'sheet-footer';
-        const resetBtn = document.createElement('button');
-        resetBtn.type = 'button';
-        resetBtn.className = 'secondary-btn';
-        resetBtn.textContent = 'Reset Default';
-        resetBtn.addEventListener('click', () => {
-          callbacks.onUpdateChartSettings?.('kagi', null, { reset: true });
-          closeAllModals();
-        });
-        const saveBtn = document.createElement('button');
-        saveBtn.type = 'button';
-        saveBtn.className = 'primary-btn';
-        saveBtn.textContent = 'Apply Settings';
-        saveBtn.addEventListener('click', () => {
-          callbacks.onUpdateChartSettings?.('kagi', {
-            reversalMode: modeSel.value,
-            atrLength: Math.max(2, Math.min(100, Math.round(Number(atrInp.value) || 14))),
-            pctValue: Math.max(0.05, Math.min(25, Number(pctInp.value) || 1.0)),
-            fixedAmount: Math.max(0.01, Number(fixedInp.value) || 50),
-          });
-          closeAllModals();
-        });
-        footer.append(resetBtn, saveBtn);
-        card.appendChild(footer);
+        mainEl.appendChild(
+          makeStudioFooter({
+            onReset: () => {
+              callbacks.onUpdateChartSettings?.('kagi', null, { reset: true });
+              closeAllModals();
+            },
+            onApply: () => {
+              callbacks.onUpdateChartSettings?.('kagi', {
+                reversalMode: modeSeg.getValue(),
+                atrLength: Math.max(2, Math.min(100, Math.round(Number(atrInp.value) || 14))),
+                pctValue: Math.max(0.05, Math.min(25, Number(pctInp.value) || 1.0)),
+                fixedAmount: Math.max(0.01, Number(fixedInp.value) || 50),
+              });
+              closeAllModals();
+            },
+          })
+        );
       } else if (activeTab === 'volume_candle') {
         const cfg = allSettings.volume_candle || { lookback: 50, scaleMode: 'relative', minWidthRatio: 0.28, maxWidthRatio: 1.9 };
-        const title = document.createElement('div');
-        title.className = 'setting-title';
-        title.textContent = 'Volume Candle Settings';
-        card.appendChild(title);
+        mainEl.appendChild(makeStudioHeader('Volume Candle', 'Candle width scales dynamically by volume'));
 
-        const desc = document.createElement('div');
-        desc.className = 'setting-desc';
-        desc.textContent = 'Candle body width dynamically expands or narrows based on traded volume relative to its moving average.';
-        card.appendChild(desc);
+        const sec = makeStudioCard('Width Scaling');
+        const stack = document.createElement('div');
+        stack.className = 'studio-clean-stack';
 
-        const grid = document.createElement('div');
-        grid.className = 'form-grid';
-        const lbInp = makeNumberInput(cfg.lookback ?? 50, { min: 5, max: 200, step: 1 });
-        const modeSel = makeSelect(
+        const lbInp = buildCleanNumberInput(cfg.lookback ?? 50, { min: 5, max: 200, step: 1 });
+        const minWInp = buildCleanNumberInput(cfg.minWidthRatio ?? 0.28, { min: 0.15, max: 1.0, step: 0.05 });
+        const maxWInp = buildCleanNumberInput(cfg.maxWidthRatio ?? 1.9, { min: 1.1, max: 2.6, step: 0.1 });
+        const modeSeg = createCleanSegmentedRow(
+          ICONS.volumeCandle,
+          'Width Scaling',
           [
-            { value: 'relative', label: 'Linear Relative Volume' },
-            { value: 'log', label: 'Logarithmic Dampened' },
+            { value: 'relative', label: 'Linear' },
+            { value: 'log', label: 'Log' },
           ],
           cfg.scaleMode || 'relative'
         );
-        const minWInp = makeNumberInput(cfg.minWidthRatio ?? 0.28, { min: 0.15, max: 1.0, step: 0.05 });
-        const maxWInp = makeNumberInput(cfg.maxWidthRatio ?? 1.9, { min: 1.1, max: 2.6, step: 0.1 });
-        grid.append(
-          makeField('Volume Lookback Bars', lbInp),
-          makeField('Width Scaling Mode', modeSel),
-          makeField('Min Width Ratio', minWInp),
-          makeField('Max Width Ratio', maxWInp)
-        );
-        card.appendChild(grid);
 
-        const footer = document.createElement('div');
-        footer.className = 'sheet-footer';
-        const resetBtn = document.createElement('button');
-        resetBtn.type = 'button';
-        resetBtn.className = 'secondary-btn';
-        resetBtn.textContent = 'Reset Default';
-        resetBtn.addEventListener('click', () => {
-          callbacks.onUpdateChartSettings?.('volume_candle', null, { reset: true });
-          closeAllModals();
-        });
-        const saveBtn = document.createElement('button');
-        saveBtn.type = 'button';
-        saveBtn.className = 'primary-btn';
-        saveBtn.textContent = 'Apply Settings';
-        saveBtn.addEventListener('click', () => {
-          callbacks.onUpdateChartSettings?.('volume_candle', {
-            lookback: Math.max(5, Math.min(200, Math.round(Number(lbInp.value) || 50))),
-            scaleMode: modeSel.value === 'log' ? 'log' : 'relative',
-            minWidthRatio: Math.max(0.15, Math.min(1.0, Number(minWInp.value) || 0.28)),
-            maxWidthRatio: Math.max(1.1, Math.min(2.6, Number(maxWInp.value) || 1.9)),
-          });
-          closeAllModals();
-        });
-        footer.append(resetBtn, saveBtn);
-        card.appendChild(footer);
+        stack.append(
+          modeSeg,
+          createCleanControlRow(ICONS.clock, 'Volume Lookback', lbInp, 'bars'),
+          createCleanControlRow(ICONS.sliders, 'Min Width Ratio', minWInp, 'x'),
+          createCleanControlRow(ICONS.sliders, 'Max Width Ratio', maxWInp, 'x')
+        );
+        sec.appendChild(stack);
+        mainEl.appendChild(sec);
+
+        mainEl.appendChild(
+          makeStudioFooter({
+            onReset: () => {
+              callbacks.onUpdateChartSettings?.('volume_candle', null, { reset: true });
+              closeAllModals();
+            },
+            onApply: () => {
+              callbacks.onUpdateChartSettings?.('volume_candle', {
+                lookback: Math.max(5, Math.min(200, Math.round(Number(lbInp.value) || 50))),
+                scaleMode: modeSeg.getValue() === 'log' ? 'log' : 'relative',
+                minWidthRatio: Math.max(0.15, Math.min(1.0, Number(minWInp.value) || 0.28)),
+                maxWidthRatio: Math.max(1.1, Math.min(2.6, Number(maxWInp.value) || 1.9)),
+              });
+              closeAllModals();
+            },
+          })
+        );
       } else if (activeTab === 'auto_zoom') {
         const cfg = allSettings.auto_zoom || {
           enabled: true,
@@ -2989,233 +2911,144 @@ export function createUIController(callbacks) {
           renkoPctValue: 0.25,
         };
 
-        const title = document.createElement('div');
-        title.className = 'setting-title';
-        title.textContent = 'Auto Chart Selection (Zoom LOD)';
-        card.appendChild(title);
-
-        const desc = document.createElement('div');
-        desc.className = 'setting-desc';
-        desc.textContent =
-          'Zoom IN → Exochart · Normal → Candlesticks · Zoom OUT → Heatmap + Session VP · Deep Zoom OUT → Macro Renko Bricks.';
-        card.appendChild(desc);
-
-        const sectionsWrap = document.createElement('div');
-        sectionsWrap.className = 'tv-settings-sections';
-
-        const makeToggleRow = (labelText, hintText, initialChecked) => {
-          const row = document.createElement('div');
-          row.className = 'tv-setting-row';
-          const lblBox = document.createElement('div');
-          lblBox.className = 'tv-setting-row-label';
-          const tEl = document.createElement('span');
-          tEl.className = 'tv-setting-row-title';
-          tEl.textContent = labelText;
-          lblBox.appendChild(tEl);
-          if (hintText) {
-            const hEl = document.createElement('span');
-            hEl.className = 'tv-setting-row-hint';
-            hEl.textContent = hintText;
-            lblBox.appendChild(hEl);
-          }
-          const ctrl = document.createElement('div');
-          ctrl.className = 'tv-setting-row-control';
-          let checked = Boolean(initialChecked);
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = `toggle-switch${checked ? ' on' : ''}`;
-          btn.setAttribute('aria-pressed', String(checked));
-          const knob = document.createElement('span');
-          knob.className = 'toggle-knob';
-          btn.appendChild(knob);
-          btn.addEventListener('click', () => {
-            checked = !checked;
-            btn.classList.toggle('on', checked);
-            btn.setAttribute('aria-pressed', String(checked));
-          });
-          ctrl.appendChild(btn);
-          row.append(lblBox, ctrl);
-          return { row, getChecked: () => checked, btn };
-        };
-
-        const modeSec = document.createElement('div');
-        modeSec.className = 'tv-settings-section';
-        const modeTitle = document.createElement('div');
-        modeTitle.className = 'tv-settings-section-title';
-        modeTitle.textContent = 'Chart Selection Mode';
-        modeSec.appendChild(modeTitle);
-
-        const modeSel = makeSelect(
-          [
-            { value: 'auto', label: 'Auto Chart Selection (Zoom-Adaptive)' },
-            { value: 'normal', label: 'Normal Chart Only (Disabled)' },
-          ],
-          cfg.enabled !== false ? 'auto' : 'normal'
+        mainEl.appendChild(
+          makeStudioHeader('Auto Chart (Zoom LOD)', 'Zoom In → Exochart · Out → Heatmap/SVP · Deep Out → Renko')
         );
-        const modeRow = document.createElement('div');
-        modeRow.className = 'tv-setting-row';
-        const modeLblBox = document.createElement('div');
-        modeLblBox.className = 'tv-setting-row-label';
-        modeLblBox.innerHTML =
-          '<span class="tv-setting-row-title">Auto Chart Zoom Mode</span><span class="tv-setting-row-hint">Switch between Zoom-Adaptive LOD and paused normal view inside Auto Chart</span>';
-        const modeCtrl = document.createElement('div');
-        modeCtrl.className = 'tv-setting-row-control';
-        modeCtrl.appendChild(modeSel);
-        modeRow.append(modeLblBox, modeCtrl);
-        modeSec.appendChild(modeRow);
 
-        const zoomSec = document.createElement('div');
-        zoomSec.className = 'tv-settings-section';
-        const zoomTitle = document.createElement('div');
-        zoomTitle.className = 'tv-settings-section-title';
-        zoomTitle.textContent = 'Zoom Triggers (ON / OFF)';
-        zoomSec.appendChild(zoomTitle);
+        const modeSec = makeStudioCard('Adaptive Behavior');
+        const modeStack = document.createElement('div');
+        modeStack.className = 'studio-clean-stack';
 
-        const fpToggle = makeToggleRow(
+        const zoomSec = makeStudioCard('LOD Triggers');
+        const threshSec = makeStudioCard('Trigger Sensitivity (px/bar)');
+        const renkoSec = makeStudioCard('Macro Renko Calculation');
+
+        const modeSeg = createCleanSegmentedRow(
+          ICONS.autoChart,
+          'Auto Selection',
+          [
+            { value: 'auto', label: 'Auto LOD' },
+            { value: 'normal', label: 'Normal Only' },
+          ],
+          cfg.enabled !== false ? 'auto' : 'normal',
+          () => syncDisabled()
+        );
+        modeStack.appendChild(modeSeg);
+        modeSec.appendChild(modeStack);
+        mainEl.appendChild(modeSec);
+
+        const zoomGrid = document.createElement('div');
+        zoomGrid.className = 'studio-toggles-grid';
+        const fpToggle = createCompactIconToggleRow(
+          ICONS.exochart,
           'Zoom In → Exochart',
-          'Zooming in converts candles into institutional Exochart clusters, Value Area & CVD stats',
           cfg.enableExochartZoomIn !== false && cfg.enableFootprintZoomIn !== false
         );
-        const svpToggle = makeToggleRow(
-          'Zoom Out → Session Volume Profile',
-          'Scaling down overlays horizontal Volume Profile, POC & Value Area',
+        const svpToggle = createCompactIconToggleRow(
+          ICONS.sessionVolProfile,
+          'Zoom Out → Session VP',
           cfg.enableSvpZoomOut !== false
         );
-        const hmToggle = makeToggleRow(
-          'Zoom Out → Heatmap Overlay',
-          'Scaling down reveals time-price liquidity Heatmap & resting walls behind candles',
+        const hmToggle = createCompactIconToggleRow(
+          ICONS.heatmap,
+          'Zoom Out → Heatmap',
           cfg.enableHeatmapZoomOut !== false
         );
-        const renkoToggle = makeToggleRow(
-          'Deep Zoom Out → Macro Renko Chart',
-          'Zooming very far out automatically converts cramped candles into Green/Red Renko bricks',
+        const renkoToggle = createCompactIconToggleRow(
+          ICONS.renko,
+          'Deep Out → Renko',
           cfg.enableRenkoZoomOut !== false
         );
-        zoomSec.append(fpToggle.row, svpToggle.row, hmToggle.row, renkoToggle.row);
+        zoomGrid.append(fpToggle, svpToggle, hmToggle, renkoToggle);
+        zoomSec.appendChild(zoomGrid);
+        mainEl.appendChild(zoomSec);
 
-        const threshSec = document.createElement('div');
-        threshSec.className = 'tv-settings-section';
-        const threshTitle = document.createElement('div');
-        threshTitle.className = 'tv-settings-section-title';
-        threshTitle.textContent = 'Zoom Sensitivity';
-        threshSec.appendChild(threshTitle);
-
-        const fpSpacingInp = makeNumberInput(cfg.exochartBarSpacing ?? cfg.footprintBarSpacing ?? 16, { min: 8, max: 140, step: 1 });
-        const svpSpacingInp = makeNumberInput(cfg.svpBarSpacing ?? 16, { min: 4, max: 50, step: 0.5 });
-        const hmSpacingInp = makeNumberInput(cfg.heatmapBarSpacing ?? 20, { min: 4, max: 50, step: 0.5 });
-        const renkoSpacingInp = makeNumberInput(cfg.renkoBarSpacing ?? 2, { min: 0.4, max: 10, step: 0.1 });
-
-        const makeNumRow = (lblTxt, hintTxt, inpEl) => {
-          const r = document.createElement('div');
-          r.className = 'tv-setting-row';
-          const lb = document.createElement('div');
-          lb.className = 'tv-setting-row-label';
-          lb.innerHTML = `<span class="tv-setting-row-title">${lblTxt}</span><span class="tv-setting-row-hint">${hintTxt}</span>`;
-          const ct = document.createElement('div');
-          ct.className = 'tv-setting-row-control';
-          ct.appendChild(inpEl);
-          r.append(lb, ct);
-          return r;
-        };
-
-        threshSec.append(
-          makeNumRow('Exochart Trigger (px/bar)', 'Higher = must zoom in deeper (default 16)', fpSpacingInp),
-          makeNumRow('Session VP Trigger (px/bar)', 'Higher = shows Volume Profile earlier (default 16)', svpSpacingInp),
-          makeNumRow('Heatmap Trigger (px/bar)', 'Higher = shows Heatmap earlier on zoom out (default 20)', hmSpacingInp),
-          makeNumRow('Macro Renko Trigger (px/bar)', 'Lower = converts on deeper zoom out (default 2)', renkoSpacingInp)
+        const threshStack = document.createElement('div');
+        threshStack.className = 'studio-clean-stack';
+        const fpSpacingInp = buildCleanNumberInput(cfg.exochartBarSpacing ?? cfg.footprintBarSpacing ?? 16, { min: 8, max: 140, step: 1 });
+        const svpSpacingInp = buildCleanNumberInput(cfg.svpBarSpacing ?? 16, { min: 4, max: 50, step: 0.5 });
+        const hmSpacingInp = buildCleanNumberInput(cfg.heatmapBarSpacing ?? 20, { min: 4, max: 50, step: 0.5 });
+        const renkoSpacingInp = buildCleanNumberInput(cfg.renkoBarSpacing ?? 2, { min: 0.4, max: 10, step: 0.1 });
+        threshStack.append(
+          createCleanControlRow(ICONS.exochart, 'Exochart Trigger', fpSpacingInp, 'px'),
+          createCleanControlRow(ICONS.sessionVolProfile, 'Session VP Trigger', svpSpacingInp, 'px'),
+          createCleanControlRow(ICONS.heatmap, 'Heatmap Trigger', hmSpacingInp, 'px'),
+          createCleanControlRow(ICONS.renko, 'Macro Renko Trigger', renkoSpacingInp, 'px')
         );
+        threshSec.appendChild(threshStack);
+        mainEl.appendChild(threshSec);
 
-        const renkoSec = document.createElement('div');
-        renkoSec.className = 'tv-settings-section';
-        const renkoTitle = document.createElement('div');
-        renkoTitle.className = 'tv-settings-section-title';
-        renkoTitle.textContent = 'Macro Renko Calculation';
-        renkoSec.appendChild(renkoTitle);
-
-        const activeAzBox = snapshot.autoZoomRenkoBoxSize ?? snapshot.currentBoxSize ?? 0;
+        const activeAzBox = snap.autoZoomRenkoBoxSize ?? snap.currentBoxSize ?? 0;
         const activeAzMode = cfg.renkoBoxMode || 'dr_devendra';
-        const azBanner = document.createElement('div');
-        azBanner.className = 'info-banner';
-        azBanner.style.marginBottom = '4px';
-        azBanner.textContent =
+        const azNote = document.createElement('div');
+        azNote.className = 'studio-status-chip';
+        azNote.textContent =
           activeAzMode === 'dr_devendra'
-            ? `Active Macro Brick: ${formatPrice(activeAzBox)} (Dr. Devendra ÷${cfg.renkoDevendraDivisor ?? 12})`
+            ? `Macro Brick: ${formatPrice(activeAzBox)} (Dr. Devendra ÷${cfg.renkoDevendraDivisor ?? 12})`
             : activeAzMode === 'chart'
-              ? `Active Macro Brick: ${formatPrice(activeAzBox)} (Following Renko Tab)`
-              : `Active Macro Brick: ${formatPrice(activeAzBox)} (${activeAzMode})`;
-        renkoSec.appendChild(azBanner);
+              ? `Macro Brick: ${formatPrice(activeAzBox)} (Main Renko)`
+              : `Macro Brick: ${formatPrice(activeAzBox)} (${activeAzMode})`;
+        renkoSec.appendChild(azNote);
 
-        const azBoxModeSel = makeSelect(
-          [
-            { value: 'dr_devendra', label: 'Dr. Devendra Brick Size (Default)' },
-            { value: 'chart', label: 'Follow Main Renko Tab Settings' },
-            { value: 'auto_vol', label: 'Auto Volatility (Daily ATR)' },
-            { value: 'atr', label: 'ATR (Chart Timeframe)' },
-            { value: 'fixed', label: 'Traditional (Fixed Size)' },
-            { value: 'pct_ltp', label: 'Percentage (LTP)' },
-            { value: 'pct_compounding', label: 'Percentage (Compounding)' },
+        const renkoStack = document.createElement('div');
+        renkoStack.className = 'studio-clean-stack';
+        const azDevDivInp = buildCleanNumberInput(cfg.renkoDevendraDivisor ?? 12, { min: 1, max: 200, step: 'any' });
+        const azBricksDayInp = buildCleanNumberInput(cfg.renkoAutoBricksPerDay ?? 14, { min: 2, max: 120, step: 1 });
+        const azAtrInp = buildCleanNumberInput(cfg.renkoAtrLength ?? 5, { min: 1, max: 100, step: 1 });
+        const azFixedInp = buildCleanNumberInput(cfg.renkoFixedBoxSize || activeAzBox || 50, { min: 0.01, step: 'any' });
+        const azPctInp = buildCleanNumberInput(cfg.renkoPctValue ?? 0.25, { min: 0.02, max: 50, step: 0.05 });
+
+        let azAutoPresetRow;
+        const azBoxModeRow = createVisualPickerRow({
+          iconSvg: ICONS.renko,
+          labelText: 'Box Size Method',
+          options: [
+            { value: 'dr_devendra', label: 'Dr. Devendra (Default)', code: 'DEV' },
+            { value: 'chart', label: 'Follow Renko Tab', code: 'SYNC' },
+            { value: 'auto_vol', label: 'Auto Volatility', code: 'AUTO' },
+            { value: 'atr', label: 'Chart ATR', code: 'ATR' },
+            { value: 'fixed', label: 'Fixed Size', code: 'FIX' },
+            { value: 'pct_ltp', label: '% of LTP', code: '%LTP' },
+            { value: 'pct_compounding', label: '% Compounding', code: '%CMP' },
           ],
-          activeAzMode
-        );
-        const azBoxModeRow = document.createElement('div');
-        azBoxModeRow.className = 'tv-setting-row';
-        const azBoxModeLbl = document.createElement('div');
-        azBoxModeLbl.className = 'tv-setting-row-label';
-        azBoxModeLbl.innerHTML =
-          '<span class="tv-setting-row-title">Box Size Method</span><span class="tv-setting-row-hint">Default uses Dr. Devendra (6H 5D ATR ÷ Divisor)</span>';
-        const azBoxModeCtrl = document.createElement('div');
-        azBoxModeCtrl.className = 'tv-setting-row-control';
-        azBoxModeCtrl.appendChild(azBoxModeSel);
-        azBoxModeRow.append(azBoxModeLbl, azBoxModeCtrl);
-        renkoSec.appendChild(azBoxModeRow);
-
-        const azDevDivInp = makeNumberInput(cfg.renkoDevendraDivisor ?? 12, { min: 1, max: 200, step: 'any' });
-        const azDevDivRow = makeNumRow('6H 5-Day ATR Divisor', 'Default 12 for Dr. Devendra Renko', azDevDivInp);
-
-        const azAutoPresetSel = makeSelect(
-          [
-            { value: 'scalp', label: 'Scalp (24 B/day)' },
-            { value: 'intraday', label: 'Intraday (14 B/day)' },
-            { value: 'swing', label: 'Swing (6 B/day)' },
-            { value: 'custom', label: 'Custom Bricks / Day' },
-          ],
-          cfg.renkoAutoPreset || 'intraday'
-        );
-        const azAutoPresetRow = document.createElement('div');
-        azAutoPresetRow.className = 'tv-setting-row';
-        azAutoPresetRow.innerHTML =
-          '<div class="tv-setting-row-label"><span class="tv-setting-row-title">Auto Style Preset</span></div>';
-        const azAutoPresetCtrl = document.createElement('div');
-        azAutoPresetCtrl.className = 'tv-setting-row-control';
-        azAutoPresetCtrl.appendChild(azAutoPresetSel);
-        azAutoPresetRow.appendChild(azAutoPresetCtrl);
-
-        const azBricksDayInp = makeNumberInput(cfg.renkoAutoBricksPerDay ?? 14, { min: 2, max: 120, step: 1 });
-        const azBricksDayRow = makeNumRow('Target Bricks / Day', 'Daily volatility target count', azBricksDayInp);
-
-        azAutoPresetSel.addEventListener('change', () => {
-          const pv = RENKO_AUTO_PRESETS[azAutoPresetSel.value];
-          if (pv) azBricksDayInp.value = String(pv);
+          activeValue: activeAzMode,
+          renderPreview: (opt) => buildPresetBadgePreview(opt.code),
+          menuWidth: 310,
+          onSelect: () => syncAzRenkoVis(),
         });
+
+        azAutoPresetRow = createVisualPickerRow({
+          iconSvg: ICONS.sliders,
+          labelText: 'Auto Style Preset',
+          options: [
+            { value: 'scalp', label: 'Scalp (24 B/d)', code: '24' },
+            { value: 'intraday', label: 'Intraday (14 B/d)', code: '14' },
+            { value: 'swing', label: 'Swing (6 B/d)', code: '6' },
+            { value: 'custom', label: 'Custom', code: 'CUS' },
+          ],
+          activeValue: cfg.renkoAutoPreset || 'intraday',
+          renderPreview: (opt) => buildPresetBadgePreview(opt.code),
+          menuWidth: 260,
+          onSelect: (val) => {
+            const pv = RENKO_AUTO_PRESETS[val];
+            if (pv) azBricksDayInp.value = String(pv);
+          },
+        });
+
         azBricksDayInp.addEventListener('input', () => {
           const n = Number(azBricksDayInp.value);
           const m = Object.entries(RENKO_AUTO_PRESETS).find(([, v]) => v === n);
-          azAutoPresetSel.value = m ? m[0] : 'custom';
+          azAutoPresetRow.setValue(m ? m[0] : 'custom');
         });
 
-        const azAtrInp = makeNumberInput(cfg.renkoAtrLength ?? 5, { min: 1, max: 100, step: 1 });
-        const azAtrRow = makeNumRow('ATR Length', 'Chart timeframe ATR period', azAtrInp);
-
-        const azFixedInp = makeNumberInput(cfg.renkoFixedBoxSize || activeAzBox || 50, { min: 0.01, step: 'any' });
-        const azFixedRow = makeNumRow('Fixed Brick Value', 'Static price step per brick', azFixedInp);
-
-        const azPctInp = makeNumberInput(cfg.renkoPctValue ?? 0.25, { min: 0.02, max: 50, step: 0.05 });
-        const azPctRow = makeNumRow('Percentage (%)', 'Percent move per Renko brick', azPctInp);
-
-        renkoSec.append(azDevDivRow, azAutoPresetRow, azBricksDayRow, azAtrRow, azFixedRow, azPctRow);
+        const azDevDivRow = createCleanControlRow(ICONS.sliders, '6H 5D ATR Divisor', azDevDivInp, '÷');
+        const azBricksDayRow = createCleanControlRow(ICONS.candles, 'Target Bricks / Day', azBricksDayInp, 'B/d');
+        const azAtrRow = createCleanControlRow(ICONS.indicators, 'ATR Length', azAtrInp);
+        const azFixedRow = createCleanControlRow(ICONS.drawMeasure, 'Fixed Brick Value', azFixedInp);
+        const azPctRow = createCleanControlRow(ICONS.indicators, 'Percentage Step', azPctInp, '%');
 
         const syncAzRenkoVis = () => {
-          const m = azBoxModeSel.value;
+          const m = azBoxModeRow.getValue();
           azDevDivRow.classList.toggle('hidden', m !== 'dr_devendra');
           azAutoPresetRow.classList.toggle('hidden', m !== 'auto_vol');
           azBricksDayRow.classList.toggle('hidden', m !== 'auto_vol');
@@ -3223,68 +3056,64 @@ export function createUIController(callbacks) {
           azFixedRow.classList.toggle('hidden', m !== 'fixed');
           azPctRow.classList.toggle('hidden', m !== 'pct_ltp' && m !== 'pct_compounding');
         };
-        azBoxModeSel.addEventListener('change', syncAzRenkoVis);
         syncAzRenkoVis();
 
+        renkoStack.append(
+          azBoxModeRow,
+          azDevDivRow,
+          azAutoPresetRow,
+          azBricksDayRow,
+          azAtrRow,
+          azFixedRow,
+          azPctRow
+        );
+        renkoSec.appendChild(renkoStack);
+        mainEl.appendChild(renkoSec);
+
         const syncDisabled = () => {
-          const isNormal = modeSel.value === 'normal';
-          zoomSec.style.opacity = isNormal ? '0.45' : '1';
-          zoomSec.style.pointerEvents = isNormal ? 'none' : 'auto';
-          threshSec.style.opacity = isNormal ? '0.45' : '1';
-          threshSec.style.pointerEvents = isNormal ? 'none' : 'auto';
-          renkoSec.style.opacity = isNormal ? '0.45' : '1';
-          renkoSec.style.pointerEvents = isNormal ? 'none' : 'auto';
+          const isNormal = modeSeg.getValue() === 'normal';
+          zoomSec.classList.toggle('studio-disabled-group', isNormal);
+          threshSec.classList.toggle('studio-disabled-group', isNormal);
+          renkoSec.classList.toggle('studio-disabled-group', isNormal);
         };
-        modeSel.addEventListener('change', syncDisabled);
         syncDisabled();
 
-        sectionsWrap.append(modeSec, zoomSec, threshSec, renkoSec);
-        card.appendChild(sectionsWrap);
-
-        const footer = document.createElement('div');
-        footer.className = 'sheet-footer';
-        const resetBtn = document.createElement('button');
-        resetBtn.type = 'button';
-        resetBtn.className = 'secondary-btn';
-        resetBtn.textContent = 'Reset Default';
-        resetBtn.addEventListener('click', () => {
-          callbacks.onUpdateChartSettings?.('auto_zoom', null, { reset: true });
-          closeAllModals();
-        });
-        const saveBtn = document.createElement('button');
-        saveBtn.type = 'button';
-        saveBtn.className = 'primary-btn';
-        saveBtn.textContent = 'Apply Settings';
-        saveBtn.addEventListener('click', () => {
-          const validModes = new Set(['dr_devendra', 'chart', 'auto_vol', 'atr', 'fixed', 'pct_ltp', 'pct_compounding']);
-          const rawDiv = Number(azDevDivInp.value);
-          const rawBpd = Number(azBricksDayInp.value);
-          const rawPct = Number(azPctInp.value);
-          callbacks.onUpdateChartSettings?.('auto_zoom', {
-            defaultsVer: 6,
-            enabled: modeSel.value === 'auto',
-            enableExochartZoomIn: fpToggle.getChecked(),
-            enableFootprintZoomIn: fpToggle.getChecked(),
-            enableSvpZoomOut: svpToggle.getChecked(),
-            enableHeatmapZoomOut: hmToggle.getChecked(),
-            enableRenkoZoomOut: renkoToggle.getChecked(),
-            exochartBarSpacing: Math.max(8, Math.min(140, Number(fpSpacingInp.value) || 16)),
-            footprintBarSpacing: Math.max(8, Math.min(140, Number(fpSpacingInp.value) || 16)),
-            svpBarSpacing: Math.max(4, Math.min(50, Number(svpSpacingInp.value) || 16)),
-            heatmapBarSpacing: Math.max(4, Math.min(50, Number(hmSpacingInp.value) || 20)),
-            renkoBarSpacing: Math.max(0.4, Math.min(10, Number(renkoSpacingInp.value) || 2)),
-            renkoBoxMode: validModes.has(azBoxModeSel.value) ? azBoxModeSel.value : 'dr_devendra',
-            renkoDevendraDivisor: Number.isFinite(rawDiv) && rawDiv >= 1 ? Math.min(200, rawDiv) : 12,
-            renkoAutoPreset: azAutoPresetSel.value || 'intraday',
-            renkoAutoBricksPerDay: Number.isFinite(rawBpd) ? Math.max(2, Math.min(120, Math.round(rawBpd))) : 14,
-            renkoAtrLength: Math.max(1, Math.min(100, Number(azAtrInp.value) || 5)),
-            renkoFixedBoxSize: Math.max(0.01, Number(azFixedInp.value) || activeAzBox || 50),
-            renkoPctValue: Number.isFinite(rawPct) ? Math.max(0.02, Math.min(50, rawPct)) : 0.25,
-          });
-          closeAllModals();
-        });
-        footer.append(resetBtn, saveBtn);
-        card.appendChild(footer);
+        mainEl.appendChild(
+          makeStudioFooter({
+            onReset: () => {
+              callbacks.onUpdateChartSettings?.('auto_zoom', null, { reset: true });
+              closeAllModals();
+            },
+            onApply: () => {
+              const validModes = new Set(['dr_devendra', 'chart', 'auto_vol', 'atr', 'fixed', 'pct_ltp', 'pct_compounding']);
+              const rawDiv = Number(azDevDivInp.value);
+              const rawBpd = Number(azBricksDayInp.value);
+              const rawPct = Number(azPctInp.value);
+              callbacks.onUpdateChartSettings?.('auto_zoom', {
+                defaultsVer: 6,
+                enabled: modeSeg.getValue() === 'auto',
+                enableExochartZoomIn: fpToggle.getChecked(),
+                enableFootprintZoomIn: fpToggle.getChecked(),
+                enableSvpZoomOut: svpToggle.getChecked(),
+                enableHeatmapZoomOut: hmToggle.getChecked(),
+                enableRenkoZoomOut: renkoToggle.getChecked(),
+                exochartBarSpacing: Math.max(8, Math.min(140, Number(fpSpacingInp.value) || 16)),
+                footprintBarSpacing: Math.max(8, Math.min(140, Number(fpSpacingInp.value) || 16)),
+                svpBarSpacing: Math.max(4, Math.min(50, Number(svpSpacingInp.value) || 16)),
+                heatmapBarSpacing: Math.max(4, Math.min(50, Number(hmSpacingInp.value) || 20)),
+                renkoBarSpacing: Math.max(0.4, Math.min(10, Number(renkoSpacingInp.value) || 2)),
+                renkoBoxMode: validModes.has(azBoxModeRow.getValue()) ? azBoxModeRow.getValue() : 'dr_devendra',
+                renkoDevendraDivisor: Number.isFinite(rawDiv) && rawDiv >= 1 ? Math.min(200, rawDiv) : 12,
+                renkoAutoPreset: azAutoPresetRow.getValue() || 'intraday',
+                renkoAutoBricksPerDay: Number.isFinite(rawBpd) ? Math.max(2, Math.min(120, Math.round(rawBpd))) : 14,
+                renkoAtrLength: Math.max(1, Math.min(100, Number(azAtrInp.value) || 5)),
+                renkoFixedBoxSize: Math.max(0.01, Number(azFixedInp.value) || activeAzBox || 50),
+                renkoPctValue: Number.isFinite(rawPct) ? Math.max(0.02, Math.min(50, rawPct)) : 0.25,
+              });
+              closeAllModals();
+            },
+          })
+        );
       } else if (activeTab === 'volume_footprint') {
         const cfg = allSettings.volume_footprint || {
           rowsPerBar: 8,
@@ -3294,74 +3123,75 @@ export function createUIController(callbacks) {
           showPoc: true,
           showDelta: true,
         };
-        const title = document.createElement('div');
-        title.className = 'setting-title';
-        title.textContent = 'Volume Footprint Settings';
-        card.appendChild(title);
+        mainEl.appendChild(makeStudioHeader('Volume Footprint', 'Bid/Ask clusters, POC box & bar Delta'));
 
-        const desc = document.createElement('div');
-        desc.className = 'setting-desc';
-        desc.textContent = 'Customize intra-candle Bid/Ask rows, imbalance highlights, Point of Control (POC) box, and bar Delta pill.';
-        card.appendChild(desc);
+        const sec1 = makeStudioCard('Cluster Layout');
+        const stack1 = document.createElement('div');
+        stack1.className = 'studio-clean-stack';
 
-        const grid = document.createElement('div');
-        grid.className = 'form-grid';
-        const rowsInp = makeNumberInput(cfg.rowsPerBar ?? 8, { min: 4, max: 18, step: 1 });
-        const imbInp = makeNumberInput(cfg.imbalanceRatio ?? 3.0, { min: 1.5, max: 10, step: 0.25 });
-        const modeSel = makeSelect(
+        const rowsInp = buildCleanNumberInput(cfg.rowsPerBar ?? 8, { min: 4, max: 18, step: 1 });
+        const imbInp = buildCleanNumberInput(cfg.imbalanceRatio ?? 3.0, { min: 1.5, max: 10, step: 0.25 });
+        const modeSeg = createCleanSegmentedRow(
+          ICONS.volumeFootprint,
+          'Display Mode',
           [
-            { value: 'bid_ask', label: 'Bid / Ask Split' },
-            { value: 'delta', label: 'Net Delta Profile' },
-            { value: 'total', label: 'Total Volume Rows' },
+            { value: 'bid_ask', label: 'Bid/Ask' },
+            { value: 'delta', label: 'Delta' },
+            { value: 'total', label: 'Total' },
           ],
           cfg.displayMode || 'bid_ask'
         );
-        const colThemeSel = makeSelect(
-          [
-            { value: 'bid_ask_classic', label: 'Classic Bid/Ask (Red / Green)' },
-            { value: 'chart_theme', label: 'Chart Candle Colors' },
+        const colThemeRow = createVisualPickerRow({
+          iconSvg: ICONS.palette,
+          labelText: 'Footprint Colors',
+          options: [
+            { value: 'bid_ask_classic', label: 'Classic Bid/Ask', up: '#22c55e', down: '#ef4444' },
+            { value: 'chart_theme', label: 'Chart Theme', up: '#38bdf8', down: '#f43f5e' },
           ],
-          cfg.colorTheme || 'bid_ask_classic'
-        );
-        grid.append(
-          makeField('Rows Per Candle', rowsInp),
-          makeField('Imbalance Ratio (x)', imbInp),
-          makeField('Footprint Display Mode', modeSel),
-          makeField('Footprint Colors', colThemeSel)
-        );
-        card.appendChild(grid);
-
-        const chkPoc = makeCheckbox('Highlight Point of Control (POC)', cfg.showPoc !== false);
-        const chkDelta = makeCheckbox('Show Bar Delta Pill Below Candle', cfg.showDelta !== false);
-        card.append(chkPoc.row, chkDelta.row);
-
-        const footer = document.createElement('div');
-        footer.className = 'sheet-footer';
-        const resetBtn = document.createElement('button');
-        resetBtn.type = 'button';
-        resetBtn.className = 'secondary-btn';
-        resetBtn.textContent = 'Reset Default';
-        resetBtn.addEventListener('click', () => {
-          callbacks.onUpdateChartSettings?.('volume_footprint', null, { reset: true });
-          closeAllModals();
+          activeValue: cfg.colorTheme || 'bid_ask_classic',
+          renderPreview: (opt) => buildColorPairMiniPreview(opt.up, opt.down),
+          columns: 1,
+          menuWidth: 230,
+          onSelect: () => {},
         });
-        const saveBtn = document.createElement('button');
-        saveBtn.type = 'button';
-        saveBtn.className = 'primary-btn';
-        saveBtn.textContent = 'Apply Settings';
-        saveBtn.addEventListener('click', () => {
-          callbacks.onUpdateChartSettings?.('volume_footprint', {
-            rowsPerBar: Math.max(4, Math.min(18, Math.round(Number(rowsInp.value) || 8))),
-            imbalanceRatio: Math.max(1.5, Math.min(10, Number(imbInp.value) || 3.0)),
-            displayMode: modeSel.value,
-            colorTheme: colThemeSel.value,
-            showPoc: chkPoc.input.checked,
-            showDelta: chkDelta.input.checked,
-          });
-          closeAllModals();
-        });
-        footer.append(resetBtn, saveBtn);
-        card.appendChild(footer);
+
+        stack1.append(
+          modeSeg,
+          colThemeRow,
+          createCleanControlRow(ICONS.layoutGrid, 'Rows / Candle', rowsInp),
+          createCleanControlRow(ICONS.sliders, 'Imbalance Ratio', imbInp, 'x')
+        );
+        sec1.appendChild(stack1);
+        mainEl.appendChild(sec1);
+
+        const sec2 = makeStudioCard('Overlays');
+        const tGrid = document.createElement('div');
+        tGrid.className = 'studio-toggles-grid';
+        const chkPoc = createCompactIconToggleRow(ICONS.drawHorzLine, 'Highlight POC', cfg.showPoc !== false);
+        const chkDelta = createCompactIconToggleRow(ICONS.volumeCandle, 'Bar Delta Pill', cfg.showDelta !== false);
+        tGrid.append(chkPoc, chkDelta);
+        sec2.appendChild(tGrid);
+        mainEl.appendChild(sec2);
+
+        mainEl.appendChild(
+          makeStudioFooter({
+            onReset: () => {
+              callbacks.onUpdateChartSettings?.('volume_footprint', null, { reset: true });
+              closeAllModals();
+            },
+            onApply: () => {
+              callbacks.onUpdateChartSettings?.('volume_footprint', {
+                rowsPerBar: Math.max(4, Math.min(18, Math.round(Number(rowsInp.value) || 8))),
+                imbalanceRatio: Math.max(1.5, Math.min(10, Number(imbInp.value) || 3.0)),
+                displayMode: modeSeg.getValue(),
+                colorTheme: colThemeRow.getValue(),
+                showPoc: chkPoc.getChecked(),
+                showDelta: chkDelta.getChecked(),
+              });
+              closeAllModals();
+            },
+          })
+        );
       } else if (activeTab === 'exochart') {
         const cfg = allSettings.exochart || {
           rowsPerBar: 10,
@@ -3373,79 +3203,80 @@ export function createUIController(callbacks) {
           showValueArea: true,
           showStatsTable: true,
         };
-        const title = document.createElement('div');
-        title.className = 'setting-title';
-        title.textContent = 'Exochart Settings';
-        card.appendChild(title);
+        mainEl.appendChild(makeStudioHeader('Exochart', 'Order flow clusters, VAH/VAL, VPOC & CVD table'));
 
-        const desc = document.createElement('div');
-        desc.className = 'setting-desc';
-        desc.textContent = 'Configure institutional order flow clusters, Value Area (VAH/VAL), Point of Control (VPOC), diagonal imbalances, and CVD stats.';
-        card.appendChild(desc);
+        const sec1 = makeStudioCard('Orderflow Configuration');
+        const stack1 = document.createElement('div');
+        stack1.className = 'studio-clean-stack';
 
-        const grid = document.createElement('div');
-        grid.className = 'form-grid';
-        const rowsInp = makeNumberInput(cfg.rowsPerBar ?? 10, { min: 4, max: 20, step: 1 });
-        const imbInp = makeNumberInput(cfg.imbalanceRatio ?? 3.0, { min: 1.5, max: 10, step: 0.25 });
-        const vaInp = makeNumberInput(cfg.valueAreaPct ?? 70, { min: 10, max: 95, step: 5 });
-        const colThemeSel = makeSelect(
+        const rowsInp = buildCleanNumberInput(cfg.rowsPerBar ?? 10, { min: 4, max: 20, step: 1 });
+        const imbInp = buildCleanNumberInput(cfg.imbalanceRatio ?? 3.0, { min: 1.5, max: 10, step: 0.25 });
+        const vaInp = buildCleanNumberInput(cfg.valueAreaPct ?? 70, { min: 10, max: 95, step: 5 });
+        const modeSeg = createCleanSegmentedRow(
+          ICONS.exochart,
+          'Cluster Mode',
           [
-            { value: 'exochart_pro', label: 'Exochart Pro (Cyan / Crimson / Gold)' },
-            { value: 'matrix', label: 'Matrix Terminal (Emerald / Red)' },
-            { value: 'icefire', label: 'Ice & Fire (Electric Blue / Orange)' },
-          ],
-          cfg.colorTheme || 'exochart_pro'
-        );
-        const modeSel = makeSelect(
-          [
-            { value: 'bid_ask', label: 'Bid × Ask Split Clusters' },
-            { value: 'delta', label: 'Net Delta Profile Clusters' },
+            { value: 'bid_ask', label: 'Bid × Ask' },
+            { value: 'delta', label: 'Net Delta' },
           ],
           cfg.displayMode || 'bid_ask'
         );
-        grid.append(
-          makeField('Rows Per Candle', rowsInp),
-          makeField('Imbalance Ratio (x)', imbInp),
-          makeField('Value Area % (VAH/VAL)', vaInp),
-          makeField('Color Theme', colThemeSel),
-          makeField('Cluster Mode', modeSel)
+        const colThemeRow = createVisualPickerRow({
+          iconSvg: ICONS.palette,
+          labelText: 'Color Theme',
+          options: [
+            { value: 'exochart_pro', label: 'Exochart Pro', grad: 'linear-gradient(90deg, #06b6d4, #f59e0b, #ef4444)' },
+            { value: 'matrix', label: 'Matrix Terminal', grad: 'linear-gradient(90deg, #10b981, #22c55e, #ef4444)' },
+            { value: 'icefire', label: 'Ice & Fire', grad: 'linear-gradient(90deg, #3b82f6, #f97316)' },
+          ],
+          activeValue: cfg.colorTheme || 'exochart_pro',
+          renderPreview: (opt) => buildPaletteMiniPreview(opt.grad),
+          columns: 1,
+          menuWidth: 235,
+          onSelect: () => {},
+        });
+
+        stack1.append(
+          modeSeg,
+          colThemeRow,
+          createCleanControlRow(ICONS.layoutGrid, 'Rows / Candle', rowsInp),
+          createCleanControlRow(ICONS.sliders, 'Imbalance Ratio', imbInp, 'x'),
+          createCleanControlRow(ICONS.drawFib, 'Value Area', vaInp, '%')
         );
-        card.appendChild(grid);
+        sec1.appendChild(stack1);
+        mainEl.appendChild(sec1);
 
-        const chkPoc = makeCheckbox('Highlight Point of Control (VPOC)', cfg.showPoc !== false);
-        const chkVa = makeCheckbox('Show Candle Value Area Bracket (VAH / VAL)', cfg.showValueArea !== false);
-        const chkStats = makeCheckbox('Show Cluster Statistics Table (Vol / Δ / CVD / Min-Max)', cfg.showStatsTable !== false);
-        card.append(chkPoc.row, chkVa.row, chkStats.row);
+        const sec2 = makeStudioCard('Profile Elements');
+        const tGrid = document.createElement('div');
+        tGrid.className = 'studio-toggles-grid';
+        const chkPoc = createCompactIconToggleRow(ICONS.drawHorzLine, 'Highlight VPOC', cfg.showPoc !== false);
+        const chkVa = createCompactIconToggleRow(ICONS.drawRect, 'Value Area (VA)', cfg.showValueArea !== false);
+        const chkStats = createCompactIconToggleRow(ICONS.layoutGrid, 'Cluster Stats', cfg.showStatsTable !== false);
+        tGrid.append(chkPoc, chkVa, chkStats);
+        sec2.appendChild(tGrid);
+        mainEl.appendChild(sec2);
 
-        const footer = document.createElement('div');
-        footer.className = 'sheet-footer';
-        const resetBtn = document.createElement('button');
-        resetBtn.type = 'button';
-        resetBtn.className = 'secondary-btn';
-        resetBtn.textContent = 'Reset Default';
-        resetBtn.addEventListener('click', () => {
-          callbacks.onUpdateChartSettings?.('exochart', null, { reset: true });
-          closeAllModals();
-        });
-        const saveBtn = document.createElement('button');
-        saveBtn.type = 'button';
-        saveBtn.className = 'primary-btn';
-        saveBtn.textContent = 'Apply Settings';
-        saveBtn.addEventListener('click', () => {
-          callbacks.onUpdateChartSettings?.('exochart', {
-            rowsPerBar: Math.max(4, Math.min(20, Math.round(Number(rowsInp.value) || 10))),
-            imbalanceRatio: Math.max(1.5, Math.min(10, Number(imbInp.value) || 3.0)),
-            valueAreaPct: Math.max(10, Math.min(95, Math.round(Number(vaInp.value) || 70))),
-            colorTheme: colThemeSel.value,
-            displayMode: modeSel.value,
-            showPoc: chkPoc.input.checked,
-            showValueArea: chkVa.input.checked,
-            showStatsTable: chkStats.input.checked,
-          });
-          closeAllModals();
-        });
-        footer.append(resetBtn, saveBtn);
-        card.appendChild(footer);
+        mainEl.appendChild(
+          makeStudioFooter({
+            onReset: () => {
+              callbacks.onUpdateChartSettings?.('exochart', null, { reset: true });
+              closeAllModals();
+            },
+            onApply: () => {
+              callbacks.onUpdateChartSettings?.('exochart', {
+                rowsPerBar: Math.max(4, Math.min(20, Math.round(Number(rowsInp.value) || 10))),
+                imbalanceRatio: Math.max(1.5, Math.min(10, Number(imbInp.value) || 3.0)),
+                valueAreaPct: Math.max(10, Math.min(95, Math.round(Number(vaInp.value) || 70))),
+                colorTheme: colThemeRow.getValue(),
+                displayMode: modeSeg.getValue(),
+                showPoc: chkPoc.getChecked(),
+                showValueArea: chkVa.getChecked(),
+                showStatsTable: chkStats.getChecked(),
+              });
+              closeAllModals();
+            },
+          })
+        );
       } else if (activeTab === 'session_volume_profile') {
         const cfg = allSettings.session_volume_profile || {
           rowCount: 24,
@@ -3456,70 +3287,65 @@ export function createUIController(callbacks) {
           showValueArea: true,
           splitUpDown: true,
         };
-        const title = document.createElement('div');
-        title.className = 'setting-title';
-        title.textContent = 'Session Volume Profile (SVP) Settings';
-        card.appendChild(title);
+        mainEl.appendChild(makeStudioHeader('Session Volume Profile', 'Anchored volume histogram, VAH/VAL & POC'));
 
-        const desc = document.createElement('div');
-        desc.className = 'setting-desc';
-        desc.textContent = 'Horizontal volume distribution histogram anchored to each trading session with Value Area (VAH/VAL) and POC.';
-        card.appendChild(desc);
+        const sec1 = makeStudioCard('Profile Settings');
+        const stack1 = document.createElement('div');
+        stack1.className = 'studio-clean-stack';
 
-        const grid = document.createElement('div');
-        grid.className = 'form-grid';
-        const rowsInp = makeNumberInput(cfg.rowCount ?? 24, { min: 8, max: 60, step: 1 });
-        const vaInp = makeNumberInput(cfg.valueAreaPct ?? 70, { min: 10, max: 95, step: 5 });
-        const widthInp = makeNumberInput(cfg.profileWidthPct ?? 38, { min: 15, max: 80, step: 2 });
-        const sessSel = makeSelect(
+        const rowsInp = buildCleanNumberInput(cfg.rowCount ?? 24, { min: 8, max: 60, step: 1 });
+        const vaInp = buildCleanNumberInput(cfg.valueAreaPct ?? 70, { min: 10, max: 95, step: 5 });
+        const widthInp = buildCleanNumberInput(cfg.profileWidthPct ?? 38, { min: 15, max: 80, step: 2 });
+        const sessSeg = createCleanSegmentedRow(
+          ICONS.clock,
+          'Session Scope',
           [
-            { value: 'auto', label: 'Auto (Based on Timeframe)' },
-            { value: 'daily', label: 'Daily Sessions' },
-            { value: 'weekly', label: 'Weekly Sessions' },
+            { value: 'auto', label: 'Auto' },
+            { value: 'daily', label: 'Daily' },
+            { value: 'weekly', label: 'Weekly' },
           ],
           cfg.sessionGrouping || 'auto'
         );
-        grid.append(
-          makeField('Price Row Bins', rowsInp),
-          makeField('Value Area (%)', vaInp),
-          makeField('Histogram Width (% of Session)', widthInp),
-          makeField('Session Grouping', sessSel)
+
+        stack1.append(
+          sessSeg,
+          createCleanControlRow(ICONS.layoutGrid, 'Price Row Bins', rowsInp),
+          createCleanControlRow(ICONS.drawFib, 'Value Area', vaInp, '%'),
+          createCleanControlRow(ICONS.sessionVolProfile, 'Histogram Width', widthInp, '%')
         );
-        card.appendChild(grid);
+        sec1.appendChild(stack1);
+        mainEl.appendChild(sec1);
 
-        const chkPoc = makeCheckbox('Show Point of Control (POC) Line', cfg.showPoc !== false);
-        const chkVa = makeCheckbox('Shade Value Area (VAH / VAL)', cfg.showValueArea !== false);
-        const chkSplit = makeCheckbox('Split Bullish / Bearish Volume', cfg.splitUpDown !== false);
-        card.append(chkPoc.row, chkVa.row, chkSplit.row);
+        const sec2 = makeStudioCard('Display');
+        const tGrid = document.createElement('div');
+        tGrid.className = 'studio-toggles-grid';
+        const chkPoc = createCompactIconToggleRow(ICONS.drawHorzLine, 'POC Line', cfg.showPoc !== false);
+        const chkVa = createCompactIconToggleRow(ICONS.drawRect, 'Shade Value Area', cfg.showValueArea !== false);
+        const chkSplit = createCompactIconToggleRow(ICONS.candles, 'Split Bull/Bear', cfg.splitUpDown !== false);
+        tGrid.append(chkPoc, chkVa, chkSplit);
+        sec2.appendChild(tGrid);
+        mainEl.appendChild(sec2);
 
-        const footer = document.createElement('div');
-        footer.className = 'sheet-footer';
-        const resetBtn = document.createElement('button');
-        resetBtn.type = 'button';
-        resetBtn.className = 'secondary-btn';
-        resetBtn.textContent = 'Reset Default';
-        resetBtn.addEventListener('click', () => {
-          callbacks.onUpdateChartSettings?.('session_volume_profile', null, { reset: true });
-          closeAllModals();
-        });
-        const saveBtn = document.createElement('button');
-        saveBtn.type = 'button';
-        saveBtn.className = 'primary-btn';
-        saveBtn.textContent = 'Apply Settings';
-        saveBtn.addEventListener('click', () => {
-          callbacks.onUpdateChartSettings?.('session_volume_profile', {
-            rowCount: Math.max(8, Math.min(60, Math.round(Number(rowsInp.value) || 24))),
-            valueAreaPct: Math.max(10, Math.min(95, Number(vaInp.value) || 70)),
-            profileWidthPct: Math.max(15, Math.min(80, Number(widthInp.value) || 38)),
-            sessionGrouping: sessSel.value,
-            showPoc: chkPoc.input.checked,
-            showValueArea: chkVa.input.checked,
-            splitUpDown: chkSplit.input.checked,
-          });
-          closeAllModals();
-        });
-        footer.append(resetBtn, saveBtn);
-        card.appendChild(footer);
+        mainEl.appendChild(
+          makeStudioFooter({
+            onReset: () => {
+              callbacks.onUpdateChartSettings?.('session_volume_profile', null, { reset: true });
+              closeAllModals();
+            },
+            onApply: () => {
+              callbacks.onUpdateChartSettings?.('session_volume_profile', {
+                rowCount: Math.max(8, Math.min(60, Math.round(Number(rowsInp.value) || 24))),
+                valueAreaPct: Math.max(10, Math.min(95, Number(vaInp.value) || 70)),
+                profileWidthPct: Math.max(15, Math.min(80, Number(widthInp.value) || 38)),
+                sessionGrouping: sessSeg.getValue(),
+                showPoc: chkPoc.getChecked(),
+                showValueArea: chkVa.getChecked(),
+                splitUpDown: chkSplit.getChecked(),
+              });
+              closeAllModals();
+            },
+          })
+        );
       } else if (activeTab === 'tpo') {
         const cfg = allSettings.tpo || {
           rowsCount: 22,
@@ -3531,73 +3357,68 @@ export function createUIController(callbacks) {
           showLetters: true,
           showPoc: true,
         };
-        const title = document.createElement('div');
-        title.className = 'setting-title';
-        title.textContent = 'Time Price Opportunity (TPO / Market Profile)';
-        card.appendChild(title);
+        mainEl.appendChild(makeStudioHeader('TPO Market Profile', 'Lettered TPO periods, IB, Value Area & POC'));
 
-        const desc = document.createElement('div');
-        desc.className = 'setting-desc';
-        desc.textContent = 'Plots lettered Market Profile periods (A, B, C...) with Initial Balance (IB), Value Area, and POC per session.';
-        card.appendChild(desc);
+        const sec1 = makeStudioCard('Market Profile Grid');
+        const stack1 = document.createElement('div');
+        stack1.className = 'studio-clean-stack';
 
-        const grid = document.createElement('div');
-        grid.className = 'form-grid';
-        const rowsInp = makeNumberInput(cfg.rowsCount ?? 22, { min: 8, max: 48, step: 1 });
-        const periodInp = makeNumberInput(cfg.periodMinutes ?? 30, { min: 5, max: 240, step: 5 });
-        const vaInp = makeNumberInput(cfg.valueAreaPct ?? 70, { min: 10, max: 95, step: 5 });
-        const ibInp = makeNumberInput(cfg.ibPeriods ?? 2, { min: 1, max: 6, step: 1 });
-        const sessSel = makeSelect(
+        const rowsInp = buildCleanNumberInput(cfg.rowsCount ?? 22, { min: 8, max: 48, step: 1 });
+        const periodInp = buildCleanNumberInput(cfg.periodMinutes ?? 30, { min: 5, max: 240, step: 5 });
+        const vaInp = buildCleanNumberInput(cfg.valueAreaPct ?? 70, { min: 10, max: 95, step: 5 });
+        const ibInp = buildCleanNumberInput(cfg.ibPeriods ?? 2, { min: 1, max: 6, step: 1 });
+        const sessSeg = createCleanSegmentedRow(
+          ICONS.clock,
+          'Session Scope',
           [
-            { value: 'auto', label: 'Auto (Based on Timeframe)' },
-            { value: 'daily', label: 'Daily Sessions' },
-            { value: 'weekly', label: 'Weekly Sessions' },
+            { value: 'auto', label: 'Auto' },
+            { value: 'daily', label: 'Daily' },
+            { value: 'weekly', label: 'Weekly' },
           ],
           cfg.sessionGrouping || 'auto'
         );
-        grid.append(
-          makeField('TPO Price Rows', rowsInp),
-          makeField('Period Block Size (Minutes)', periodInp),
-          makeField('Value Area (%)', vaInp),
-          makeField('Initial Balance Periods', ibInp),
-          makeField('Session Grouping', sessSel)
+
+        stack1.append(
+          sessSeg,
+          createCleanControlRow(ICONS.layoutGrid, 'TPO Price Rows', rowsInp),
+          createCleanControlRow(ICONS.clock, 'Period Block', periodInp, 'min'),
+          createCleanControlRow(ICONS.drawFib, 'Value Area', vaInp, '%'),
+          createCleanControlRow(ICONS.tpoProfile, 'Initial Balance', ibInp, 'prd')
         );
-        card.appendChild(grid);
+        sec1.appendChild(stack1);
+        mainEl.appendChild(sec1);
 
-        const chkLetters = makeCheckbox('Show Period Letters (A, B, C...)', cfg.showLetters !== false);
-        const chkCandles = makeCheckbox('Overlay Price Candles', cfg.showCandles !== false);
-        const chkPoc = makeCheckbox('Show TPO POC Line', cfg.showPoc !== false);
-        card.append(chkLetters.row, chkCandles.row, chkPoc.row);
+        const sec2 = makeStudioCard('Display');
+        const tGrid = document.createElement('div');
+        tGrid.className = 'studio-toggles-grid';
+        const chkLetters = createCompactIconToggleRow(ICONS.drawText, 'Period Letters', cfg.showLetters !== false);
+        const chkCandles = createCompactIconToggleRow(ICONS.candles, 'Overlay Candles', cfg.showCandles !== false);
+        const chkPoc = createCompactIconToggleRow(ICONS.drawHorzLine, 'TPO POC Line', cfg.showPoc !== false);
+        tGrid.append(chkLetters, chkCandles, chkPoc);
+        sec2.appendChild(tGrid);
+        mainEl.appendChild(sec2);
 
-        const footer = document.createElement('div');
-        footer.className = 'sheet-footer';
-        const resetBtn = document.createElement('button');
-        resetBtn.type = 'button';
-        resetBtn.className = 'secondary-btn';
-        resetBtn.textContent = 'Reset Default';
-        resetBtn.addEventListener('click', () => {
-          callbacks.onUpdateChartSettings?.('tpo', null, { reset: true });
-          closeAllModals();
-        });
-        const saveBtn = document.createElement('button');
-        saveBtn.type = 'button';
-        saveBtn.className = 'primary-btn';
-        saveBtn.textContent = 'Apply Settings';
-        saveBtn.addEventListener('click', () => {
-          callbacks.onUpdateChartSettings?.('tpo', {
-            rowsCount: Math.max(8, Math.min(48, Math.round(Number(rowsInp.value) || 22))),
-            periodMinutes: Math.max(5, Math.min(240, Math.round(Number(periodInp.value) || 30))),
-            valueAreaPct: Math.max(10, Math.min(95, Number(vaInp.value) || 70)),
-            ibPeriods: Math.max(1, Math.min(6, Math.round(Number(ibInp.value) || 2))),
-            sessionGrouping: sessSel.value,
-            showLetters: chkLetters.input.checked,
-            showCandles: chkCandles.input.checked,
-            showPoc: chkPoc.input.checked,
-          });
-          closeAllModals();
-        });
-        footer.append(resetBtn, saveBtn);
-        card.appendChild(footer);
+        mainEl.appendChild(
+          makeStudioFooter({
+            onReset: () => {
+              callbacks.onUpdateChartSettings?.('tpo', null, { reset: true });
+              closeAllModals();
+            },
+            onApply: () => {
+              callbacks.onUpdateChartSettings?.('tpo', {
+                rowsCount: Math.max(8, Math.min(48, Math.round(Number(rowsInp.value) || 22))),
+                periodMinutes: Math.max(5, Math.min(240, Math.round(Number(periodInp.value) || 30))),
+                valueAreaPct: Math.max(10, Math.min(95, Number(vaInp.value) || 70)),
+                ibPeriods: Math.max(1, Math.min(6, Math.round(Number(ibInp.value) || 2))),
+                sessionGrouping: sessSeg.getValue(),
+                showLetters: chkLetters.getChecked(),
+                showCandles: chkCandles.getChecked(),
+                showPoc: chkPoc.getChecked(),
+              });
+              closeAllModals();
+            },
+          })
+        );
       } else if (activeTab === 'heatmap') {
         const cfg = allSettings.heatmap || {
           priceBins: 36,
@@ -3608,71 +3429,70 @@ export function createUIController(callbacks) {
           showWalls: true,
           showColorScale: true,
         };
-        const title = document.createElement('div');
-        title.className = 'setting-title';
-        title.textContent = 'Heatmap Chart Settings';
-        card.appendChild(title);
+        mainEl.appendChild(makeStudioHeader('Heatmap Chart', 'Resting liquidity intensity & liquidity walls'));
 
-        const desc = document.createElement('div');
-        desc.className = 'setting-desc';
-        desc.textContent = 'Visualizes time-price resting liquidity intensity bands, orderflow volume clusters, and high-density liquidity walls.';
-        card.appendChild(desc);
+        const sec1 = makeStudioCard('Liquidity Field');
+        const stack1 = document.createElement('div');
+        stack1.className = 'studio-clean-stack';
 
-        const grid = document.createElement('div');
-        grid.className = 'form-grid';
-        const binsInp = makeNumberInput(cfg.priceBins ?? 36, { min: 16, max: 80, step: 2 });
-        const persistInp = makeNumberInput(cfg.persistence ?? 14, { min: 2, max: 48, step: 1 });
-        const threshInp = makeNumberInput(cfg.threshold ?? 14, { min: 2, max: 60, step: 2 });
-        const paletteSel = makeSelect(
-          [
-            { value: 'thermal', label: 'Thermal Glow (Indigo → Gold)' },
-            { value: 'inferno', label: 'Inferno (Plum → Flame)' },
-            { value: 'oceanic', label: 'Oceanic (Slate → Cyan)' },
-            { value: 'delta_flow', label: 'Buy / Sell Polarity' },
+        const binsInp = buildCleanNumberInput(cfg.priceBins ?? 36, { min: 16, max: 80, step: 2 });
+        const persistInp = buildCleanNumberInput(cfg.persistence ?? 14, { min: 2, max: 48, step: 1 });
+        const threshInp = buildCleanNumberInput(cfg.threshold ?? 14, { min: 2, max: 60, step: 2 });
+        const paletteRow = createVisualPickerRow({
+          iconSvg: ICONS.palette,
+          labelText: 'Color Palette',
+          options: [
+            { value: 'thermal', label: 'Thermal Glow', grad: 'linear-gradient(90deg, #1e1b4b, #9333ea, #f59e0b, #fef08a)' },
+            { value: 'inferno', label: 'Inferno', grad: 'linear-gradient(90deg, #3b0764, #dc2626, #fb923c, #fde047)' },
+            { value: 'oceanic', label: 'Oceanic', grad: 'linear-gradient(90deg, #0f172a, #0284c7, #22d3ee, #a5f3fc)' },
+            { value: 'delta_flow', label: 'Buy/Sell Polarity', grad: 'linear-gradient(90deg, #10b981, #334155, #ef4444)' },
           ],
-          cfg.palette || 'thermal'
-        );
-        grid.append(
-          makeField('Price Resolution (Bins)', binsInp),
-          makeField('Liquidity Persistence (Bars)', persistInp),
-          makeField('Cutoff Threshold (%)', threshInp),
-          makeField('Color Palette', paletteSel)
-        );
-        card.appendChild(grid);
-
-        const chkCandles = makeCheckbox('Overlay Price Candles (Off = Trace Line)', cfg.showCandles !== false);
-        const chkWalls = makeCheckbox('Highlight Resting Liquidity Walls', cfg.showWalls !== false);
-        const chkScale = makeCheckbox('Show Heat Intensity Scale Bar', cfg.showColorScale !== false);
-        card.append(chkCandles.row, chkWalls.row, chkScale.row);
-
-        const footer = document.createElement('div');
-        footer.className = 'sheet-footer';
-        const resetBtn = document.createElement('button');
-        resetBtn.type = 'button';
-        resetBtn.className = 'secondary-btn';
-        resetBtn.textContent = 'Reset Default';
-        resetBtn.addEventListener('click', () => {
-          callbacks.onUpdateChartSettings?.('heatmap', null, { reset: true });
-          closeAllModals();
+          activeValue: cfg.palette || 'thermal',
+          renderPreview: (opt) => buildPaletteMiniPreview(opt.grad),
+          columns: 1,
+          menuWidth: 240,
+          onSelect: () => {},
         });
-        const saveBtn = document.createElement('button');
-        saveBtn.type = 'button';
-        saveBtn.className = 'primary-btn';
-        saveBtn.textContent = 'Apply Settings';
-        saveBtn.addEventListener('click', () => {
-          callbacks.onUpdateChartSettings?.('heatmap', {
-            priceBins: Math.max(16, Math.min(80, Math.round(Number(binsInp.value) || 36))),
-            persistence: Math.max(2, Math.min(48, Math.round(Number(persistInp.value) || 14))),
-            threshold: Math.max(2, Math.min(60, Math.round(Number(threshInp.value) || 14))),
-            palette: paletteSel.value,
-            showCandles: chkCandles.input.checked,
-            showWalls: chkWalls.input.checked,
-            showColorScale: chkScale.input.checked,
-          });
-          closeAllModals();
-        });
-        footer.append(resetBtn, saveBtn);
-        card.appendChild(footer);
+
+        stack1.append(
+          paletteRow,
+          createCleanControlRow(ICONS.layoutGrid, 'Price Resolution', binsInp, 'bins'),
+          createCleanControlRow(ICONS.clock, 'Persistence', persistInp, 'bars'),
+          createCleanControlRow(ICONS.sliders, 'Cutoff Threshold', threshInp, '%')
+        );
+        sec1.appendChild(stack1);
+        mainEl.appendChild(sec1);
+
+        const sec2 = makeStudioCard('Overlays');
+        const tGrid = document.createElement('div');
+        tGrid.className = 'studio-toggles-grid';
+        const chkCandles = createCompactIconToggleRow(ICONS.candles, 'Overlay Candles', cfg.showCandles !== false);
+        const chkWalls = createCompactIconToggleRow(ICONS.drawHorzLine, 'Liquidity Walls', cfg.showWalls !== false);
+        const chkScale = createCompactIconToggleRow(ICONS.heatmap, 'Intensity Scale', cfg.showColorScale !== false);
+        tGrid.append(chkCandles, chkWalls, chkScale);
+        sec2.appendChild(tGrid);
+        mainEl.appendChild(sec2);
+
+        mainEl.appendChild(
+          makeStudioFooter({
+            onReset: () => {
+              callbacks.onUpdateChartSettings?.('heatmap', null, { reset: true });
+              closeAllModals();
+            },
+            onApply: () => {
+              callbacks.onUpdateChartSettings?.('heatmap', {
+                priceBins: Math.max(16, Math.min(80, Math.round(Number(binsInp.value) || 36))),
+                persistence: Math.max(2, Math.min(48, Math.round(Number(persistInp.value) || 14))),
+                threshold: Math.max(2, Math.min(60, Math.round(Number(threshInp.value) || 14))),
+                palette: paletteRow.getValue(),
+                showCandles: chkCandles.getChecked(),
+                showWalls: chkWalls.getChecked(),
+                showColorScale: chkScale.getChecked(),
+              });
+              closeAllModals();
+            },
+          })
+        );
       } else if (activeTab === 'dom_heatmap') {
         const cfg = allSettings.dom_heatmap || {
           priceBins: 44,
@@ -3685,82 +3505,78 @@ export function createUIController(callbacks) {
           showWalls: true,
           showCandles: true,
         };
-        const title = document.createElement('div');
-        title.className = 'setting-title';
-        title.textContent = 'DOM Heatmap Settings';
-        card.appendChild(title);
+        mainEl.appendChild(makeStudioHeader('DOM Heatmap', 'Bookmap-style orderbook depth, DOM ladder & bubbles'));
 
-        const desc = document.createElement('div');
-        desc.className = 'setting-desc';
-        desc.textContent =
-          'Bookmap-style orderbook liquidity heatmap showing resting Bid/Ask depth, live right-edge DOM ladder, aggressive volume bubbles, and liquidity walls.';
-        card.appendChild(desc);
+        const sec1 = makeStudioCard('Orderbook & Depth');
+        const stack1 = document.createElement('div');
+        stack1.className = 'studio-clean-stack';
 
-        const grid = document.createElement('div');
-        grid.className = 'form-grid';
-        const binsInp = makeNumberInput(cfg.priceBins ?? 44, { min: 20, max: 84, step: 2 });
-        const persistInp = makeNumberInput(cfg.persistence ?? 16, { min: 2, max: 48, step: 1 });
-        const threshInp = makeNumberInput(cfg.threshold ?? 10, { min: 2, max: 55, step: 2 });
-        const widthInp = makeNumberInput(cfg.domWidthPx ?? 148, { min: 100, max: 220, step: 4 });
-        const paletteSel = makeSelect(
-          [
-            { value: 'bookmap_pro', label: 'Bookmap Pro (Bid Green / Ask Red)' },
-            { value: 'cyber_depth', label: 'Cyber Depth (Cyan / Magenta)' },
-            { value: 'thermal', label: 'Thermal Glow (Indigo → Gold)' },
+        const binsInp = buildCleanNumberInput(cfg.priceBins ?? 44, { min: 20, max: 84, step: 2 });
+        const persistInp = buildCleanNumberInput(cfg.persistence ?? 16, { min: 2, max: 48, step: 1 });
+        const threshInp = buildCleanNumberInput(cfg.threshold ?? 10, { min: 2, max: 55, step: 2 });
+        const widthInp = buildCleanNumberInput(cfg.domWidthPx ?? 148, { min: 100, max: 220, step: 4 });
+        const paletteRow = createVisualPickerRow({
+          iconSvg: ICONS.palette,
+          labelText: 'Heatmap Palette',
+          options: [
+            { value: 'bookmap_pro', label: 'Bookmap Pro', grad: 'linear-gradient(90deg, #10b981, #0ea5e9, #ef4444)' },
+            { value: 'cyber_depth', label: 'Cyber Depth', grad: 'linear-gradient(90deg, #06b6d4, #6366f1, #ec4899)' },
+            { value: 'thermal', label: 'Thermal Glow', grad: 'linear-gradient(90deg, #1e1b4b, #9333ea, #f59e0b)' },
           ],
-          cfg.palette || 'bookmap_pro'
-        );
-        grid.append(
-          makeField('Price Resolution (Bins)', binsInp),
-          makeField('Orderbook Persistence (Bars)', persistInp),
-          makeField('Depth Cutoff Threshold (%)', threshInp),
-          makeField('DOM Ladder Width (px)', widthInp),
-          makeField('Heatmap Palette', paletteSel)
-        );
-        card.appendChild(grid);
-
-        const chkLadder = makeCheckbox('Show Live Right-Side DOM Ladder', cfg.showDomLadder !== false);
-        const chkBubbles = makeCheckbox('Show Aggressive Volume Trade Bubbles', cfg.showTradeBubbles !== false);
-        const chkWalls = makeCheckbox('Highlight Resting Bid/Ask Walls', cfg.showWalls !== false);
-        const chkCandles = makeCheckbox('Overlay Price Candles (Off = Trace Line)', cfg.showCandles !== false);
-        card.append(chkLadder.row, chkBubbles.row, chkWalls.row, chkCandles.row);
-
-        const footer = document.createElement('div');
-        footer.className = 'sheet-footer';
-        const resetBtn = document.createElement('button');
-        resetBtn.type = 'button';
-        resetBtn.className = 'secondary-btn';
-        resetBtn.textContent = 'Reset Default';
-        resetBtn.addEventListener('click', () => {
-          callbacks.onUpdateChartSettings?.('dom_heatmap', null, { reset: true });
-          closeAllModals();
+          activeValue: cfg.palette || 'bookmap_pro',
+          renderPreview: (opt) => buildPaletteMiniPreview(opt.grad),
+          columns: 1,
+          menuWidth: 230,
+          onSelect: () => {},
         });
-        const saveBtn = document.createElement('button');
-        saveBtn.type = 'button';
-        saveBtn.className = 'primary-btn';
-        saveBtn.textContent = 'Apply Settings';
-        saveBtn.addEventListener('click', () => {
-          callbacks.onUpdateChartSettings?.('dom_heatmap', {
-            priceBins: Math.max(20, Math.min(84, Math.round(Number(binsInp.value) || 44))),
-            persistence: Math.max(2, Math.min(48, Math.round(Number(persistInp.value) || 16))),
-            threshold: Math.max(2, Math.min(55, Math.round(Number(threshInp.value) || 10))),
-            domWidthPx: Math.max(100, Math.min(220, Math.round(Number(widthInp.value) || 148))),
-            palette: paletteSel.value,
-            showDomLadder: chkLadder.input.checked,
-            showTradeBubbles: chkBubbles.input.checked,
-            showWalls: chkWalls.input.checked,
-            showCandles: chkCandles.input.checked,
-          });
-          closeAllModals();
-        });
-        footer.append(resetBtn, saveBtn);
-        card.appendChild(footer);
+
+        stack1.append(
+          paletteRow,
+          createCleanControlRow(ICONS.layoutGrid, 'Price Resolution', binsInp, 'bins'),
+          createCleanControlRow(ICONS.clock, 'Persistence', persistInp, 'bars'),
+          createCleanControlRow(ICONS.sliders, 'Depth Cutoff', threshInp, '%'),
+          createCleanControlRow(ICONS.domHeatmap, 'DOM Ladder Width', widthInp, 'px')
+        );
+        sec1.appendChild(stack1);
+        mainEl.appendChild(sec1);
+
+        const sec2 = makeStudioCard('Bookmap Overlays');
+        const tGrid = document.createElement('div');
+        tGrid.className = 'studio-toggles-grid';
+        const chkLadder = createCompactIconToggleRow(ICONS.domHeatmap, 'Right DOM Ladder', cfg.showDomLadder !== false);
+        const chkBubbles = createCompactIconToggleRow(ICONS.volumeCandle, 'Trade Bubbles', cfg.showTradeBubbles !== false);
+        const chkWalls = createCompactIconToggleRow(ICONS.drawHorzLine, 'Bid/Ask Walls', cfg.showWalls !== false);
+        const chkCandles = createCompactIconToggleRow(ICONS.candles, 'Overlay Candles', cfg.showCandles !== false);
+        tGrid.append(chkLadder, chkBubbles, chkWalls, chkCandles);
+        sec2.appendChild(tGrid);
+        mainEl.appendChild(sec2);
+
+        mainEl.appendChild(
+          makeStudioFooter({
+            onReset: () => {
+              callbacks.onUpdateChartSettings?.('dom_heatmap', null, { reset: true });
+              closeAllModals();
+            },
+            onApply: () => {
+              callbacks.onUpdateChartSettings?.('dom_heatmap', {
+                priceBins: Math.max(20, Math.min(84, Math.round(Number(binsInp.value) || 44))),
+                persistence: Math.max(2, Math.min(48, Math.round(Number(persistInp.value) || 16))),
+                threshold: Math.max(2, Math.min(55, Math.round(Number(threshInp.value) || 10))),
+                domWidthPx: Math.max(100, Math.min(220, Math.round(Number(widthInp.value) || 148))),
+                palette: paletteRow.getValue(),
+                showDomLadder: chkLadder.getChecked(),
+                showTradeBubbles: chkBubbles.getChecked(),
+                showWalls: chkWalls.getChecked(),
+                showCandles: chkCandles.getChecked(),
+              });
+              closeAllModals();
+            },
+          })
+        );
       }
-
-      settingsBodyEl.appendChild(card);
     }
 
-    renderSettingsTab();
+    renderSettingsTab(false);
   }
 
   function openConfirmModal({
@@ -3771,8 +3587,12 @@ export function createUIController(callbacks) {
     danger = false,
     onConfirm = null,
   } = {}) {
+    if (settingsTitleEl) settingsTitleEl.textContent = title;
     openModal(modalSettings);
     settingsBodyEl.innerHTML = '';
+
+    const wrap = document.createElement('div');
+    wrap.className = 'settings-confirm-wrap';
 
     const card = document.createElement('div');
     card.className = 'setting-card';
@@ -3822,7 +3642,8 @@ export function createUIController(callbacks) {
 
     footer.append(cancelBtn, confirmBtn);
     card.appendChild(footer);
-    settingsBodyEl.appendChild(card);
+    wrap.appendChild(card);
+    settingsBodyEl.appendChild(wrap);
   }
 
   // =========================================================================
@@ -4446,10 +4267,6 @@ export function createUIController(callbacks) {
       topIndBadge.textContent = String(activeCount);
       topIndBadge.classList.toggle('hidden', activeCount === 0);
     }
-    const mobIndBtn = document.getElementById('mob-btn-indicators');
-    const mobIndLbl = document.getElementById('mob-ind-label');
-    if (mobIndBtn) mobIndBtn.classList.toggle('active', activeCount > 0);
-    if (mobIndLbl) mobIndLbl.textContent = activeCount > 0 ? `Ind (${activeCount})` : 'Indicators';
   }
 
   function updateThemeIcon(theme) {
@@ -4474,6 +4291,10 @@ export function createUIController(callbacks) {
       .querySelector('[data-rail-action="fullscreen"]')
       ?.classList.toggle('active', isFullscreen);
     document.getElementById('btn-exit-fullscreen')?.classList.toggle('hidden', !isFullscreen);
+    document.getElementById('btn-rotate-screen')?.classList.toggle('hidden', !isFullscreen);
+    if (!isFullscreen) {
+      document.getElementById('app')?.classList.remove('is-rotated');
+    }
   }
 
   // =========================================================================
@@ -4536,461 +4357,735 @@ export function createUIController(callbacks) {
     return row;
   }
 
-  function renderAppearanceStudio() {
-    if (!appearanceBodyEl) return;
+  function buildThemeMiniPreview(t) {
+    const box = document.createElement('span');
+    box.className = 'vpick-theme-preview';
+    box.style.backgroundColor = t.bg;
+    box.innerHTML = `
+      <span class="vpick-tbar" style="height:46%;background:${t.up}"></span>
+      <span class="vpick-tbar" style="height:78%;background:${t.up}"></span>
+      <span class="vpick-tbar" style="height:56%;background:${t.down}"></span>
+      <span class="vpick-tbar" style="height:92%;background:${t.accent}"></span>
+    `;
+    return box;
+  }
+
+  function buildUiStyleMiniPreview(styleId) {
+    const wrap = document.createElement('span');
+    wrap.className = `vpick-ui-wrap ui-preview-${styleId}`;
+    const demo = document.createElement('span');
+    demo.className = 'ui-style-demo';
+    if (styleId === 'bento_grid') {
+      demo.innerHTML =
+        '<span class="demo-bento-a"></span><span class="demo-bento-b"></span><span class="demo-bento-c"></span>';
+    } else {
+      demo.innerHTML = '<span class="demo-pill"></span><span class="demo-knob"></span>';
+    }
+    wrap.appendChild(demo);
+    return wrap;
+  }
+
+  function buildIconPackMiniPreview(packId) {
+    const strip = document.createElement('span');
+    strip.className = 'vpick-icon-strip';
+    strip.setAttribute('data-preview-icon-pack', packId);
+    for (const svg of [ICONS.candles, ICONS.indicators, ICONS.palette]) {
+      const slot = document.createElement('span');
+      slot.className = 'vpick-icon-slot';
+      slot.innerHTML = svg;
+      strip.appendChild(slot);
+    }
+    return strip;
+  }
+
+  function buildCandleStyleMiniPreview(styleId) {
+    const mini = document.createElement('span');
+    mini.className = `candle-mini-preview candle-mini-${styleId}`;
+    return mini;
+  }
+
+  function buildColorPairMiniPreview(up, down) {
+    const dots = document.createElement('span');
+    dots.className = 'candle-duo-dots';
+    const upDot = document.createElement('span');
+    upDot.style.background = `linear-gradient(180deg, ${up}, ${up}aa)`;
+    const downDot = document.createElement('span');
+    downDot.style.background = `linear-gradient(180deg, ${down}, ${down}aa)`;
+    dots.append(upDot, downDot);
+    return dots;
+  }
+
+  function buildIndicatorFinishMiniPreview(styleId) {
+    const box = document.createElement('span');
+    box.className = `vpick-ind-preview vpick-ind-${styleId}`;
+    box.innerHTML =
+      '<svg width="24" height="14" viewBox="0 0 24 14" fill="none" aria-hidden="true"><path d="M1.5 11.5C5.5 11 7 4 11.5 5.5C15.5 7 18 2.5 22.5 2.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+    return box;
+  }
+
+  function buildLegendMiniPreview(styleId) {
+    const box = document.createElement('span');
+    box.className = `vpick-leg-preview vpick-leg-${styleId}`;
+    box.innerHTML = '<span>OHLC</span>';
+    return box;
+  }
+
+  function buildPaletteMiniPreview(gradientCss) {
+    const bar = document.createElement('span');
+    bar.className = 'studio-palette-bar';
+    bar.style.background = gradientCss;
+    return bar;
+  }
+
+  function buildLineStyleMiniPreview(styleId) {
+    const box = document.createElement('span');
+    box.className = 'studio-linestyle-preview';
+    const dash = styleId === 'dashed' ? '4 2.5' : styleId === 'dotted' ? '1.5 2.5' : 'none';
+    box.innerHTML = `<svg width="22" height="10" viewBox="0 0 22 10" fill="none" aria-hidden="true"><line x1="2" y1="5" x2="20" y2="5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"${dash !== 'none' ? ` stroke-dasharray="${dash}"` : ''}/></svg>`;
+    return box;
+  }
+
+  function buildPresetBadgePreview(code) {
+    const badge = document.createElement('span');
+    badge.className = 'studio-preset-badge';
+    badge.textContent = code;
+    return badge;
+  }
+
+  function buildSvgIconPreview(svg) {
+    const slot = document.createElement('span');
+    slot.className = 'vpick-icon-slot';
+    slot.innerHTML = svg;
+    return slot;
+  }
+
+  function buildCleanNumberInput(value, { min = 0, max = 100000, step = 'any' } = {}) {
+    const inp = document.createElement('input');
+    inp.type = 'number';
+    inp.className = 'studio-num-input';
+    inp.min = String(min);
+    inp.max = String(max);
+    inp.step = String(step);
+    inp.value = String(value);
+    return inp;
+  }
+
+  function createCleanControlRow(iconSvg, labelText, controlEl, unitText = '') {
+    const row = document.createElement('div');
+    row.className = 'studio-row-clean';
+
+    const left = document.createElement('div');
+    left.className = 'studio-row-left';
+    if (iconSvg) {
+      const ico = document.createElement('span');
+      ico.className = 'studio-row-icon';
+      ico.innerHTML = iconSvg;
+      left.appendChild(ico);
+    }
+    const txt = document.createElement('span');
+    txt.className = 'studio-row-title';
+    txt.textContent = labelText;
+    left.appendChild(txt);
+
+    const right = document.createElement('div');
+    right.className = 'studio-row-right';
+    if (unitText) {
+      const u = document.createElement('span');
+      u.className = 'studio-unit-tag';
+      u.textContent = unitText;
+      right.appendChild(u);
+    }
+    right.appendChild(controlEl);
+
+    row.append(left, right);
+    return row;
+  }
+
+  function createVisualPickerRow({
+    iconSvg,
+    labelText,
+    options,
+    activeValue,
+    renderPreview,
+    onSelect,
+    extraEl = null,
+    columns = 2,
+    menuWidth = 320,
+  }) {
+    const row = document.createElement('div');
+    row.className = 'studio-row-clean';
+
+    const left = document.createElement('div');
+    left.className = 'studio-row-left';
+    if (iconSvg) {
+      const ico = document.createElement('span');
+      ico.className = 'studio-row-icon';
+      ico.innerHTML = iconSvg;
+      left.appendChild(ico);
+    }
+    const txt = document.createElement('span');
+    txt.className = 'studio-row-title';
+    txt.textContent = labelText;
+    left.appendChild(txt);
+
+    const right = document.createElement('div');
+    right.className = 'studio-row-right';
+    if (extraEl) right.appendChild(extraEl);
+
+    let currentVal = activeValue;
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'vpick-trigger';
+    trigger.setAttribute('aria-haspopup', 'listbox');
+    trigger.setAttribute('aria-expanded', 'false');
+
+    const prevWrap = document.createElement('span');
+    prevWrap.className = 'vpick-trigger-preview';
+
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'vpick-trigger-label';
+
+    const chev = document.createElement('span');
+    chev.className = 'vpick-trigger-chev';
+    chev.innerHTML = ICONS.chevronDown;
+
+    const syncTriggerUI = (val) => {
+      currentVal = val;
+      const matched = options.find((o) => o.value === val) || options[0];
+      prevWrap.innerHTML = '';
+      if (matched && renderPreview) {
+        prevWrap.appendChild(renderPreview(matched));
+        prevWrap.style.display = '';
+      } else {
+        prevWrap.style.display = 'none';
+      }
+      nameSpan.textContent = matched ? matched.label : String(val || '');
+    };
+    syncTriggerUI(activeValue);
+
+    trigger.append(prevWrap, nameSpan, chev);
+
+    trigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const wasSame = activeVisualPickerTrigger === trigger;
+      closeVisualPickerMenu();
+      if (wasSame) return;
+
+      const menu = document.createElement('div');
+      menu.className = `vpick-menu ${columns === 1 ? 'vpick-cols-1' : 'vpick-cols-2'}`;
+      menu.setAttribute('role', 'listbox');
+      menu.setAttribute('aria-label', labelText);
+
+      const themeAttr = document.documentElement.getAttribute('data-theme');
+      if (themeAttr) menu.setAttribute('data-theme', themeAttr);
+
+      for (const opt of options) {
+        const isSel = opt.value === currentVal;
+        const optBtn = document.createElement('button');
+        optBtn.type = 'button';
+        optBtn.className = `vpick-option ${isSel ? 'active' : ''}`;
+        optBtn.setAttribute('role', 'option');
+        optBtn.setAttribute('aria-selected', String(isSel));
+
+        if (renderPreview) {
+          const optPrev = document.createElement('span');
+          optPrev.className = 'vpick-opt-preview';
+          optPrev.appendChild(renderPreview(opt));
+          optBtn.appendChild(optPrev);
+        }
+
+        const optLbl = document.createElement('span');
+        optLbl.className = 'vpick-opt-label';
+        optLbl.textContent = opt.label;
+        optBtn.appendChild(optLbl);
+
+        if (isSel) {
+          const chk = document.createElement('span');
+          chk.className = 'vpick-opt-check';
+          chk.innerHTML = ICONS.check;
+          optBtn.appendChild(chk);
+        }
+
+        optBtn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          syncTriggerUI(opt.value);
+          closeVisualPickerMenu();
+          onSelect?.(opt.value, opt);
+        });
+        menu.appendChild(optBtn);
+      }
+
+      document.body.appendChild(menu);
+
+      const rect = trigger.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const targetW = Math.min(menuWidth, vw - 20);
+      menu.style.width = `${targetW}px`;
+
+      const menuH = Math.min(menu.scrollHeight || 240, 260);
+      const spaceBelow = vh - rect.bottom - 10;
+      const spaceAbove = rect.top - 10;
+      const openUp = spaceBelow < Math.min(180, menuH) && spaceAbove > spaceBelow;
+
+      const leftPos = Math.max(10, Math.min(rect.right - targetW, vw - targetW - 10));
+      menu.style.left = `${leftPos}px`;
+
+      if (openUp) {
+        menu.style.top = 'auto';
+        menu.style.bottom = `${vh - rect.top + 6}px`;
+        menu.style.maxHeight = `${Math.max(140, Math.min(260, spaceAbove))}px`;
+      } else {
+        menu.style.bottom = 'auto';
+        menu.style.top = `${rect.bottom + 6}px`;
+        menu.style.maxHeight = `${Math.max(140, Math.min(260, spaceBelow))}px`;
+      }
+
+      trigger.classList.add('is-open');
+      trigger.setAttribute('aria-expanded', 'true');
+      activeVisualPickerEl = menu;
+      activeVisualPickerTrigger = trigger;
+    });
+
+    right.appendChild(trigger);
+    row.append(left, right);
+    row.getValue = () => currentVal;
+    row.setValue = (val) => syncTriggerUI(val);
+    return row;
+  }
+
+  function createCleanSegmentedRow(iconSvg, labelText, options, activeVal, onChange) {
+    const row = document.createElement('div');
+    row.className = 'studio-row-clean';
+
+    const left = document.createElement('div');
+    left.className = 'studio-row-left';
+    if (iconSvg) {
+      const ico = document.createElement('span');
+      ico.className = 'studio-row-icon';
+      ico.innerHTML = iconSvg;
+      left.appendChild(ico);
+    }
+    const txt = document.createElement('span');
+    txt.className = 'studio-row-title';
+    txt.textContent = labelText;
+    left.appendChild(txt);
+
+    let currentVal = activeVal;
+    const group = document.createElement('div');
+    group.className = 'segmented-control';
+    const btns = [];
+    const syncBtns = (val) => {
+      currentVal = val;
+      for (const { btn, value } of btns) {
+        btn.classList.toggle('active', value === currentVal);
+      }
+    };
+
+    for (const opt of options) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `segmented-btn ${currentVal === opt.value ? 'active' : ''}`;
+      b.textContent = opt.label;
+      b.addEventListener('click', () => {
+        syncBtns(opt.value);
+        onChange?.(opt.value);
+      });
+      btns.push({ btn: b, value: opt.value });
+      group.appendChild(b);
+    }
+
+    row.append(left, group);
+    row.getValue = () => currentVal;
+    row.setValue = (val) => syncBtns(val);
+    return row;
+  }
+
+  function createCompactIconToggleRow(iconSvg, labelText, checked, onChange) {
+    const row = document.createElement('div');
+    row.className = 'studio-toggle-tile';
+
+    const left = document.createElement('div');
+    left.className = 'studio-row-left';
+    if (iconSvg) {
+      const ico = document.createElement('span');
+      ico.className = 'studio-row-icon';
+      ico.innerHTML = iconSvg;
+      left.appendChild(ico);
+    }
+    const txt = document.createElement('span');
+    txt.className = 'studio-row-title';
+    txt.textContent = labelText;
+    left.appendChild(txt);
+
+    let isChecked = Boolean(checked);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `toggle-switch ${isChecked ? 'on' : ''}`;
+    btn.setAttribute('role', 'switch');
+    btn.setAttribute('aria-label', labelText);
+    btn.setAttribute('aria-checked', String(isChecked));
+    const knob = document.createElement('span');
+    knob.className = 'toggle-knob';
+    btn.appendChild(knob);
+    btn.addEventListener('click', () => {
+      isChecked = !isChecked;
+      btn.classList.toggle('on', isChecked);
+      btn.setAttribute('aria-checked', String(isChecked));
+      onChange?.(isChecked);
+    });
+
+    row.append(left, btn);
+    row.getChecked = () => isChecked;
+    return row;
+  }
+
+  function createSessionZoneTile(def, checked, onChange) {
+    const row = document.createElement('div');
+    row.className = 'studio-toggle-tile';
+
+    const left = document.createElement('div');
+    left.className = 'studio-row-left';
+
+    const dot = document.createElement('span');
+    dot.className = `session-dot session-dot-${def.id === 'newyork' ? 'ny' : def.id}`;
+
+    const txt = document.createElement('span');
+    txt.className = 'studio-row-title';
+    txt.textContent = def.title;
+
+    left.append(dot, txt);
+
+    const right = document.createElement('div');
+    right.className = 'studio-row-right';
+
+    const fmtHr = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}`;
+    const meta = document.createElement('span');
+    meta.className = 'studio-zone-meta';
+    meta.textContent = `${fmtHr(def.startMinUtc)}–${fmtHr(def.endMinUtc)}u`;
+    meta.title = `${def.istHours}`;
+
+    let isChecked = Boolean(checked);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `toggle-switch ${isChecked ? 'on' : ''}`;
+    btn.setAttribute('role', 'switch');
+    btn.setAttribute('aria-label', def.title);
+    btn.setAttribute('aria-checked', String(isChecked));
+    const knob = document.createElement('span');
+    knob.className = 'toggle-knob';
+    btn.appendChild(knob);
+    btn.addEventListener('click', () => {
+      isChecked = !isChecked;
+      btn.classList.toggle('on', isChecked);
+      btn.setAttribute('aria-checked', String(isChecked));
+      onChange?.(isChecked);
+    });
+
+    right.append(meta, btn);
+    row.append(left, right);
+    row.getChecked = () => isChecked;
+    return row;
+  }
+
+  function makeStudioHeader(titleText, subtitleElOrText = '') {
+    const header = document.createElement('div');
+    header.className = 'settings-pane-header';
+    const hTitle = document.createElement('div');
+    hTitle.className = 'settings-pane-title';
+    hTitle.textContent = titleText;
+    header.appendChild(hTitle);
+    if (subtitleElOrText) {
+      if (typeof subtitleElOrText === 'string') {
+        const sub = document.createElement('div');
+        sub.className = 'settings-pane-subtitle';
+        sub.textContent = subtitleElOrText;
+        header.appendChild(sub);
+      } else {
+        header.appendChild(subtitleElOrText);
+      }
+    }
+    return header;
+  }
+
+  function makeStudioCard(labelText = '') {
+    const sec = document.createElement('div');
+    sec.className = 'appearance-section appearance-bento-card';
+    if (labelText) {
+      const lbl = document.createElement('div');
+      lbl.className = 'studio-section-label';
+      lbl.textContent = labelText;
+      sec.appendChild(lbl);
+    }
+    return sec;
+  }
+
+  function makeStudioFooter({ resetLabel = 'Reset Default', applyLabel = 'Apply', onReset = null, onApply = null, doneOnly = false }) {
+    const footer = document.createElement('div');
+    footer.className = 'appearance-footer';
+    if (!doneOnly && onReset) {
+      const resetBtn = document.createElement('button');
+      resetBtn.type = 'button';
+      resetBtn.className = 'secondary-btn';
+      resetBtn.textContent = resetLabel;
+      resetBtn.addEventListener('click', onReset);
+      footer.appendChild(resetBtn);
+    }
+    const primaryBtn = document.createElement('button');
+    primaryBtn.type = 'button';
+    primaryBtn.className = 'primary-btn';
+    primaryBtn.textContent = doneOnly ? 'Done' : applyLabel;
+    primaryBtn.addEventListener('click', doneOnly ? closeAllModals : onApply);
+    footer.appendChild(primaryBtn);
+    return footer;
+  }
+
+  function renderThemesLookSection(containerEl, onRefresh) {
+    if (!containerEl) return;
     const cfg = callbacks.getAppearance?.() || {};
-    appearanceBodyEl.innerHTML = '';
 
     const updateAndRefresh = (partial, opts = {}) => {
       callbacks.onUpdateAppearance?.(partial, opts);
-      renderAppearanceStudio();
+      onRefresh?.();
     };
 
-    // 0. UI Surface Aesthetic Section (Bento Cards with live visual previews)
-    const uiStyleSec = document.createElement('div');
-    uiStyleSec.className = 'appearance-section appearance-bento-card';
-    const uiStyleHead = document.createElement('div');
-    uiStyleHead.className = 'appearance-section-header';
-    const uiStyleTitle = document.createElement('span');
-    uiStyleTitle.className = 'appearance-section-title';
-    uiStyleTitle.textContent = `UI Surface Aesthetic (${UI_STYLES.length})`;
-    uiStyleHead.appendChild(uiStyleTitle);
-    uiStyleSec.appendChild(uiStyleHead);
+    const header = document.createElement('div');
+    header.className = 'settings-pane-header';
+    const hTitle = document.createElement('div');
+    hTitle.className = 'settings-pane-title';
+    hTitle.textContent = 'Themes & Look';
+    header.append(hTitle);
+    containerEl.appendChild(header);
 
-    const uiStyleGrid = document.createElement('div');
-    uiStyleGrid.className = 'ui-style-grid';
+    const card = document.createElement('div');
+    card.className = 'appearance-section appearance-bento-card';
+    const list = document.createElement('div');
+    list.className = 'studio-clean-stack';
 
-    for (const st of UI_STYLES) {
-      const activeUi = (cfg.uiStyle || 'aurora_mesh') === st.id;
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = `ui-style-card ui-preview-${st.id} ${activeUi ? 'active' : ''}`;
+    const activeTheme = THEME_OPTIONS.find((t) => t.id === cfg.theme) || THEME_OPTIONS[0];
+    list.appendChild(
+      createVisualPickerRow({
+        iconSvg: ICONS.palette,
+        labelText: 'Terminal Theme',
+        options: THEME_OPTIONS.map((t) => ({ value: t.id, label: t.name, data: t })),
+        activeValue: activeTheme.id,
+        renderPreview: (opt) => buildThemeMiniPreview(opt.data),
+        menuWidth: 330,
+        onSelect: (themeId) => {
+          const t = THEME_OPTIONS.find((x) => x.id === themeId);
+          if (!t) return;
+          const matchingPreset = CANDLE_PRESETS.find(
+            (p) => p.up.toLowerCase() === t.up.toLowerCase() && p.down.toLowerCase() === t.down.toLowerCase()
+          );
+          updateAndRefresh(
+            {
+              theme: t.id,
+              upColor: t.up,
+              downColor: t.down,
+              candlePreset: matchingPreset ? matchingPreset.id : 'custom',
+            },
+            { rerenderSeries: true }
+          );
+        },
+      })
+    );
 
-      const demo = document.createElement('div');
-      demo.className = 'ui-style-demo';
-      if (st.id === 'bento_grid') {
-        demo.innerHTML =
-          '<span class="demo-bento-a"></span><span class="demo-bento-b"></span><span class="demo-bento-c"></span>';
-      } else {
-        demo.innerHTML = '<span class="demo-pill"></span><span class="demo-knob"></span>';
-      }
+    const curUiStyle = cfg.uiStyle || 'aurora_mesh';
+    list.appendChild(
+      createVisualPickerRow({
+        iconSvg: ICONS.layoutGrid,
+        labelText: 'UI Aesthetic',
+        options: UI_STYLES.map((st) => ({ value: st.id, label: st.name, data: st })),
+        activeValue: curUiStyle,
+        renderPreview: (opt) => buildUiStyleMiniPreview(opt.value),
+        menuWidth: 330,
+        onSelect: (val) => updateAndRefresh({ uiStyle: val }),
+      })
+    );
 
-      const info = document.createElement('div');
-      info.className = 'ui-style-meta';
-      const titleRow = document.createElement('div');
-      titleRow.className = 'theme-swatch-name';
-      const titleLbl = document.createElement('span');
-      titleLbl.textContent = st.name;
-      titleRow.appendChild(titleLbl);
-      if (activeUi) {
-        const chk = document.createElement('span');
-        chk.className = 'ui-style-check';
-        chk.innerHTML = ICONS.check;
-        titleRow.appendChild(chk);
-      }
-
-      const subLbl = document.createElement('div');
-      subLbl.className = 'theme-swatch-sub';
-      subLbl.textContent = st.subtitle;
-
-      info.appendChild(titleRow);
-      info.appendChild(subLbl);
-
-      card.appendChild(demo);
-      card.appendChild(info);
-      card.addEventListener('click', () => {
-        updateAndRefresh({ uiStyle: st.id });
-      });
-      uiStyleGrid.appendChild(card);
-    }
-    uiStyleSec.appendChild(uiStyleGrid);
-    appearanceBodyEl.appendChild(uiStyleSec);
-
-    // 1. Themes Section (15)
-    const themeSec = document.createElement('div');
-    themeSec.className = 'appearance-section appearance-bento-card';
-    const themeHead = document.createElement('div');
-    themeHead.className = 'appearance-section-header';
-    const themeTitle = document.createElement('span');
-    themeTitle.className = 'appearance-section-title';
-    themeTitle.textContent = 'Terminal Theme (15)';
-    themeHead.appendChild(themeTitle);
-    themeSec.appendChild(themeHead);
-
-    const themeGrid = document.createElement('div');
-    themeGrid.className = 'theme-grid';
-
-    for (const t of THEME_OPTIONS) {
-      const isSelected = cfg.theme === t.id;
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = `theme-swatch-card ${isSelected ? 'active' : ''}`;
-
-      const preview = document.createElement('div');
-      preview.className = 'theme-preview-box';
-      preview.style.backgroundColor = t.bg;
-
-      const bars = document.createElement('div');
-      bars.className = 'theme-preview-bars';
-      const heights = [45, 70, 52, 86, 62, 95];
-      const dirs = [true, true, false, true, false, true];
-      for (let i = 0; i < heights.length; i++) {
-        const bar = document.createElement('span');
-        bar.className = 'theme-preview-bar';
-        bar.style.height = `${heights[i]}%`;
-        const col = dirs[i] ? t.up : t.down;
-        bar.style.background = `linear-gradient(180deg, ${col}, ${col}99)`;
-        bars.appendChild(bar);
-      }
-
-      const accentPill = document.createElement('span');
-      accentPill.className = 'theme-preview-accent';
-      accentPill.style.backgroundColor = t.accent;
-
-      preview.appendChild(bars);
-      preview.appendChild(accentPill);
-
-      const nameRow = document.createElement('div');
-      nameRow.className = 'theme-swatch-name';
-      const nameSpan = document.createElement('span');
-      nameSpan.textContent = t.name;
-      nameRow.appendChild(nameSpan);
-      if (isSelected) {
-        const chk = document.createElement('span');
-        chk.style.color = t.accent;
-        chk.innerHTML = ICONS.check;
-        nameRow.appendChild(chk);
-      }
-
-      const sub = document.createElement('div');
-      sub.className = 'theme-swatch-sub';
-      sub.textContent = t.subtitle;
-
-      card.appendChild(preview);
-      card.appendChild(nameRow);
-      card.appendChild(sub);
-
-      card.addEventListener('click', () => {
-        const matchingPreset = CANDLE_PRESETS.find(
-          (p) => p.up.toLowerCase() === t.up.toLowerCase() && p.down.toLowerCase() === t.down.toLowerCase()
-        );
-        updateAndRefresh(
-          {
-            theme: t.id,
-            upColor: t.up,
-            downColor: t.down,
-            candlePreset: matchingPreset ? matchingPreset.id : 'custom',
-          },
-          { rerenderSeries: true }
-        );
-      });
-
-      themeGrid.appendChild(card);
-    }
-
-    themeSec.appendChild(themeGrid);
-    appearanceBodyEl.appendChild(themeSec);
-
-    // 1B. Icon Styles Section (15)
-    const iconSec = document.createElement('div');
-    iconSec.className = 'appearance-section appearance-bento-card appearance-bento-full';
-    const iconHead = document.createElement('div');
-    iconHead.className = 'appearance-section-header';
-    const iconTitle = document.createElement('span');
-    iconTitle.className = 'appearance-section-title';
-    iconTitle.textContent = 'Icon Styles (15)';
-    iconHead.appendChild(iconTitle);
-    iconSec.appendChild(iconHead);
-
-    const iconGrid = document.createElement('div');
-    iconGrid.className = 'icon-pack-grid';
     const curIconPack = cfg.iconPack || 'precision_pro';
-    const sampleSvgs = [
-      ICONS.search,
-      ICONS.candles,
-      ICONS.indicators,
-      ICONS.palette,
-      ICONS.drawLongPos,
-    ];
+    list.appendChild(
+      createVisualPickerRow({
+        iconSvg: ICONS.sliders,
+        labelText: 'Icon Pack',
+        options: ICON_PACKS.map((p) => ({ value: p.id, label: p.name, data: p })),
+        activeValue: curIconPack,
+        renderPreview: (opt) => buildIconPackMiniPreview(opt.value),
+        menuWidth: 340,
+        onSelect: (val) => updateAndRefresh({ iconPack: val }),
+      })
+    );
 
-    for (const pack of ICON_PACKS) {
-      const isPackActive = curIconPack === pack.id;
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = `icon-pack-card ${isPackActive ? 'active' : ''}`;
+    card.appendChild(list);
+    containerEl.appendChild(card);
 
-      const strip = document.createElement('div');
-      strip.className = 'icon-pack-preview-strip';
-      strip.setAttribute('data-preview-icon-pack', pack.id);
-      for (const svg of sampleSvgs) {
-        const slot = document.createElement('span');
-        slot.className = 'icon-pack-preview-slot';
-        slot.innerHTML = svg;
-        strip.appendChild(slot);
-      }
+    const toggleSec = document.createElement('div');
+    toggleSec.className = 'appearance-section appearance-bento-card';
+    const toggleGrid = document.createElement('div');
+    toggleGrid.className = 'studio-toggles-grid';
+    toggleGrid.appendChild(
+      createCompactIconToggleRow(
+        ICONS.sun,
+        'Ambient Top Glow',
+        Boolean(cfg.chartBgGlow),
+        (v) => updateAndRefresh({ chartBgGlow: v })
+      )
+    );
+    toggleSec.appendChild(toggleGrid);
+    containerEl.appendChild(toggleSec);
 
-      const meta = document.createElement('div');
-      meta.className = 'ui-style-meta';
+    const footer = document.createElement('div');
+    footer.className = 'appearance-footer';
+    const resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.className = 'secondary-btn';
+    resetBtn.textContent = 'Reset Defaults';
+    resetBtn.addEventListener('click', () => {
+      callbacks.onResetAppearance?.();
+      onRefresh?.();
+    });
+    const doneBtn = document.createElement('button');
+    doneBtn.type = 'button';
+    doneBtn.className = 'primary-btn';
+    doneBtn.textContent = 'Done';
+    doneBtn.addEventListener('click', closeAllModals);
+    footer.append(resetBtn, doneBtn);
+    containerEl.appendChild(footer);
+  }
 
-      const nameRow = document.createElement('div');
-      nameRow.className = 'theme-swatch-name';
-      const nameSpan = document.createElement('span');
-      nameSpan.textContent = pack.name;
-      nameRow.appendChild(nameSpan);
-      if (isPackActive) {
-        const chk = document.createElement('span');
-        chk.className = 'ui-style-check';
-        chk.innerHTML = ICONS.check;
-        nameRow.appendChild(chk);
-      }
+  function renderCandlesCanvasSection(containerEl, onRefresh) {
+    if (!containerEl) return;
+    const cfg = callbacks.getAppearance?.() || {};
 
-      const subLbl = document.createElement('div');
-      subLbl.className = 'theme-swatch-sub';
-      subLbl.textContent = pack.subtitle;
+    const updateAndRefresh = (partial, opts = {}) => {
+      callbacks.onUpdateAppearance?.(partial, opts);
+      onRefresh?.();
+    };
 
-      meta.appendChild(nameRow);
-      meta.appendChild(subLbl);
+    const header = document.createElement('div');
+    header.className = 'settings-pane-header';
+    const hTitle = document.createElement('div');
+    hTitle.className = 'settings-pane-title';
+    hTitle.textContent = 'Candles & Canvas';
+    header.append(hTitle);
+    containerEl.appendChild(header);
 
-      card.appendChild(strip);
-      card.appendChild(meta);
-      card.addEventListener('click', () => {
-        updateAndRefresh({ iconPack: pack.id });
-      });
-      iconGrid.appendChild(card);
-    }
+    // 1. Visual Pickers (Single clean stack - zero clipping, live previews)
+    const styleSec = document.createElement('div');
+    styleSec.className = 'appearance-section appearance-bento-card';
+    const styleList = document.createElement('div');
+    styleList.className = 'studio-clean-stack';
 
-    iconSec.appendChild(iconGrid);
-    appearanceBodyEl.appendChild(iconSec);
+    styleList.appendChild(
+      createVisualPickerRow({
+        iconSvg: ICONS.candles,
+        labelText: 'Candle Style',
+        options: CANDLE_STYLES.map((cs) => ({ value: cs.id, label: cs.label })),
+        activeValue: cfg.candleStyle || 'classic',
+        renderPreview: (opt) => buildCandleStyleMiniPreview(opt.value),
+        menuWidth: 310,
+        onSelect: (val) =>
+          updateAndRefresh({
+            candleStyle: val,
+            ...(val !== 'classic' ? { renderMode: 'canvas' } : {}),
+          }),
+      })
+    );
 
-    // 2. Candle & Indicator Finish + Chart Type + Color Palettes Section
-    const candleSec = document.createElement('div');
-    candleSec.className = 'appearance-section appearance-bento-card';
-    const candleHead = document.createElement('div');
-    candleHead.className = 'appearance-section-header';
-    const candleTitle = document.createElement('span');
-    candleTitle.className = 'appearance-section-title';
-    candleTitle.textContent = 'Chart Types (14), Candle Styles (15), Indicator (15) & Legend (8)';
-    candleHead.appendChild(candleTitle);
-    candleSec.appendChild(candleHead);
+    const activePreset = CANDLE_PRESETS.find(
+      (p) =>
+        cfg.upColor?.toLowerCase() === p.up.toLowerCase() &&
+        cfg.downColor?.toLowerCase() === p.down.toLowerCase()
+    );
+    const colorPickersWrap = document.createElement('span');
+    colorPickersWrap.className = 'studio-inline-colors';
 
-    // 2A. Chart / Candle Type Quick Switcher (14 types)
-    const chartTypeLbl = document.createElement('div');
-    chartTypeLbl.className = 'studio-sub-label';
-    chartTypeLbl.textContent = 'Chart & Candle Type (14)';
-    candleSec.appendChild(chartTypeLbl);
-
-    const activeChartType =
-      document.querySelector('#chart-type-menu .menu-item.active')?.getAttribute('data-type') || 'renko';
-    const chartTypeWrap = document.createElement('div');
-    chartTypeWrap.className = 'candle-styles-grid';
-    for (const ct of CHART_TYPES) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = `candle-style-chip ${activeChartType === ct.id ? 'active' : ''}`;
-      b.textContent = ct.label;
-      b.addEventListener('click', () => {
-        callbacks.onChangeChartType?.(ct.id);
-        renderAppearanceStudio();
-      });
-      chartTypeWrap.appendChild(b);
-    }
-    candleSec.appendChild(chartTypeWrap);
-
-    // 2B. 15 Candle & Brick Render Styles Grid
-    const candleStyleLbl = document.createElement('div');
-    candleStyleLbl.className = 'studio-sub-label';
-    candleStyleLbl.textContent = 'Candle & Brick Render Style (15)';
-    candleSec.appendChild(candleStyleLbl);
-
-    const candleStylesWrap = document.createElement('div');
-    candleStylesWrap.className = 'candle-styles-grid';
-    const curCandleStyle = cfg.candleStyle || 'classic';
-    for (const cs of CANDLE_STYLES) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = `candle-style-chip ${curCandleStyle === cs.id ? 'active' : ''}`;
-      const mini = document.createElement('span');
-      mini.className = `candle-mini-preview candle-mini-${cs.id}`;
-      const txt = document.createElement('span');
-      txt.textContent = cs.label;
-      b.appendChild(mini);
-      b.appendChild(txt);
-      b.addEventListener('click', () =>
-        updateAndRefresh({
-          candleStyle: cs.id,
-          ...(cs.id !== 'classic' ? { renderMode: 'canvas' } : {}),
-        })
-      );
-      candleStylesWrap.appendChild(b);
-    }
-    candleSec.appendChild(candleStylesWrap);
-
-    // 2C. Indicator Finish Grid (15 options)
-    const indStyleLbl = document.createElement('div');
-    indStyleLbl.className = 'studio-sub-label';
-    indStyleLbl.textContent = 'Indicator Finish (15)';
-    candleSec.appendChild(indStyleLbl);
-
-    const indStylesWrap = document.createElement('div');
-    indStylesWrap.className = 'candle-styles-grid';
-    const curIndStyle = cfg.indicatorStyle || 'classic';
-    for (const is of INDICATOR_STYLES) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = `candle-style-chip ${curIndStyle === is.id ? 'active' : ''}`;
-      b.textContent = is.label;
-      b.addEventListener('click', () => {
-        const curMode = normalizeRenderMode(cfg.renderMode);
-        const supportsCustomInd =
-          curMode === 'hybrid' || curMode === 'canvas' || curMode === 'neon_studio';
-        updateAndRefresh({
-          indicatorStyle: is.id,
-          ...(is.id !== 'classic' && !supportsCustomInd ? { renderMode: 'canvas' } : {}),
-        });
-      });
-      indStylesWrap.appendChild(b);
-    }
-    candleSec.appendChild(indStylesWrap);
-
-    // 2D. Legend Style Grid (8 options)
-    const legStyleLbl = document.createElement('div');
-    legStyleLbl.className = 'studio-sub-label';
-    legStyleLbl.textContent = 'Legend Style (8)';
-    candleSec.appendChild(legStyleLbl);
-
-    const legStylesWrap = document.createElement('div');
-    legStylesWrap.className = 'candle-styles-grid';
-    const curLegStyle = cfg.legendStyle || 'minimal';
-    for (const ls of LEGEND_STYLES) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = `candle-style-chip ${curLegStyle === ls.id ? 'active' : ''}`;
-      b.textContent = ls.label;
-      b.addEventListener('click', () => updateAndRefresh({ legendStyle: ls.id }));
-      legStylesWrap.appendChild(b);
-    }
-    candleSec.appendChild(legStylesWrap);
-
-    const presetLbl = document.createElement('div');
-    presetLbl.className = 'studio-sub-label';
-    presetLbl.textContent = `Color Combinations (${CANDLE_PRESETS.length})`;
-    candleSec.appendChild(presetLbl);
-
-    const presetsRow = document.createElement('div');
-    presetsRow.className = 'candle-presets-row';
-    for (const preset of CANDLE_PRESETS) {
-      const isPresetActive =
-        cfg.upColor?.toLowerCase() === preset.up.toLowerCase() &&
-        cfg.downColor?.toLowerCase() === preset.down.toLowerCase();
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `candle-preset-btn ${isPresetActive ? 'active' : ''}`;
-
-      const dots = document.createElement('span');
-      dots.className = 'candle-duo-dots';
-      const upDot = document.createElement('span');
-      upDot.style.background = `linear-gradient(180deg, ${preset.up}, ${preset.up}aa)`;
-      const downDot = document.createElement('span');
-      downDot.style.background = `linear-gradient(180deg, ${preset.down}, ${preset.down}aa)`;
-      dots.appendChild(upDot);
-      dots.appendChild(downDot);
-
-      const lbl = document.createElement('span');
-      lbl.textContent = preset.label;
-
-      btn.appendChild(dots);
-      btn.appendChild(lbl);
-      btn.addEventListener('click', () => {
-        updateAndRefresh(
-          {
-            candlePreset: preset.id,
-            upColor: preset.up,
-            downColor: preset.down,
-          },
-          { rerenderSeries: true }
-        );
-      });
-      presetsRow.appendChild(btn);
-    }
-    candleSec.appendChild(presetsRow);
-
-    const candleGrid = document.createElement('div');
-    candleGrid.className = 'appearance-controls-grid';
-
-    // Custom Up Color
-    const upRow = document.createElement('div');
-    upRow.className = 'appearance-control-row';
-    const upLabel = document.createElement('div');
-    upLabel.className = 'appearance-control-label';
-    upLabel.innerHTML = '<strong>Bullish / Up Color</strong><span>Candles, bricks & positive volume</span>';
     const upInput = document.createElement('input');
     upInput.type = 'color';
-    upInput.className = 'color-swatch-input';
+    upInput.className = 'color-swatch-mini';
+    upInput.title = 'Bullish / Up Color';
     upInput.value = cfg.upColor || '#059669';
     upInput.addEventListener('input', (e) => {
       callbacks.onUpdateAppearance?.({ candlePreset: 'custom', upColor: e.target.value }, { rerenderSeries: true });
     });
-    upInput.addEventListener('change', () => renderAppearanceStudio());
-    upRow.appendChild(upLabel);
-    upRow.appendChild(upInput);
+    upInput.addEventListener('change', () => onRefresh?.());
 
-    // Custom Down Color
-    const downRow = document.createElement('div');
-    downRow.className = 'appearance-control-row';
-    const downLabel = document.createElement('div');
-    downLabel.className = 'appearance-control-label';
-    downLabel.innerHTML = '<strong>Bearish / Down Color</strong><span>Candles, bricks & negative volume</span>';
     const downInput = document.createElement('input');
     downInput.type = 'color';
-    downInput.className = 'color-swatch-input';
+    downInput.className = 'color-swatch-mini';
+    downInput.title = 'Bearish / Down Color';
     downInput.value = cfg.downColor || '#e11d48';
     downInput.addEventListener('input', (e) => {
       callbacks.onUpdateAppearance?.({ candlePreset: 'custom', downColor: e.target.value }, { rerenderSeries: true });
     });
-    downInput.addEventListener('change', () => renderAppearanceStudio());
-    downRow.appendChild(downLabel);
-    downRow.appendChild(downInput);
+    downInput.addEventListener('change', () => onRefresh?.());
 
-    candleGrid.appendChild(upRow);
-    candleGrid.appendChild(downRow);
-    candleGrid.appendChild(
-      createStudioToggleRow(
-        'Hollow Up Candles',
-        'Outline-only bullish bars & bricks',
-        Boolean(cfg.hollowUp),
-        (v) => updateAndRefresh({ hollowUp: v })
-      )
+    colorPickersWrap.append(upInput, downInput);
+    styleList.appendChild(
+      createVisualPickerRow({
+        iconSvg: ICONS.palette,
+        labelText: 'Candle Colors',
+        options: [
+          ...CANDLE_PRESETS.map((p) => ({ value: p.id, label: p.label, up: p.up, down: p.down })),
+          {
+            value: 'custom',
+            label: 'Custom',
+            up: cfg.upColor || '#059669',
+            down: cfg.downColor || '#e11d48',
+          },
+        ],
+        activeValue: activePreset ? activePreset.id : 'custom',
+        renderPreview: (opt) => buildColorPairMiniPreview(opt.up, opt.down),
+        extraEl: colorPickersWrap,
+        menuWidth: 320,
+        onSelect: (val) => {
+          const preset = CANDLE_PRESETS.find((p) => p.id === val);
+          if (!preset) return;
+          updateAndRefresh(
+            { candlePreset: preset.id, upColor: preset.up, downColor: preset.down },
+            { rerenderSeries: true }
+          );
+        },
+      })
     );
-    candleGrid.appendChild(
-      createStudioToggleRow(
-        'Candle Borders & Wicks',
-        'Crisp candle outlines & shadows',
-        Boolean(cfg.showBorders && cfg.showWicks),
-        (v) => updateAndRefresh({ showBorders: v, showWicks: v })
-      )
+
+    styleList.appendChild(
+      createVisualPickerRow({
+        iconSvg: ICONS.indicators,
+        labelText: 'Indicator Finish',
+        options: INDICATOR_STYLES.map((is) => ({ value: is.id, label: is.label })),
+        activeValue: cfg.indicatorStyle || 'classic',
+        renderPreview: (opt) => buildIndicatorFinishMiniPreview(opt.value),
+        menuWidth: 310,
+        onSelect: (val) => {
+          const curMode = normalizeRenderMode(cfg.renderMode);
+          const supportsCustomInd =
+            curMode === 'hybrid' || curMode === 'canvas' || curMode === 'neon_studio';
+          updateAndRefresh({
+            indicatorStyle: val,
+            ...(val !== 'classic' && !supportsCustomInd ? { renderMode: 'canvas' } : {}),
+          });
+        },
+      })
     );
 
-    candleSec.appendChild(candleGrid);
-    appearanceBodyEl.appendChild(candleSec);
+    styleList.appendChild(
+      createVisualPickerRow({
+        iconSvg: ICONS.drawText,
+        labelText: 'Legend Style',
+        options: LEGEND_STYLES.map((ls) => ({ value: ls.id, label: ls.label })),
+        activeValue: cfg.legendStyle || 'minimal',
+        renderPreview: (opt) => buildLegendMiniPreview(opt.value),
+        menuWidth: 290,
+        onSelect: (val) => updateAndRefresh({ legendStyle: val }),
+      })
+    );
 
-    // 3. Chart Canvas & Modern UI Options
-    const uiSec = document.createElement('div');
-    uiSec.className = 'appearance-section appearance-bento-card';
-    const uiHead = document.createElement('div');
-    uiHead.className = 'appearance-section-header';
-    const uiTitle = document.createElement('span');
-    uiTitle.className = 'appearance-section-title';
-    uiTitle.textContent = 'Chart Canvas & HUD Options';
-    uiHead.appendChild(uiTitle);
-    uiSec.appendChild(uiHead);
-
-    const uiGrid = document.createElement('div');
-    uiGrid.className = 'appearance-controls-grid';
-
-    uiGrid.appendChild(
-      createStudioSegmentedRow(
+    styleList.appendChild(
+      createCleanSegmentedRow(
+        ICONS.layoutGrid,
         'Grid Lines',
-        'Background coordinate lines',
         [
           { value: 'both', label: 'Both' },
           { value: 'horz', label: 'Horz' },
@@ -5001,93 +5096,121 @@ export function createUIController(callbacks) {
       )
     );
 
-    uiGrid.appendChild(
-      createStudioSegmentedRow(
+    styleList.appendChild(
+      createCleanSegmentedRow(
+        ICONS.sliders,
         'Grid Style',
-        'Solid, dashed or subtle dotted',
         [
           { value: 'solid', label: 'Solid' },
-          { value: 'dashed', label: 'Dashed' },
-          { value: 'dotted', label: 'Dotted' },
+          { value: 'dashed', label: 'Dash' },
+          { value: 'dotted', label: 'Dot' },
         ],
         cfg.gridStyle || 'solid',
         (v) => updateAndRefresh({ gridStyle: v })
       )
     );
 
-    uiGrid.appendChild(
-      createStudioSegmentedRow(
+    styleList.appendChild(
+      createCleanSegmentedRow(
+        ICONS.drawCursor,
         'Crosshair',
-        'Pointer reticle line style',
         [
-          { value: 'dashed', label: 'Dashed' },
+          { value: 'dashed', label: 'Dash' },
           { value: 'solid', label: 'Solid' },
-          { value: 'none', label: 'Hidden' },
+          { value: 'none', label: 'Off' },
         ],
         cfg.crosshairStyle || 'dashed',
         (v) => updateAndRefresh({ crosshairStyle: v })
       )
     );
 
-    uiGrid.appendChild(
-      createStudioToggleRow(
-        'Crosshair Magnet',
-        'Snap reticle to OHLC bar prices',
+    styleSec.appendChild(styleList);
+    containerEl.appendChild(styleSec);
+
+    // 2. Clean 2-col Toggle Grid
+    const toggleSec = document.createElement('div');
+    toggleSec.className = 'appearance-section appearance-bento-card';
+    const toggleGrid = document.createElement('div');
+    toggleGrid.className = 'studio-toggles-grid';
+
+    toggleGrid.appendChild(
+      createCompactIconToggleRow(
+        ICONS.hollowCandles,
+        'Hollow Up',
+        Boolean(cfg.hollowUp),
+        (v) => updateAndRefresh({ hollowUp: v })
+      )
+    );
+    toggleGrid.appendChild(
+      createCompactIconToggleRow(
+        ICONS.ohlcBars,
+        'Borders & Wicks',
+        Boolean(cfg.showBorders && cfg.showWicks),
+        (v) => updateAndRefresh({ showBorders: v, showWicks: v })
+      )
+    );
+    toggleGrid.appendChild(
+      createCompactIconToggleRow(
+        ICONS.drawMagnet,
+        'Magnet Snap',
         Boolean(cfg.crosshairMagnet),
         (v) => updateAndRefresh({ crosshairMagnet: v })
       )
     );
-
-    uiGrid.appendChild(
-      createStudioToggleRow(
-        'Symbol Watermark',
-        'Subtle ticker watermark behind chart',
+    toggleGrid.appendChild(
+      createCompactIconToggleRow(
+        ICONS.eye,
+        'Watermark',
         Boolean(cfg.showWatermark),
         (v) => updateAndRefresh({ showWatermark: v })
       )
     );
-
-    uiGrid.appendChild(
-      createStudioToggleRow(
-        'Volume Histogram',
-        'Show bottom volume bars (Candles)',
+    toggleGrid.appendChild(
+      createCompactIconToggleRow(
+        ICONS.volumeCandle,
+        'Volume Bars',
         Boolean(cfg.showVolume),
         (v) => updateAndRefresh({ showVolume: v }, { rerenderSeries: true })
       )
     );
-
-    uiGrid.appendChild(
-      createStudioToggleRow(
+    toggleGrid.appendChild(
+      createCompactIconToggleRow(
+        ICONS.drawHorzLine,
         'Live Price Line',
-        'Horizontal dashed LTP guide line',
         Boolean(cfg.showPriceLine),
         (v) => updateAndRefresh({ showPriceLine: v }, { rerenderSeries: true })
       )
     );
-
-    uiGrid.appendChild(
-      createStudioToggleRow(
-        'Ambient Top Glow',
-        'Soft accent aura above chart canvas',
+    toggleGrid.appendChild(
+      createCompactIconToggleRow(
+        ICONS.fit,
+        'Right Price Scale',
+        cfg.showPriceScale !== false,
+        (v) => updateAndRefresh({ showPriceScale: v })
+      )
+    );
+    toggleGrid.appendChild(
+      createCompactIconToggleRow(
+        ICONS.sun,
+        'Ambient Glow',
         Boolean(cfg.chartBgGlow),
         (v) => updateAndRefresh({ chartBgGlow: v })
       )
     );
 
-    uiSec.appendChild(uiGrid);
-    appearanceBodyEl.appendChild(uiSec);
+    toggleSec.appendChild(toggleGrid);
+    containerEl.appendChild(toggleSec);
 
-    // Footer
     const footer = document.createElement('div');
     footer.className = 'appearance-footer';
 
     const resetBtn = document.createElement('button');
     resetBtn.type = 'button';
     resetBtn.className = 'secondary-btn';
-    resetBtn.textContent = 'Reset to Defaults';
+    resetBtn.textContent = 'Reset Defaults';
     resetBtn.addEventListener('click', () => {
       callbacks.onResetAppearance?.();
-      renderAppearanceStudio();
+      onRefresh?.();
     });
 
     const doneBtn = document.createElement('button');
@@ -5096,15 +5219,13 @@ export function createUIController(callbacks) {
     doneBtn.textContent = 'Done';
     doneBtn.addEventListener('click', closeAllModals);
 
-    footer.appendChild(resetBtn);
-    footer.appendChild(doneBtn);
-    appearanceBodyEl.appendChild(footer);
+    footer.append(resetBtn, doneBtn);
+    containerEl.appendChild(footer);
   }
 
   function openAppearanceModal() {
-    if (!modalAppearance) return;
-    openModal(modalAppearance);
-    renderAppearanceStudio();
+    const snap = callbacks.getSettingsSnapshot?.() || lastSettingsSnapshot || { chartSettings: {} };
+    openSettingsModal(snap, 'themes');
   }
 
   function setLoading(isLoading) {

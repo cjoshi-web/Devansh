@@ -314,10 +314,12 @@ function createPaneState(index) {
     chartType: def.chartType,
     chart: null,
     mainSeries: null,
+    ltpPriceLine: null,
     volumeSeries: null,
     candleStylePrimitive: null,
     sessionPrimitive: null,
     hoverPtsEl: null,
+    yZoomFactor: 1,
     indicatorManager: new IndicatorManager(),
     allRawCandles: [],
     fullRawCandles: [],
@@ -396,6 +398,8 @@ function buildChartOptionsFromAppearance(pane) {
   const wmText = `${wmSymbol.toUpperCase()} · ${String(pane?.interval || '30m').toUpperCase()}`;
   const isCompactPane = getVisiblePaneCount() > 1;
 
+  const showPriceScale = appCfg.showPriceScale !== false;
+
   return {
     layout: {
       background: { type: 'solid', color: themeMeta.bg },
@@ -408,6 +412,7 @@ function buildChartOptionsFromAppearance(pane) {
       horzLines: { visible: showHorz, color: themeMeta.grid, style: gridStyleVal },
     },
     rightPriceScale: {
+      visible: showPriceScale,
       borderColor: themeMeta.border,
     },
     timeScale: {
@@ -635,8 +640,12 @@ function syncSubPanesForPane(pane) {
   }
 
   const hasSubPanes = subOutputs.length > 0;
+  const showPriceScale = state.appearance?.showPriceScale !== false;
   pane.chart.applyOptions({
-    rightPriceScale: { minimumWidth: 68 },
+    rightPriceScale: {
+      visible: showPriceScale,
+      minimumWidth: showPriceScale ? 68 : 0,
+    },
     timeScale: { visible: !hasSubPanes },
   });
 
@@ -721,7 +730,7 @@ function syncSubPanesForPane(pane) {
         watermark: { visible: false },
         rightPriceScale: {
           ...themeOpts.rightPriceScale,
-          minimumWidth: 68,
+          minimumWidth: themeOpts.rightPriceScale.visible ? 68 : 0,
           scaleMargins: { top: 0.14, bottom: 0.12 },
         },
         timeScale: {
@@ -866,7 +875,7 @@ function syncSubPanesForPane(pane) {
       watermark: { visible: false },
       rightPriceScale: {
         ...themeOpts.rightPriceScale,
-        minimumWidth: 68,
+        minimumWidth: themeOpts.rightPriceScale.visible ? 68 : 0,
         scaleMargins: { top: 0.14, bottom: 0.12 },
       },
       timeScale: {
@@ -905,6 +914,7 @@ function syncSubPanesForPane(pane) {
       const cleanHist = (hist.data || []).filter((pt) => pt && pt.time != null && Number.isFinite(pt.value));
       if (cleanHist.length === 0) continue;
       const hSeries = sp.chart.addHistogramSeries({
+        priceScaleId: 'right',
         priceFormat: priceFmt,
         priceLineVisible: false,
         lastValueVisible: false,
@@ -934,6 +944,7 @@ function syncSubPanesForPane(pane) {
       if (cleanData.length === 0) continue;
 
       const lSeries = sp.chart.addLineSeries({
+        priceScaleId: 'right',
         color: ln.color || '#38bdf8',
         lineWidth: ln.lineWidth || 2,
         lineType: ln.lineType ?? 0,
@@ -1059,9 +1070,22 @@ function updatePaneBadge(pane) {
   priceSpan.className = `pane-badge-price ${isUp ? 'val-up' : 'val-down'}`;
   priceSpan.textContent = priceStr;
 
+  const settingsBtn = document.createElement('button');
+  settingsBtn.type = 'button';
+  settingsBtn.className = 'pane-badge-settings';
+  settingsBtn.title = 'Open Settings';
+  settingsBtn.setAttribute('aria-label', 'Open Settings');
+  settingsBtn.innerHTML = ICONS.settings;
+  settingsBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setActivePane(pane.index);
+    ui.openSettingsModal(getActiveSettingsSnapshot());
+  });
+
   pane.badgeEl.appendChild(symBtn);
   pane.badgeEl.appendChild(metaSpan);
   pane.badgeEl.appendChild(priceSpan);
+  pane.badgeEl.appendChild(settingsBtn);
 }
 
 function handleTimeframeChange(nextTf) {
@@ -1296,6 +1320,9 @@ const ui = createUIController({
   getIndicatorResult(instanceKey) {
     return getActivePane().indicatorManager.getIndicatorResult(instanceKey);
   },
+  getSettingsSnapshot() {
+    return getActiveSettingsSnapshot();
+  },
   getAppearance() {
     return { ...state.appearance };
   },
@@ -1319,7 +1346,7 @@ function initPaneChart(pane) {
     ...themeOpts,
     rightPriceScale: {
       ...themeOpts.rightPriceScale,
-      minimumWidth: 68,
+      minimumWidth: themeOpts.rightPriceScale.visible ? 68 : 0,
       scaleMargins: { top: 0.14, bottom: 0.12 },
     },
     timeScale: {
@@ -1445,6 +1472,216 @@ function initPaneChart(pane) {
     }
   });
 
+  // Visible Right-Edge Y-Zoom Rail + Floating Mini HUD when Right Price Scale is OFF
+  let yZoomRail = pane.containerEl?.querySelector('.y-zoom-rail');
+  let yZoomHud = pane.containerEl?.querySelector('.y-zoom-hud');
+  let yZoomLabelBtn = null;
+
+  if (!yZoomRail && pane.containerEl) {
+    yZoomRail = document.createElement('div');
+    yZoomRail.className = 'y-zoom-rail hidden';
+    yZoomRail.title = 'Drag up/down or scroll to zoom price · Double-tap to reset';
+    yZoomRail.setAttribute('aria-label', 'Vertical price zoom handle');
+    yZoomRail.innerHTML =
+      '<div class="y-zoom-grip"><span class="y-zoom-arrows">↕</span><span class="y-zoom-dots"></span></div>';
+    pane.containerEl.appendChild(yZoomRail);
+  }
+
+  if (!yZoomHud && pane.containerEl) {
+    yZoomHud = document.createElement('div');
+    yZoomHud.className = 'y-zoom-hud hidden';
+    yZoomHud.innerHTML = `
+      <button type="button" class="y-zoom-btn" data-yz="out" title="Zoom out price (Y-)" aria-label="Zoom out price">−</button>
+      <button type="button" class="y-zoom-badge" data-yz="reset" title="Drag right edge ↕ to zoom · Tap to reset Auto">Auto</button>
+      <button type="button" class="y-zoom-btn" data-yz="in" title="Zoom in price (Y+)" aria-label="Zoom in price">+</button>
+    `;
+    pane.containerEl.appendChild(yZoomHud);
+  }
+
+  yZoomLabelBtn = yZoomHud?.querySelector('[data-yz="reset"]') || null;
+  pane.yZoomRailEl = yZoomRail;
+  pane.yZoomHudEl = yZoomHud;
+
+  let targetZoom = pane.yZoomFactor || 1;
+  let animRafId = 0;
+  let hudFadeTimer = 0;
+
+  const updateZoomBadge = (z, active = false) => {
+    if (!yZoomLabelBtn || !yZoomHud) return;
+    const isDefault = Math.abs(z - 1) <= 0.015;
+    yZoomLabelBtn.textContent = isDefault ? 'Auto' : `${z.toFixed(2).replace(/\.00$/, '')}×`;
+    yZoomHud.classList.toggle('is-zoomed', !isDefault);
+    yZoomHud.classList.toggle('is-active', active);
+    if (active) {
+      clearTimeout(hudFadeTimer);
+      hudFadeTimer = setTimeout(() => {
+        yZoomHud?.classList.remove('is-active');
+      }, 1100);
+    }
+  };
+
+  const commitZoomFrame = (z) => {
+    const clamped = Math.max(0.22, Math.min(5.5, Number(z) || 1));
+    pane.yZoomFactor = clamped;
+    if (pane.chart) {
+      pane.chart.__devanshYZoomFactor = clamped;
+    }
+    try {
+      pane.mainSeries?.priceScale().applyOptions({
+        autoScale: true,
+        scaleMargins: { top: 0.14, bottom: 0.12 },
+      });
+    } catch {
+      // Ignore
+    }
+    updateZoomBadge(clamped, true);
+  };
+
+  const scheduleImmediateZoom = (nextZoom) => {
+    targetZoom = Math.max(0.22, Math.min(5.5, Number(nextZoom) || 1));
+    if (animRafId) {
+      cancelAnimationFrame(animRafId);
+      animRafId = 0;
+    }
+    animRafId = requestAnimationFrame(() => {
+      animRafId = 0;
+      commitZoomFrame(targetZoom);
+    });
+  };
+
+  const animateZoomTo = (nextZoom) => {
+    targetZoom = Math.max(0.22, Math.min(5.5, Number(nextZoom) || 1));
+    if (animRafId) return;
+    const step = () => {
+      const cur = pane.yZoomFactor || 1;
+      const diff = targetZoom - cur;
+      if (Math.abs(diff) <= 0.004) {
+        animRafId = 0;
+        commitZoomFrame(targetZoom);
+        return;
+      }
+      commitZoomFrame(cur + diff * 0.34);
+      animRafId = requestAnimationFrame(step);
+    };
+    animRafId = requestAnimationFrame(step);
+  };
+
+  pane.syncYZoomVisibility = () => {
+    const hiddenScale = state.appearance?.showPriceScale === false;
+    yZoomRail?.classList.toggle('hidden', !hiddenScale);
+    yZoomHud?.classList.toggle('hidden', !hiddenScale);
+    if (!hiddenScale) {
+      targetZoom = 1;
+      pane.yZoomFactor = 1;
+      if (pane.chart) pane.chart.__devanshYZoomFactor = 1;
+    }
+    updateZoomBadge(pane.yZoomFactor || 1, false);
+  };
+  pane.syncYZoomVisibility();
+
+  yZoomHud?.addEventListener('pointerdown', (e) => e.stopPropagation());
+  yZoomHud?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const act = e.target?.closest?.('[data-yz]')?.dataset?.yz;
+    if (!act) return;
+    if (act === 'in') animateZoomTo(targetZoom * 1.28);
+    else if (act === 'out') animateZoomTo(targetZoom / 1.28);
+    else if (act === 'reset') animateZoomTo(1);
+  });
+
+  let yDragState = null;
+  let lastRailTapAt = 0;
+
+  if (yZoomRail) {
+    yZoomRail.addEventListener('pointerdown', (e) => {
+      if (state.appearance?.showPriceScale !== false) return;
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+
+      const now = Date.now();
+      if (e.pointerType !== 'mouse' && now - lastRailTapAt < 300) {
+        lastRailTapAt = 0;
+        animateZoomTo(1);
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      lastRailTapAt = now;
+
+      yDragState = {
+        pointerId: e.pointerId,
+        startY: e.clientY,
+        startZoom: pane.yZoomFactor || 1,
+      };
+      yZoomRail.classList.add('is-dragging');
+      try {
+        yZoomRail.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore
+      }
+      e.preventDefault();
+      e.stopPropagation();
+    });
+
+    yZoomRail.addEventListener('pointermove', (e) => {
+      if (!yDragState || e.pointerId !== yDragState.pointerId) return;
+      const dy = e.clientY - yDragState.startY;
+      scheduleImmediateZoom(yDragState.startZoom * Math.exp(-dy / 145));
+      e.preventDefault();
+      e.stopPropagation();
+    });
+
+    const endRailDrag = (e) => {
+      if (!yDragState || e.pointerId !== yDragState.pointerId) return;
+      try {
+        if (yZoomRail.hasPointerCapture?.(e.pointerId)) {
+          yZoomRail.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore
+      }
+      yZoomRail.classList.remove('is-dragging');
+      yDragState = null;
+    };
+    yZoomRail.addEventListener('pointerup', endRailDrag);
+    yZoomRail.addEventListener('pointercancel', endRailDrag);
+
+    yZoomRail.addEventListener('dblclick', (e) => {
+      if (state.appearance?.showPriceScale !== false) return;
+      animateZoomTo(1);
+      e.preventDefault();
+      e.stopPropagation();
+    });
+
+    yZoomRail.addEventListener(
+      'wheel',
+      (e) => {
+        if (state.appearance?.showPriceScale !== false) return;
+        const delta = -Math.sign(e.deltaY) * 0.16;
+        if (delta !== 0) {
+          animateZoomTo(targetZoom * Math.exp(delta));
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      },
+      { passive: false }
+    );
+  }
+
+  container.addEventListener(
+    'wheel',
+    (e) => {
+      if (state.appearance?.showPriceScale !== false) return;
+      if (!e.shiftKey && !e.altKey) return;
+      const delta = -Math.sign(e.deltaY) * 0.16;
+      if (delta !== 0) {
+        animateZoomTo(targetZoom * Math.exp(delta));
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    },
+    { passive: false, capture: true }
+  );
+
   pane.resizeObserver = new ResizeObserver(() => {
     if (!pane.chart || !pane.containerEl) return;
     if (pane.containerEl.clientWidth > 0 && pane.containerEl.clientHeight > 0) {
@@ -1457,34 +1694,128 @@ function initPaneChart(pane) {
   pane.resizeObserver.observe(container);
 }
 
+function getPaneLtpInfo(pane) {
+  const appCfg = state.appearance || DEFAULT_APPEARANCE;
+  const upCol = appCfg.upColor || '#06b6d4';
+  const downCol = appCfg.downColor || '#ea580c';
+  const isBoxChart = isNonLinearBoxType(pane?.chartType);
+  const lastRaw = pane?.rawCandles?.at(-1);
+  const lastRendered = pane?.renderedBars?.at(-1);
+
+  if (isBoxChart) {
+    const liveClose = pane?.meta?.regularMarketPrice || lastRaw?.close || lastRendered?.close;
+    const prevClose = pane?.meta?.previousClose || lastRaw?.open || liveClose;
+    const color =
+      Number.isFinite(liveClose) && Number.isFinite(prevClose) && liveClose < prevClose
+        ? downCol
+        : upCol;
+    return { price: liveClose, color, isBoxChart: true };
+  }
+
+  const close = lastRendered?.close ?? lastRaw?.close;
+  const open = lastRendered?.open ?? lastRaw?.open ?? close;
+  const color =
+    Number.isFinite(close) && Number.isFinite(open) && close < open ? downCol : upCol;
+  return { price: close, color, isBoxChart: false };
+}
+
+function syncPaneLtpPriceLine(pane) {
+  if (!pane?.mainSeries) return;
+  if (pane.ltpPriceLine) {
+    try {
+      pane.mainSeries.removePriceLine(pane.ltpPriceLine);
+    } catch {
+      // Ignore
+    }
+    pane.ltpPriceLine = null;
+  }
+
+  const appCfg = state.appearance || DEFAULT_APPEARANCE;
+  const showPriceLine = Boolean(appCfg.showPriceLine);
+  const showPriceScale = appCfg.showPriceScale !== false;
+  const dashedStyle = window.LightweightCharts?.LineStyle?.Dashed ?? 2;
+  const { price, color, isBoxChart } = getPaneLtpInfo(pane);
+
+  if (!isBoxChart) {
+    pane.mainSeries.applyOptions({
+      priceLineVisible: showPriceLine,
+      priceLineColor: color,
+      priceLineWidth: 1,
+      priceLineStyle: dashedStyle,
+    });
+    return;
+  }
+
+  pane.mainSeries.applyOptions({ priceLineVisible: false });
+  if (showPriceLine && Number.isFinite(price)) {
+    pane.ltpPriceLine = pane.mainSeries.createPriceLine({
+      price,
+      color,
+      lineWidth: 1,
+      lineStyle: dashedStyle,
+      axisLabelVisible: showPriceScale,
+      title: '',
+    });
+  }
+}
+
 function getSeriesStyleOptionsForPane(pane, isBoxChart) {
   const appCfg = state.appearance || DEFAULT_APPEARANCE;
   const upCol = appCfg.upColor || '#06b6d4';
   const downCol = appCfg.downColor || '#ea580c';
   const isArea = pane.chartType === 'area_line';
   const isBar = pane.chartType === 'ohlc_bars';
-  const isPnF = pane.chartType === 'point_and_figure';
   const showPriceLine = Boolean(appCfg.showPriceLine);
+  const dashedStyle = window.LightweightCharts?.LineStyle?.Dashed ?? 2;
+  const { color: ltpColor } = getPaneLtpInfo(pane);
+
+  const autoscaleInfoProvider = (original) => {
+    const res = original();
+    const z = pane?.yZoomFactor || 1;
+    if (!res || !res.priceRange || !Number.isFinite(z) || Math.abs(z - 1) <= 0.002) {
+      return res;
+    }
+    const { minValue, maxValue } = res.priceRange;
+    const mid = (minValue + maxValue) / 2;
+    const half = Math.max(1e-9, (maxValue - minValue) / 2) / z;
+    return {
+      ...res,
+      priceRange: {
+        minValue: mid - half,
+        maxValue: mid + half,
+      },
+    };
+  };
 
   if (isArea) {
     return {
+      priceScaleId: 'right',
       lineColor: upCol,
       topColor: hexToRgba(upCol, 0.36),
       bottomColor: hexToRgba(upCol, 0.02),
       lineWidth: 2,
       priceLineVisible: showPriceLine,
+      priceLineColor: ltpColor,
+      priceLineWidth: 1,
+      priceLineStyle: dashedStyle,
       lastValueVisible: true,
+      autoscaleInfoProvider,
     };
   }
 
   if (isBar) {
     return {
+      priceScaleId: 'right',
       upColor: upCol,
       downColor: downCol,
       thinBars: false,
       openVisible: true,
       priceLineVisible: showPriceLine,
+      priceLineColor: ltpColor,
+      priceLineWidth: 1,
+      priceLineStyle: dashedStyle,
       lastValueVisible: true,
+      autoscaleInfoProvider,
     };
   }
 
@@ -1498,6 +1829,7 @@ function getSeriesStyleOptionsForPane(pane, isBoxChart) {
 
   if (isCustomCandleStyle) {
     return {
+      priceScaleId: 'right',
       upColor: 'rgba(0,0,0,0)',
       downColor: 'rgba(0,0,0,0)',
       borderVisible: false,
@@ -1506,8 +1838,12 @@ function getSeriesStyleOptionsForPane(pane, isBoxChart) {
       wickVisible: false,
       wickUpColor: 'rgba(0,0,0,0)',
       wickDownColor: 'rgba(0,0,0,0)',
-      priceLineVisible: showPriceLine,
+      priceLineVisible: !isBoxChart && showPriceLine,
+      priceLineColor: ltpColor,
+      priceLineWidth: 1,
+      priceLineStyle: dashedStyle,
       lastValueVisible: !isBoxChart,
+      autoscaleInfoProvider,
     };
   }
 
@@ -1524,6 +1860,7 @@ function getSeriesStyleOptionsForPane(pane, isBoxChart) {
   const downOutline = themeMeta?.isDark && isNearBlack(downCol) ? '#94a3b8' : downCol;
 
   return {
+    priceScaleId: 'right',
     upColor: appCfg.hollowUp ? 'rgba(0,0,0,0)' : upCol,
     downColor: downCol,
     borderVisible: showBorders || (themeMeta?.isDark && isNearBlack(upCol)),
@@ -1532,8 +1869,12 @@ function getSeriesStyleOptionsForPane(pane, isBoxChart) {
     wickVisible: showWicks,
     wickUpColor: upOutline,
     wickDownColor: downOutline,
-    priceLineVisible: showPriceLine,
+    priceLineVisible: !isBoxChart && showPriceLine,
+    priceLineColor: ltpColor,
+    priceLineWidth: 1,
+    priceLineStyle: dashedStyle,
     lastValueVisible: !isBoxChart,
+    autoscaleInfoProvider,
   };
 }
 
@@ -1685,6 +2026,7 @@ function syncSessionOverlayPrimitiveForPane(pane) {
 function applyAppearance(partial = {}, { rerenderSeries = false } = {}) {
   const prevIndicatorStyle = state.appearance?.indicatorStyle;
   const prevRenderMode = normalizeRenderMode(state.appearance?.renderMode);
+  const prevPriceScale = state.appearance?.showPriceScale !== false;
   const next = { ...state.appearance, ...partial };
   next.renderMode = normalizeRenderMode(next.renderMode);
   state.appearance = next;
@@ -1725,11 +2067,35 @@ function applyAppearance(partial = {}, { rerenderSeries = false } = {}) {
   }
 
   const renderModeChanged = prevRenderMode !== next.renderMode;
+  const priceScaleChanged = prevPriceScale !== (next.showPriceScale !== false);
   const nextProfile = resolveRenderProfile(next);
+  const restoredRanges = [];
 
   for (const pane of getVisiblePanes()) {
+    const savedRange =
+      priceScaleChanged && pane.chart ? pane.chart.timeScale().getVisibleLogicalRange() : null;
+    if (savedRange) {
+      restoredRanges.push({ pane, savedRange });
+    }
+    if (priceScaleChanged && next.showPriceScale !== false) {
+      pane.yZoomFactor = 1;
+      if (pane.chart) pane.chart.__devanshYZoomFactor = 1;
+    }
+    pane.syncYZoomVisibility?.();
+
     if (pane.chart) {
-      pane.chart.applyOptions(buildChartOptionsFromAppearance(pane));
+      const mainThemeOpts = buildChartOptionsFromAppearance(pane);
+      const scaleOpts = {
+        ...mainThemeOpts.rightPriceScale,
+        minimumWidth: mainThemeOpts.rightPriceScale.visible ? 68 : 0,
+      };
+      if (priceScaleChanged && next.showPriceScale !== false) {
+        scaleOpts.scaleMargins = { top: 0.14, bottom: 0.12 };
+      }
+      pane.chart.applyOptions({
+        ...mainThemeOpts,
+        rightPriceScale: scaleOpts,
+      });
     }
     if (pane.subPanes && pane.subPanes.size > 0) {
       const subThemeOpts = buildChartOptionsFromAppearance(pane);
@@ -1737,7 +2103,10 @@ function applyAppearance(partial = {}, { rerenderSeries = false } = {}) {
         sp?.chart?.applyOptions({
           ...subThemeOpts,
           watermark: { visible: false },
-          rightPriceScale: { ...subThemeOpts.rightPriceScale, minimumWidth: 68 },
+          rightPriceScale: {
+            ...subThemeOpts.rightPriceScale,
+            minimumWidth: subThemeOpts.rightPriceScale.visible ? 68 : 0,
+          },
         });
       }
     }
@@ -1759,6 +2128,7 @@ function applyAppearance(partial = {}, { rerenderSeries = false } = {}) {
         syncCandleStylePrimitiveForPane(pane);
       }
       syncSessionOverlayPrimitiveForPane(pane);
+      syncPaneLtpPriceLine(pane);
       if (pane.chart) pane.chart.applyOptions({});
     }
 
@@ -1771,8 +2141,17 @@ function applyAppearance(partial = {}, { rerenderSeries = false } = {}) {
     }
   }
 
-  if (renderModeChanged) {
-    requestAnimationFrame(() => resizeAllVisibleCharts());
+  if (renderModeChanged || priceScaleChanged) {
+    requestAnimationFrame(() => {
+      resizeAllVisibleCharts();
+      for (const { pane, savedRange } of restoredRanges) {
+        try {
+          pane.chart?.timeScale().setVisibleLogicalRange(savedRange);
+        } catch {
+          // Ignore
+        }
+      }
+    });
   }
 
   drawingManager?.refresh();
@@ -2278,6 +2657,7 @@ async function renderPaneChartSeries(pane) {
     }
     pane.chart.removeSeries(pane.mainSeries);
     pane.mainSeries = null;
+    pane.ltpPriceLine = null;
   }
   if (pane.volumeSeries) {
     pane.chart.removeSeries(pane.volumeSeries);
@@ -2337,18 +2717,7 @@ async function renderPaneChartSeries(pane) {
   if (pane.index === 0) drawingManager?.attachPrimitive();
   if (pane.index === activePaneIndex) replayController?.attachCutPrimitive();
 
-  if (isBoxChart && appCfg.showPriceLine && pane.rawCandles.length > 0) {
-    const liveClose = pane.meta.regularMarketPrice || pane.rawCandles.at(-1).close;
-    const prevClose = pane.meta.previousClose || liveClose;
-    pane.mainSeries.createPriceLine({
-      price: liveClose,
-      color: liveClose >= prevClose ? upCol : downCol,
-      lineWidth: 1,
-      lineStyle: window.LightweightCharts.LineStyle.Dashed,
-      axisLabelVisible: true,
-      title: '',
-    });
-  }
+  syncPaneLtpPriceLine(pane);
 
   if (!hideBottomVolume && appCfg.showVolume) {
     const hasVolume = pane.renderedBars.some((b) => b.volume > 0);
@@ -2401,6 +2770,7 @@ async function updatePaneReplayFrame(pane, replayIdx) {
   pane.mainSeries.setData(buildSeriesDataForPane(pane, null));
   syncCandleStylePrimitiveForPane(pane);
   syncSessionOverlayPrimitiveForPane(pane);
+  syncPaneLtpPriceLine(pane);
 
   if (pane.volumeSeries) {
     const appCfg = state.appearance || DEFAULT_APPEARANCE;
@@ -2471,6 +2841,7 @@ function startLivePolling() {
         pane.mainSeries.setData(buildSeriesDataForPane(pane, null));
         syncCandleStylePrimitiveForPane(pane);
         syncSessionOverlayPrimitiveForPane(pane);
+        syncPaneLtpPriceLine(pane);
 
         if (pane.volumeSeries) {
           const appCfg = state.appearance || DEFAULT_APPEARANCE;
@@ -2565,7 +2936,13 @@ function setupEventListeners() {
     ui.openSettingsModal(getActiveSettingsSnapshot(), 'alerts');
   });
 
-  document.getElementById('btn-chart-settings').addEventListener('click', () => {
+  document.getElementById('btn-chart-settings')?.addEventListener('click', () => {
+    ui.openSettingsModal(getActiveSettingsSnapshot());
+  });
+
+  document.getElementById('btn-legend-settings')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setActivePane(0);
     ui.openSettingsModal(getActiveSettingsSnapshot());
   });
 
@@ -2583,6 +2960,13 @@ function setupEventListeners() {
   document.getElementById('btn-fit-chart').addEventListener('click', () => {
     getActivePane()?.chart?.timeScale().fitContent();
   });
+
+  document.getElementById('btn-chart-nav-live')?.addEventListener('click', () => {
+    const pane = getActivePane();
+    if (!pane?.chart) return;
+    pane.chart.timeScale().scrollToRealTime();
+  });
+
 
   document.getElementById('btn-refresh').addEventListener('click', () => {
     state.mtfCandlesCache.clear();
@@ -2676,7 +3060,7 @@ function setupEventListeners() {
   });
 
   document.getElementById('btn-appearance')?.addEventListener('click', () => {
-    ui.openAppearanceModal?.();
+    ui.openSettingsModal(getActiveSettingsSnapshot(), 'themes');
   });
 
   document.getElementById('btn-fullscreen')?.addEventListener('click', () => {
@@ -2686,6 +3070,23 @@ function setupEventListeners() {
   document.getElementById('btn-exit-fullscreen')?.addEventListener('click', () => {
     setFullscreen(false);
   });
+
+  document.getElementById('btn-rotate-screen')?.addEventListener('click', () => {
+    const appShell = document.getElementById('app');
+    const isRotated = appShell.classList.toggle('is-rotated');
+    try {
+      if (screen.orientation) {
+        if (isRotated && typeof screen.orientation.lock === 'function') {
+          screen.orientation.lock('landscape').catch(() => {});
+        } else if (!isRotated && typeof screen.orientation.unlock === 'function') {
+          screen.orientation.unlock();
+        }
+      }
+    } catch (err) {
+      // ignore
+    }
+  });
+
 
   document.addEventListener('fullscreenchange', () => {
     if (!document.fullscreenElement && state.isFullscreen) {
@@ -2702,20 +3103,6 @@ function setupEventListeners() {
     } else if (e.key === 'Escape' && state.isFullscreen) {
       setFullscreen(false);
     }
-  });
-
-  // Mobile thumb-zone bottom dock actions
-  document.getElementById('mob-btn-search')?.addEventListener('click', () => {
-    ui.openSearchModal();
-  });
-  document.getElementById('mob-btn-indicators')?.addEventListener('click', () => {
-    ui.openIndicatorsModal(state.activeIndicators);
-  });
-  document.getElementById('mob-btn-settings')?.addEventListener('click', () => {
-    ui.openSettingsModal(getActiveSettingsSnapshot());
-  });
-  document.getElementById('mob-btn-appearance')?.addEventListener('click', () => {
-    ui.openAppearanceModal?.();
   });
 }
 

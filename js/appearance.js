@@ -458,8 +458,9 @@ export const DEFAULT_APPEARANCE = {
   gridStyle: 'dotted',             // 'solid' | 'dashed' | 'dotted'
   crosshairStyle: 'dashed',        // 'dashed' | 'dotted' | 'solid' | 'none'
   crosshairMagnet: false,
-  showWatermark: true,
+  showWatermark: false,
   showPriceLine: true,
+  showPriceScale: true,
   showVolume: true,
   legendStyle: 'ultra_mini',
   chartBgGlow: true,

@@ -84,8 +84,10 @@ export const ICONS = {
   // Indicators: TradingView-style fx + pulse node
   indicators: `<svg width="17" height="17" ${SVG_BASE}><path d="M10.5 4.8c-1.5 0-2.3 1-2.6 2.6L6.2 17.2c-.3 1.4-1 2.2-2.4 2.2"/><path d="M4.2 11h5.2"/><path d="m13 10.8 6.5 7.2"/><path d="m19.5 10.8-6.5 7.2"/><circle cx="19.2" cy="5.2" r="1.4" fill="currentColor" stroke="none"/></svg>`,
 
-  // Settings: Precision machined 6-lobe hex-nut gear
-  settings: `<svg width="16" height="16" ${SVG_BASE}><circle class="ico-duo" cx="12" cy="12" r="3.2" fill="currentColor" fill-opacity="0.18"/><path d="M12.22 2.2h-.44a2 2 0 0 0-1.96 1.62l-.18.92a1.9 1.9 0 0 1-1.08 1.37l-.84.38a2 2 0 0 1-1.96-.15l-.76-.54a2 2 0 0 0-2.55.22l-.32.32a2 2 0 0 0-.22 2.55l.54.76a1.9 1.9 0 0 1 .15 1.96l-.38.84a1.9 1.9 0 0 1-1.37 1.08l-.92.18A2 2 0 0 0 2.2 11.78v.44a2 2 0 0 0 1.62 1.96l.92.18a1.9 1.9 0 0 1 1.37 1.08l.38.84a1.9 1.9 0 0 1-.15 1.96l-.54.76a2 2 0 0 0 .22 2.55l.32.32a2 2 0 0 0 2.55.22l.76-.54a1.9 1.9 0 0 1 1.96-.15l.84.38a1.9 1.9 0 0 1 1.08 1.37l.18.92a2 2 0 0 0 1.96 1.62h.44a2 2 0 0 0 1.96-1.62l.18-.92a1.9 1.9 0 0 1 1.08-1.37l.84-.38a1.9 1.9 0 0 1 1.96.15l.76.54a2 2 0 0 0 2.55-.22l.32-.32a2 2 0 0 0 .22-2.55l-.54-.76a1.9 1.9 0 0 1-.15-1.96l.38-.84a1.9 1.9 0 0 1 1.37-1.08l.92-.18a2 2 0 0 0 1.62-1.96v-.44a2 2 0 0 0-1.62-1.96l-.92-.18a1.9 1.9 0 0 1-1.37-1.08l-.38-.84a1.9 1.9 0 0 1 .15-1.96l.54-.76a2 2 0 0 0-.22-2.55l-.32-.32a2 2 0 0 0-2.55-.22l-.76.54a1.9 1.9 0 0 1-1.96.15l-.84-.38a1.9 1.9 0 0 1-1.08-1.37l-.18-.92A2 2 0 0 0 12.22 2.2Z"/></svg>`,
+  // Settings: Clean standard gear icon
+  settings: `<svg width="16" height="16" ${SVG_BASE}><circle cx="12" cy="12" r="3" fill="currentColor" fill-opacity="0.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06-.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`,
+  forward: `<svg width="15" height="15" ${SVG_BASE}><path d="m5 18 6-6-6-6"/><path d="m13 18 6-6-6-6"/></svg>`,
+
 
   // Sliders: 3-band precision equalizer
   sliders: `<svg width="16" height="16" ${SVG_BASE}><path d="M4 6.5h16"/><path d="M4 12h16"/><path d="M4 17.5h16"/><circle class="ico-duo" cx="9" cy="6.5" r="2.2" fill="currentColor"/><circle class="ico-duo" cx="15.5" cy="12" r="2.2" fill="currentColor"/><circle class="ico-duo" cx="10" cy="17.5" r="2.2" fill="currentColor"/></svg>`,
@@ -126,6 +128,8 @@ export const ICONS = {
   // Fullscreen / Exit
   fullscreen: `<svg width="16" height="16" ${SVG_BASE}><path d="M8.5 3.8H5.2A1.7 1.7 0 0 0 3.5 5.5v3.3M15.5 3.8h3.3a1.7 1.7 0 0 1 1.7 1.7v3.3M20.5 15.2v3.3a1.7 1.7 0 0 1-1.7 1.7h-3.3M3.5 15.2v3.3a1.7 1.7 0 0 0 1.7 1.7h3.3"/></svg>`,
   fullscreenExit: `<svg width="16" height="16" ${SVG_BASE}><path d="M4 14.5h4.5V19M19.5 9.5H15V5M15 19v-4.5h4.5M8.5 5v4.5H4"/></svg>`,
+  rotate: `<svg width="16" height="16" ${SVG_BASE}><path d="M21.5 12a9.5 9.5 0 1 1-3.5-7.4"/><path d="M21.5 4.5v5h-5"/></svg>`,
+
 
   // Theme Palette: Refined paint/studio wheel
   palette: `<svg width="16" height="16" ${SVG_BASE}><path class="ico-duo" d="M12 2.8a9.2 9.2 0 1 0 0 18.4c1.1 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.4-1.2-.3-.4-.4-.8-.4-1.3 0-1 .8-1.7 1.8-1.7h2c2.5 0 4.4-2 4.4-4.5 0-4.6-4.1-8-9.2-8Z" fill="currentColor" fill-opacity="0.14"/><circle cx="7.5" cy="10.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="10.2" cy="6.8" r="1.2" fill="currentColor" stroke="none"/><circle cx="14.6" cy="7.2" r="1.2" fill="currentColor" stroke="none"/><circle cx="17" cy="11" r="1.2" fill="currentColor" stroke="none"/></svg>`,

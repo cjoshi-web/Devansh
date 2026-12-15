@@ -28,7 +28,6 @@ import { keepItSimpleOldIndicator } from './keepItSimpleOld.js';
 import { rsi50StepLineIndicator } from './rsi50StepLine.js';
 import { smoothingSupertrendIndicator } from './smoothingSupertrend.js';
 import { swingHighwayIndicator } from './swingHighway.js';
-import { renkoTimeBoxIndicator } from './renkoTimeBox.js';
 import { levelsIndicator } from './levels.js';
 import { highLowIndicator } from './highLow.js';
 import { cprIndicator } from './cpr.js';
@@ -52,7 +51,6 @@ export const AVAILABLE_INDICATORS = [
   obvIndicator,
   highLowIndicator,
   levelsIndicator,
-  renkoTimeBoxIndicator,
   eliteShikharIndicator,
   swingHighwayIndicator,
   rsi50StepLineIndicator,
@@ -3315,6 +3313,7 @@ export class IndicatorManager {
         }
         if (cleanData.length === 0) continue;
         const lineSeries = chart.addLineSeries({
+          priceScaleId: 'right',
           color: line.color,
           lineWidth: effectiveStyle === 'minimal_hairline' ? 1 : (line.lineWidth || 2),
           lineType: line.lineType ?? 0,
@@ -3322,6 +3321,12 @@ export class IndicatorManager {
           priceLineVisible: false,
           lastValueVisible: false,
           crosshairMarkerVisible: false,
+          autoscaleInfoProvider: (original) => {
+            if (chart.__devanshYZoomFactor && chart.__devanshYZoomFactor > 1.002) {
+              return null;
+            }
+            return original();
+          },
         });
         lineSeries.setData(cleanData);
         this.seriesRefs.push(lineSeries);
