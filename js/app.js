@@ -1682,6 +1682,92 @@ function initPaneChart(pane) {
     { passive: false, capture: true }
   );
 
+  // In rotated CSS orientation, map physical left-right (dx) to time and up-down (dy) to price
+  let rotTouchLastX = 0;
+  let rotTouchLastY = 0;
+  let rotPinchDist = 0;
+
+  container.addEventListener(
+    'touchstart',
+    (e) => {
+      if (!document.getElementById('app')?.classList.contains('is-rotated')) return;
+      if (e.touches.length === 1) {
+        rotTouchLastX = e.touches[0].clientX;
+        rotTouchLastY = e.touches[0].clientY;
+      } else if (e.touches.length === 2) {
+        rotPinchDist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+      }
+    },
+    { passive: true, capture: true }
+  );
+
+  container.addEventListener(
+    'touchmove',
+    (e) => {
+      if (!document.getElementById('app')?.classList.contains('is-rotated')) return;
+      if (!pane.chart) return;
+
+      if (e.touches.length === 1) {
+        const curX = e.touches[0].clientX;
+        const curY = e.touches[0].clientY;
+        const dx = curX - rotTouchLastX;
+        const dy = curY - rotTouchLastY;
+        rotTouchLastX = curX;
+        rotTouchLastY = curY;
+
+        // Up-Down (dy): moves Time scale
+        if (Math.abs(dy) > 0.5) {
+          const timeScale = pane.chart.timeScale();
+          const vr = timeScale.getVisibleLogicalRange();
+          if (vr) {
+            const barSpacing = timeScale.options().barSpacing || 6;
+            const barShift = (-dy / barSpacing) * 0.9;
+            timeScale.setVisibleLogicalRange({
+              from: vr.from + barShift,
+              to: vr.to + barShift,
+            });
+          }
+        }
+
+        // Left-Right (dx): moves Price scale
+        if (Math.abs(dx) > 0.5) {
+          const zoomDelta = -dx * 0.005;
+          scheduleImmediateZoom((pane.yZoomFactor || 1) * Math.exp(zoomDelta));
+        }
+
+        if (e.cancelable) e.preventDefault();
+        e.stopPropagation();
+      } else if (e.touches.length === 2) {
+        const dist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        if (rotPinchDist > 0 && Math.abs(dist - rotPinchDist) > 2) {
+          const ratio = dist / rotPinchDist;
+          rotPinchDist = dist;
+          const timeScale = pane.chart.timeScale();
+          const vr = timeScale.getVisibleLogicalRange();
+          if (vr) {
+            const span = vr.to - vr.from;
+            const newSpan = Math.max(10, span / ratio);
+            const center = (vr.from + vr.to) / 2;
+            timeScale.setVisibleLogicalRange({
+              from: center - newSpan / 2,
+              to: center + newSpan / 2,
+            });
+          }
+          if (e.cancelable) e.preventDefault();
+          e.stopPropagation();
+        }
+      }
+    },
+    { passive: false, capture: true }
+  );
+
+
   pane.resizeObserver = new ResizeObserver(() => {
     if (!pane.chart || !pane.containerEl) return;
     if (pane.containerEl.clientWidth > 0 && pane.containerEl.clientHeight > 0) {
@@ -3068,7 +3154,15 @@ function setupEventListeners() {
   });
 
   document.getElementById('btn-exit-fullscreen')?.addEventListener('click', () => {
+    const appShell = document.getElementById('app');
+    appShell?.classList.remove('is-rotated');
+    try {
+      if (screen.orientation && typeof screen.orientation.unlock === 'function') {
+        screen.orientation.unlock();
+      }
+    } catch {}
     setFullscreen(false);
+    requestAnimationFrame(() => resizeAllVisibleCharts());
   });
 
   document.getElementById('btn-rotate-screen')?.addEventListener('click', () => {
@@ -3085,12 +3179,20 @@ function setupEventListeners() {
     } catch (err) {
       // ignore
     }
+    requestAnimationFrame(() => resizeAllVisibleCharts());
+    setTimeout(resizeAllVisibleCharts, 120);
   });
-
 
   document.addEventListener('fullscreenchange', () => {
     if (!document.fullscreenElement && state.isFullscreen) {
+      document.getElementById('app')?.classList.remove('is-rotated');
+      try {
+        if (screen.orientation && typeof screen.orientation.unlock === 'function') {
+          screen.orientation.unlock();
+        }
+      } catch {}
       setFullscreen(false);
+      requestAnimationFrame(() => resizeAllVisibleCharts());
     }
   });
 
