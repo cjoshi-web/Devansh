@@ -1,0 +1,404 @@
+/* ==========================================================================
+   MTF Renko Matrix & Brick Progress HUD
+   ========================================================================== */
+
+.renko-matrix {
+  position: absolute;
+  top: 10px;
+  right: 78px;
+  z-index: 12;
+  width: 252px;
+  border: 1px solid var(--tv-border);
+  border-radius: 12px;
+  background-color: var(--tv-legend-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: var(--tv-shadow), inset 0 1px 0 var(--tv-specular);
+  max-height: calc(100% - 24px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  pointer-events: auto;
+  font-family: var(--tv-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.renko-matrix-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--tv-border);
+  background-color: var(--tv-surface-hover);
+  font-family: var(--tv-font);
+}
+
+.renko-matrix-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--tv-text);
+  white-space: nowrap;
+}
+
+.renko-matrix-score {
+  font-family: var(--tv-mono);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.renko-matrix-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--tv-text-muted);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.renko-matrix-toggle:hover {
+  background-color: var(--tv-border);
+  color: var(--tv-text);
+}
+
+.renko-matrix-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.renko-matrix-table th {
+  padding: 5px 10px 3px;
+  font-family: var(--tv-font);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--tv-text-muted);
+  text-align: left;
+  border-bottom: 1px solid var(--tv-border);
+}
+
+.renko-matrix-table th:last-child,
+.renko-matrix-table td:last-child {
+  text-align: right;
+}
+
+.renko-matrix-table td {
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--tv-border);
+  color: var(--tv-text);
+}
+
+.renko-matrix-prog {
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.renko-matrix-prog-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--tv-text-muted);
+}
+
+.renko-matrix-prog-row strong {
+  color: var(--tv-text);
+  font-weight: 600;
+}
+
+.renko-matrix-bar-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background-color: var(--tv-border);
+  overflow: hidden;
+}
+
+.renko-matrix-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.2s var(--tv-ease);
+}
+
+.renko-matrix-bar-fill.bull {
+  background-color: var(--tv-up);
+}
+
+.renko-matrix-bar-fill.bear {
+  background-color: var(--tv-down);
+}
+
+.renko-matrix-levels {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10.5px;
+  padding-top: 3px;
+  border-top: 1px solid var(--tv-border);
+}
+
+/* ==========================================================================
+   Swing Highway Multi-Timeframe RSI Scanner HUD
+   ========================================================================== */
+
+.swing-highway-hud {
+  position: absolute;
+  bottom: 32px;
+  right: 78px;
+  z-index: 12;
+  width: 256px;
+  border: 1px solid var(--tv-border);
+  border-radius: 12px;
+  background-color: var(--tv-legend-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: var(--tv-shadow), inset 0 1px 0 var(--tv-specular);
+  overflow: hidden;
+  pointer-events: auto;
+  font-family: var(--tv-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.swing-highway-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--tv-border);
+  background-color: var(--tv-surface-hover);
+  font-family: var(--tv-font);
+}
+
+.swing-highway-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--tv-text);
+  white-space: nowrap;
+}
+
+.swing-highway-badge {
+  font-family: var(--tv-mono);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.swing-highway-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--tv-text-muted);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.swing-highway-toggle:hover {
+  background-color: var(--tv-border);
+  color: var(--tv-text);
+}
+
+.swing-highway-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.swing-highway-table th {
+  padding: 5px 9px 3px;
+  font-family: var(--tv-font);
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--tv-text-muted);
+  text-align: left;
+  border-bottom: 1px solid var(--tv-border);
+}
+
+.swing-highway-table th:last-child,
+.swing-highway-table td:last-child {
+  text-align: right;
+}
+
+.swing-highway-table td {
+  padding: 5px 9px;
+  border-bottom: 1px solid var(--tv-border);
+  color: var(--tv-text);
+  font-weight: 600;
+}
+
+.swing-highway-tf-code {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--tv-text-muted);
+}
+
+.swing-highway-foot {
+  padding: 6px 10px;
+  font-family: var(--tv-font);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-align: center;
+}
+
+.swing-highway-foot.is-pass {
+  color: var(--tv-up);
+  background-color: rgba(16, 185, 129, 0.12);
+}
+
+.swing-highway-foot.is-wait {
+  color: var(--tv-text-muted);
+}
+
+/* ==========================================================================
+   Red Bar Bias Multi-Timeframe Scanner HUD
+   ========================================================================== */
+
+.red-bar-bias-hud {
+  position: absolute;
+  top: 10px;
+  right: 78px;
+  z-index: 12;
+  width: 268px;
+  border: 1px solid var(--tv-border);
+  border-radius: 12px;
+  background-color: var(--tv-legend-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: var(--tv-shadow), inset 0 1px 0 var(--tv-specular);
+  overflow: hidden;
+  pointer-events: auto;
+  font-family: var(--tv-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.red-bar-bias-hud.has-matrix {
+  right: 342px;
+}
+
+.red-bar-bias-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--tv-border);
+  background-color: var(--tv-surface-hover);
+  font-family: var(--tv-font);
+}
+
+.red-bar-bias-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--tv-text);
+  white-space: nowrap;
+}
+
+.red-bar-bias-badge {
+  font-family: var(--tv-mono);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.red-bar-bias-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--tv-text-muted);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.red-bar-bias-toggle:hover {
+  background-color: var(--tv-border);
+  color: var(--tv-text);
+}
+
+.red-bar-bias-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.red-bar-bias-table th {
+  padding: 5px 8px 3px;
+  font-family: var(--tv-font);
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--tv-text-muted);
+  text-align: left;
+  border-bottom: 1px solid var(--tv-border);
+}
+
+.red-bar-bias-table th:nth-child(2),
+.red-bar-bias-table td:nth-child(2),
+.red-bar-bias-table th:nth-child(3),
+.red-bar-bias-table td:nth-child(3),
+.red-bar-bias-table th:last-child,
+.red-bar-bias-table td:last-child {
+  text-align: right;
+}
+
+.red-bar-bias-table td {
+  padding: 4.5px 8px;
+  border-bottom: 1px solid var(--tv-border);
+  color: var(--tv-text);
+  font-weight: 600;
+}
+
+.red-bar-wait {
+  color: var(--tv-text-muted);
+}
+
+.red-bar-bias-foot {
+  padding: 6px 10px;
+  font-family: var(--tv-font);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-align: center;
+}
+
+.red-bar-bias-foot.is-bull {
+  color: var(--tv-up);
+  background-color: rgba(16, 185, 129, 0.12);
+}
+
+.red-bar-bias-foot.is-bear {
+  color: var(--tv-down);
+  background-color: rgba(239, 68, 68, 0.12);
+}
+
+.red-bar-bias-foot.is-wait {
+  color: var(--tv-text-muted);
+}
+

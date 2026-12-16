@@ -1,5 +1,5 @@
 // Devansh PWA Service Worker
-const CACHE_NAME = 'devansh-cache-v12';
+const CACHE_NAME = 'devansh-cache-v13';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -43,9 +43,7 @@ self.addEventListener('fetch', (event) => {
     event.request.mode === 'navigate' ||
     url.pathname === '/' ||
     url.pathname.startsWith('/api/') ||
-    url.pathname.startsWith('/js/') ||
-    url.pathname.startsWith('/css/') ||
-    url.pathname.startsWith('/indicators/') ||
+    url.pathname.startsWith('/src/') ||
     url.pathname.endsWith('.html') ||
     url.pathname.endsWith('.js') ||
     url.pathname.endsWith('.css');

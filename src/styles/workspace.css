@@ -1,0 +1,581 @@
+/* ==========================================================================
+   Workspace Frame: Slim App Rail (Desktop) + Chart Stage
+   ========================================================================== */
+
+.workspace-frame {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  position: relative;
+  overflow: hidden;
+}
+
+.app-rail {
+  width: 48px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px 6px;
+  gap: 5px;
+  background-color: var(--tv-surface-elevated);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-right: 1px solid var(--tv-border);
+  z-index: 18;
+}
+
+.rail-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--tv-text-muted);
+  cursor: pointer;
+  transition:
+    transform 150ms var(--tv-ease),
+    background-color 150ms ease,
+    color 150ms ease,
+    border-color 150ms ease;
+}
+
+.rail-btn:hover {
+  background-color: var(--tv-surface-hover);
+  color: var(--tv-text);
+  transform: translateY(-1px);
+}
+
+.rail-btn:active {
+  transform: scale(0.94);
+}
+
+.rail-btn.active {
+  background-color: var(--tv-surface-active);
+  border-color: rgba(41, 98, 255, 0.28);
+  color: var(--tv-accent);
+}
+
+.rail-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rail-divider {
+  width: 22px;
+  height: 1px;
+  background-color: var(--tv-border);
+  margin: 3px 0;
+}
+
+.rail-spacer {
+  flex: 1;
+}
+
+/* ==========================================================================
+   Chart Stage & Frosted Top-Left Floating Legend
+   ========================================================================== */
+
+.chart-stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background-color: var(--tv-bg);
+  background-image: radial-gradient(
+    ellipse 62% 45% at 15% 0%,
+    var(--tv-accent-glow) 0%,
+    transparent 65%
+  );
+  animation: stageFadeIn 200ms var(--tv-ease);
+}
+
+.chart-stage.no-bg-glow {
+  background-image: none;
+}
+
+.chart-container {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+}
+
+.alt-chart-host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 3;
+}
+
+.alt-chart-inner {
+  width: 100%;
+  height: 100%;
+}
+
+/* Hide TradingView attribution logo */
+.chart-container a[href*="tradingview"],
+.chart-container div[style*="position: absolute"][style*="bottom"] {
+  display: none !important;
+}
+
+.chart-legend {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-width: calc(100% - 92px);
+  padding: 2px 4px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background-color: transparent;
+  pointer-events: none;
+  transition: opacity 150ms ease, background-color 180ms ease, border-color 180ms ease;
+}
+
+/* Glass Bar Style (optional in Appearance Studio) */
+.chart-legend.legend-glass {
+  padding: 7px 12px;
+  border-color: var(--tv-border);
+  background-color: var(--tv-legend-bg);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 6px 24px rgba(15, 23, 42, 0.08), inset 0 1px 0 var(--tv-specular);
+}
+
+/* Minimal Floating (Default — Zero clunky card box over chart) */
+.chart-legend.legend-minimal {
+  padding: 2px 4px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.chart-legend.legend-minimal .legend-header-row,
+.chart-legend.legend-minimal .legend-ohlc-row {
+  text-shadow: 0 1px 4px var(--tv-bg), 0 0 8px var(--tv-bg);
+}
+
+/* Ultra Compact Style */
+.chart-legend.legend-compact {
+  padding: 2px 4px;
+  gap: 3px;
+}
+
+.chart-legend.legend-compact .legend-ohlc-row {
+  display: none;
+}
+
+/* 4. Cyber HUD Legend */
+.chart-legend.legend-cyber_hud {
+  padding: 8px 13px;
+  border: 1px solid var(--tv-accent);
+  border-left: 3.5px solid var(--tv-accent);
+  border-radius: 6px;
+  background-color: var(--tv-legend-bg);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 0 18px var(--tv-accent-glow);
+}
+
+/* 5. Capsule Pill Legend */
+.chart-legend.legend-pill_bar {
+  padding: 7px 15px;
+  border: 1px solid var(--tv-border-strong);
+  border-radius: 20px;
+  background-color: var(--tv-legend-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.1), inset 0 1px 0 var(--tv-specular);
+}
+
+/* 6. Bento Card Legend */
+.chart-legend.legend-bento_tile {
+  padding: 9px 13px;
+  border: 1px solid var(--tv-border);
+  border-radius: 14px;
+  background: linear-gradient(180deg, var(--tv-surface) 0%, var(--tv-legend-bg) 100%);
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.14);
+}
+
+/* 7. Editorial Strip Legend */
+.chart-legend.legend-editorial_strip {
+  padding: 7px 12px;
+  border-top: 2px solid var(--tv-text);
+  border-bottom: 1px solid var(--tv-border-strong);
+  border-left: none;
+  border-right: none;
+  border-radius: 0;
+  background-color: var(--tv-legend-bg);
+}
+.chart-legend.legend-editorial_strip .legend-symbol-name {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 14px;
+}
+
+/* 8. Micro Slim Legend */
+.chart-legend.legend-ultra_mini {
+  padding: 2px 6px;
+  gap: 2px;
+  background: transparent;
+}
+.chart-legend.legend-ultra_mini .legend-ohlc-row,
+.chart-legend.legend-ultra_mini .legend-chart-info-btn {
+  display: none;
+}
+
+.chart-legend.is-collapsed .legend-collapsible {
+  display: none;
+}
+
+.legend-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+}
+
+.legend-symbol-name {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--tv-text);
+}
+
+.legend-meta {
+  font-weight: 500;
+  color: var(--tv-text-muted);
+  font-size: 11.5px;
+}
+
+.legend-sep {
+  color: var(--tv-text-muted);
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.legend-price-wrap {
+  margin-left: 4px;
+  font-family: var(--tv-mono);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.legend-action-btn,
+.legend-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-left: 2px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--tv-text-muted);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: background-color 140ms ease, color 140ms ease, transform 180ms var(--tv-ease);
+}
+
+.legend-action-btn:hover,
+.legend-collapse-btn:hover {
+  background-color: var(--tv-surface-hover);
+  color: var(--tv-text);
+}
+
+.chart-legend.is-collapsed .legend-collapse-btn {
+  transform: rotate(-90deg);
+}
+
+.legend-collapsible {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.legend-chart-info-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px;
+  margin-left: -6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  font-family: var(--tv-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--tv-accent);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  pointer-events: auto;
+  width: fit-content;
+}
+
+.legend-chart-info-btn:hover {
+  background-color: var(--tv-surface-hover);
+}
+
+.legend-ohlc-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--tv-mono);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--tv-text-muted);
+}
+
+.ohlc-item strong {
+  font-weight: 600;
+  margin-left: 3px;
+}
+
+.val-up {
+  color: var(--tv-up);
+}
+
+.val-down {
+  color: var(--tv-down);
+}
+
+.legend-indicators-list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.indicator-legend-row {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 3px 8px 3px 9px;
+  border-radius: 7px;
+  background-color: var(--tv-legend-bg);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--tv-border);
+  font-size: 11.5px;
+  pointer-events: auto;
+  transition: border-color 140ms ease, background-color 140ms ease, transform 140ms ease;
+}
+
+.indicator-legend-row:hover {
+  border-color: var(--tv-border-strong);
+}
+
+.chart-legend.legend-glass .indicator-legend-row {
+  padding: 1px 0;
+  background: transparent;
+  border-color: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.indicator-legend-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--tv-accent);
+  box-shadow: 0 0 6px var(--tv-accent-glow);
+  flex-shrink: 0;
+}
+
+.indicator-legend-dot.is-up {
+  background-color: var(--tv-up);
+  box-shadow: 0 0 6px var(--tv-up);
+}
+
+.indicator-legend-dot.is-down {
+  background-color: var(--tv-down);
+  box-shadow: 0 0 6px var(--tv-down);
+}
+
+.indicator-legend-name {
+  color: var(--tv-text);
+  font-weight: 600;
+}
+
+.indicator-legend-name.clickable {
+  cursor: pointer;
+}
+
+.indicator-legend-name.clickable:hover {
+  color: var(--tv-accent);
+}
+
+.indicator-legend-val {
+  font-family: var(--tv-mono);
+  font-weight: 600;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.indicator-legend-signal {
+  font-family: var(--tv-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background-color: var(--tv-surface-hover);
+}
+
+.indicator-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  opacity: 0.65;
+  transition: opacity 140ms ease;
+}
+
+.indicator-legend-row:hover .indicator-row-actions {
+  opacity: 1;
+}
+
+.legend-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--tv-text-muted);
+  cursor: pointer;
+}
+
+.legend-mini-btn:hover {
+  background-color: var(--tv-surface-hover);
+  color: var(--tv-text);
+}
+
+.legend-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 21px;
+  padding: 0 7px;
+  margin-right: 3px;
+  border-radius: 5px;
+  border: 1px solid var(--tv-border);
+  background: var(--tv-surface-hover);
+  color: var(--tv-text-muted);
+  font-family: var(--tv-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.legend-mode-toggle.is-renko {
+  border-color: rgba(41, 98, 255, 0.45);
+  background: rgba(41, 98, 255, 0.14);
+  color: var(--tv-accent);
+}
+
+.legend-mode-toggle:hover {
+  border-color: var(--tv-border-strong);
+  color: var(--tv-text);
+}
+
+/* ==========================================================================
+   Orbital Loading & Error Overlays
+   ========================================================================== */
+
+.chart-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background-color: var(--tv-legend-bg);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.orbital-loader {
+  position: relative;
+  width: 36px;
+  height: 36px;
+}
+
+.orbital-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid transparent;
+}
+
+.orbital-ring.outer {
+  border-top-color: var(--tv-accent);
+  border-right-color: var(--tv-accent);
+  animation: orbitalSpin 0.85s linear infinite;
+}
+
+.orbital-ring.inner {
+  inset: 6px;
+  border-bottom-color: var(--tv-up);
+  border-left-color: var(--tv-up);
+  animation: orbitalSpin 0.6s linear infinite reverse;
+}
+
+.overlay-text {
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--tv-text-muted);
+}
+
+.error-message {
+  margin: 0;
+  padding: 0 20px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--tv-text);
+}
+
+.primary-btn {
+  min-height: 38px;
+  padding: 8px 18px;
+  border: none;
+  border-radius: 9px;
+  background-color: var(--tv-accent);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 150ms ease, transform 120ms var(--tv-ease);
+}
+
+.primary-btn:hover {
+  background-color: var(--tv-accent-hover);
+}
+
+.primary-btn:active {
+  transform: scale(0.97);
+}
+

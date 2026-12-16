@@ -1,0 +1,506 @@
+/* ==========================================================================
+   Fib Retracement Settings Modal & Quick Triggers
+   ========================================================================== */
+
+.draw-status-settings {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--tv-accent);
+  background: var(--tv-surface-active);
+  color: var(--tv-accent);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: transform 120ms ease, background-color 120ms ease;
+}
+
+.draw-status-settings svg {
+  width: 12px;
+  height: 12px;
+}
+
+.draw-status-settings:hover {
+  transform: translateY(-1px);
+}
+
+.draw-status-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--tv-accent);
+  background: var(--tv-accent);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: transform 120ms ease, filter 120ms ease;
+}
+
+.draw-status-confirm:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+}
+
+.draw-sel-settings-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: inherit;
+  font-size: 11px;
+}
+
+.draw-sel-settings-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+#modal-fib-settings {
+  max-width: 520px;
+}
+
+#fib-settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fib-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.fib-opts-head {
+  margin-top: 4px;
+}
+
+.fib-section-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--tv-text-muted);
+}
+
+.fib-add-btn {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid var(--tv-accent);
+  background: var(--tv-surface-active);
+  color: var(--tv-accent);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fib-add-btn:hover {
+  filter: brightness(1.1);
+}
+
+.fib-levels-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.fib-level-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px;
+  border: 1px solid var(--tv-border);
+  border-radius: 9px;
+  background-color: var(--tv-bg);
+  opacity: 0.68;
+  transition: border-color 120ms ease, opacity 120ms ease, background-color 120ms ease;
+}
+
+.fib-level-row.is-enabled {
+  opacity: 1;
+  border-color: var(--tv-border-strong);
+  background-color: var(--tv-surface);
+}
+
+.fib-check-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.fib-level-check {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--tv-accent);
+  cursor: pointer;
+  margin: 0;
+}
+
+.fib-ratio-input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid var(--tv-border);
+  background-color: var(--tv-bg);
+  color: var(--tv-text);
+  font-family: var(--tv-mono);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.fib-ratio-input:focus {
+  outline: none;
+  border-color: var(--tv-accent);
+}
+
+.fib-color-input {
+  width: 28px;
+  height: 26px;
+  padding: 1px;
+  border: 1px solid var(--tv-border);
+  border-radius: 6px;
+  background-color: var(--tv-surface);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.fib-del-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--tv-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.fib-del-btn:hover {
+  color: var(--tv-down);
+  background-color: rgba(239, 68, 68, 0.14);
+}
+
+.fib-options-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.fib-option-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--tv-border);
+  border-radius: 9px;
+  background-color: var(--tv-bg);
+}
+
+.fib-option-full {
+  grid-column: span 2;
+}
+
+.fib-option-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tv-text);
+}
+
+.fib-range-input {
+  width: 130px;
+  accent-color: var(--tv-accent);
+  cursor: pointer;
+}
+
+@media (max-width: 600px) {
+  .fib-levels-list,
+  .fib-options-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .fib-option-full {
+    grid-column: span 1;
+  }
+}
+
+/* Session Separators & Global Session Zones Settings */
+.session-section-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--tv-border);
+  border-radius: 10px;
+  background-color: var(--tv-surface);
+}
+
+.session-section-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--tv-text-muted);
+}
+
+.session-zone-row {
+  justify-content: space-between;
+}
+
+.session-zone-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.session-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.session-dot-sydney {
+  background-color: #14b8a6;
+  box-shadow: 0 0 8px rgba(20, 184, 166, 0.5);
+}
+
+.session-dot-asia {
+  background-color: #38bdf8;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.5);
+}
+
+.session-dot-hongkong {
+  background-color: #ec4899;
+  box-shadow: 0 0 8px rgba(236, 72, 153, 0.5);
+}
+
+.session-dot-india {
+  background-color: #f97316;
+  box-shadow: 0 0 8px rgba(249, 115, 22, 0.5);
+}
+
+.session-dot-europe {
+  background-color: #6366f1;
+  box-shadow: 0 0 8px rgba(99, 102, 241, 0.5);
+}
+
+.session-dot-london {
+  background-color: #f59e0b;
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.5);
+}
+
+.session-dot-ny {
+  background-color: #a855f7;
+  box-shadow: 0 0 8px rgba(168, 85, 247, 0.5);
+}
+
+.session-dot-overlap {
+  background-color: #22c55e;
+  box-shadow: 0 0 8px rgba(34, 197, 94, 0.5);
+}
+
+.session-zone-hours {
+  font-size: 11px;
+  color: var(--tv-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hovered Candle Points Readout (Green for bullish, Red for bearish) */
+.candle-pts-up {
+  color: #22c55e;
+}
+
+.candle-pts-down {
+  color: #ef4444;
+}
+
+[data-theme="light"] .candle-pts-up,
+[data-theme="zenvest"] .candle-pts-up,
+[data-theme="platinum_slate"] .candle-pts-up,
+[data-theme="ivory_cream"] .candle-pts-up {
+  color: #16a34a;
+}
+
+[data-theme="light"] .candle-pts-down,
+[data-theme="zenvest"] .candle-pts-down,
+[data-theme="platinum_slate"] .candle-pts-down,
+[data-theme="ivory_cream"] .candle-pts-down {
+  color: #dc2626;
+}
+
+.legend-candle-pts {
+  font-family: var(--tv-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.candle-hover-pts {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 18;
+  pointer-events: none;
+  padding: 4px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--tv-border);
+  background-color: var(--tv-legend-bg);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+  font-family: var(--tv-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  will-change: transform;
+}
+
+/* ==========================================================================
+   TradingView-Style Text Note Editor Modal
+   ========================================================================== */
+.modal-text-sheet {
+  max-width: 440px;
+}
+
+.tv-text-editor-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tv-text-size-select {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--tv-border);
+  background-color: var(--tv-bg);
+  color: var(--tv-text);
+  font-family: var(--tv-mono);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tv-text-size-select:focus {
+  outline: none;
+  border-color: var(--tv-accent);
+}
+
+.tv-text-fmt-btn {
+  width: 30px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--tv-border);
+  background-color: var(--tv-bg);
+  color: var(--tv-text);
+  font-size: 13px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.tv-text-fmt-btn:hover {
+  border-color: var(--tv-accent);
+}
+
+.tv-text-fmt-btn.active {
+  background-color: var(--tv-accent);
+  border-color: var(--tv-accent);
+  color: #ffffff;
+}
+
+.tv-text-align-group {
+  margin-left: auto;
+}
+
+.tv-text-swatches {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 0;
+}
+
+.tv-text-textarea {
+  width: 100%;
+  min-height: 104px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1.5px solid var(--tv-border);
+  background-color: var(--tv-bg);
+  color: var(--tv-text);
+  font-family: var(--tv-font);
+  font-size: 13.5px;
+  line-height: 1.45;
+  resize: vertical;
+  outline: none;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.tv-text-textarea:focus {
+  border-color: var(--tv-accent);
+  box-shadow: 0 0 0 2px rgba(41, 98, 255, 0.22);
+}
+
+.tv-text-style-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.tv-text-style-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--tv-border);
+  border-radius: 9px;
+  background-color: var(--tv-bg);
+}
+
+.tv-text-check-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--tv-text);
+  cursor: pointer;
+  user-select: none;
+}
+
+.tv-text-check-label input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--tv-accent);
+  cursor: pointer;
+}
+
