@@ -813,6 +813,32 @@ function setActivePane(index) {
   ui.updateTimeframeUI(pane.interval);
   ui.updateChartTypeUI(pane.chartType);
   replayController?.attachCutPrimitive();
+  emitChart3DSnapshot(pane);
+}
+
+function emitChart3DSnapshot(pane) {
+  if (!pane || pane.index !== activePaneIndex || typeof window === 'undefined') return;
+  const bars = pane.renderedBars?.length ? pane.renderedBars : pane.rawCandles || [];
+  window.dispatchEvent(
+    new CustomEvent('devansh:chart-data', {
+      detail: {
+        symbol: pane.symbol,
+        name: getFriendlySymbolName(pane.symbol, pane.meta?.name),
+        exchange: pane.meta?.exchange || '',
+        interval: pane.interval || '',
+        chartType: pane.chartType || 'candlesticks',
+        gmtOffsetSeconds: pane.meta?.gmtOffsetSeconds || 0,
+        regularMarketPrice: pane.meta?.regularMarketPrice || 0,
+        previousClose: pane.meta?.previousClose || 0,
+        boxSize: pane.currentBoxSize || 0,
+        bars,
+        rawCandles: pane.rawCandles || [],
+        renkoBars: pane.renkoBars || [],
+        realTimeMap: pane.realTimeMap || null,
+        appearance: state.appearance || null,
+      },
+    })
+  );
 }
 
 function updatePaneBadge(pane) {
@@ -2038,6 +2064,9 @@ function applyAppearance(partial = {}, { rerenderSeries = false } = {}) {
   }
 
   drawingManager?.refresh();
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('devansh:theme-change', { detail: { appearance: state.appearance } }));
+  }
 }
 
 function applyTheme(theme) {
@@ -2643,6 +2672,7 @@ async function renderPaneChartSeries(pane) {
   if (pane.index === 0) {
     requestAnimationFrame(() => syncChartNavLiveHud(pane));
   }
+  emitChart3DSnapshot(pane);
 }
 
 // Fast flicker-free replay update path
@@ -2677,6 +2707,7 @@ async function updatePaneReplayFrame(pane, replayIdx) {
   pane.hoveredBar = null;
   if (pane.index === 0) refreshPrimaryLegend();
   else updatePaneBadge(pane);
+  emitChart3DSnapshot(pane);
 
   // Keep latest replay bar comfortably visible on right side
   const len = pane.renderedBars.length;
@@ -2756,6 +2787,7 @@ function startLivePolling() {
         pane.hoveredBar = null;
         if (pane.index === 0) refreshPrimaryLegend();
         else updatePaneBadge(pane);
+        emitChart3DSnapshot(pane);
       } catch {
         // Ignore poll failures
       }

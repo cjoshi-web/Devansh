@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "express": "^4.21.2",
+    "three": "^0.187.0",
     "web-push": "^4.0.0"
   },
   "devDependencies": {

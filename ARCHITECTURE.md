@@ -29,18 +29,22 @@ Devansh is organized by **feature module** so updating or adding a feature only 
     ├── assets/images/                # Static editorial images
     │
     ├── core/                         # Shared cross-module utilities
+    │   ├── ambient3dScene.js         # Three.js Obsidian-Gold 3D landing hero backdrop
     │   ├── api.js                    # Chart & symbol search API client
     │   ├── config.js                 # Storage keys, default chart settings, type predicates
     │   ├── format.js                 # Timestamp, line style, bar lookup, session filtering
     │   ├── icons.js                  # Inline SVG icon registry
     │   ├── moneyTreeScene.js         # Shared animated golden money tree canvas (landing + login)
+    │   ├── motion3d.js               # Global 3D tilt, parallax, scroll-depth, and counters engine
     │   ├── registry.js               # Feature module lifecycle registry
-    │   └── timeframes.js             # Standard & custom timeframes, favorites
+    │   ├── timeframes.js             # Standard & custom timeframes, favorites
+    │   └── webgl3d.js                # Shared Three.js PBR renderer, IBL, and safe loop helpers
     │
     ├── modules/                      # Self-contained feature folders
     │   ├── auth/                     # session.js (swap auth here), loginView.js, index.js
     │   ├── landing/                  # mockData, canvas, heroPreview, showcase, capabilities, index
     │   ├── chart/                    # engine.js (terminal runtime), chartTypes.js, index.js
+    │   ├── chart3d/                  # Interactive Three.js 3D chart engine & terminal overlay module
     │   ├── ui/                       # controller.js, formatters.js, iconsMap.js, chartTypeMeta.js, index.js
     │   ├── indicators/               # registry.js, index.js, shared/, renko/, strategies/, overlays/, oscillators/
     │   ├── appearance/               # Themes, UI styles, candle styles, icon packs
@@ -65,7 +69,8 @@ Devansh is organized by **feature module** so updating or adding a feature only 
         ├── editors.css               # Fib retracement & text note editor modals
         ├── subpanes.css              # Oscillator sub-panes & real-time nav button
         ├── landing.css               # Public landing page styles
-        └── login.css                 # Split login page styles
+        ├── login.css                 # Split login page styles
+        └── motion3d.css              # 3D tilt, parallax, depth reveals, and 3D chart HUD/dock
 ```
 
 ## Run Locally

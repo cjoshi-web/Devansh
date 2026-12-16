@@ -4,6 +4,12 @@
  * hero chart preview, mechanism showcase, and capabilities filters.
  */
 import { createMoneyTreeScene } from '../../core/moneyTreeScene.js';
+import {
+  createTreeParallax3D,
+  hasWebGLSupport,
+  initHighlightCounters,
+  updateLandingScrollDepth,
+} from '../../core/motion3d.js';
 import { initCapabilities } from './capabilities.js';
 import { createHeroPreview } from './heroPreview.js';
 import { createShowcase } from './showcase.js';
@@ -22,16 +28,52 @@ export function createLandingController() {
   const treeCanvas = document.getElementById('lp-tree-canvas');
   const treeImg = document.getElementById('lp-tree-img');
   const treeHost = document.getElementById('lp-hero-visual');
+  const heroSection = document.getElementById('lp-charts');
+  const heroSplit = document.querySelector('.lp-hero-split');
+  const hero3dCanvas = document.getElementById('lp-hero-3d-canvas');
+  const previewFrame = document.querySelector('.lp-preview-frame');
 
   let active = false;
   let mounted = false;
   let scrollRaf = 0;
   let heroTreeVisible = true;
+  let heroSplitVisible = true;
+  let ambient3d = null;
+  let ambientLoading = null;
 
   const isActive = () => active;
   const hero = createHeroPreview({ reducedMotion: REDUCED_MOTION, isActive });
   const showcase = createShowcase({ isActive });
   const moneyTree = createMoneyTreeScene(treeCanvas);
+  const treeParallax = createTreeParallax3D(treeHost);
+
+  async function ensureAmbient3d() {
+    if (!hero3dCanvas || !heroSection || !hasWebGLSupport()) return null;
+    if (ambient3d) return ambient3d;
+    if (ambientLoading) return ambientLoading;
+    ambientLoading = import('../../core/ambient3dScene.js')
+      .then(({ createAmbient3DScene }) => {
+        ambient3d = createAmbient3DScene(hero3dCanvas, heroSection);
+        return ambient3d;
+      })
+      .catch(() => null)
+      .finally(() => {
+        ambientLoading = null;
+      });
+    return ambientLoading;
+  }
+
+  function syncAmbientPlayback() {
+    if (active && heroSplitVisible && hasWebGLSupport()) {
+      ensureAmbient3d().then((ctrl) => {
+        if (ctrl && active && heroSplitVisible) {
+          ctrl.start();
+        }
+      });
+    } else {
+      ambient3d?.stop();
+    }
+  }
 
   function setDrawerOpen(open) {
     if (!mobileDrawer || !navToggleBtn) return;
@@ -59,6 +101,8 @@ export function createLandingController() {
       const ratio = Math.min(1, Math.max(0, y / maxScroll));
       progressEl.style.transform = `scaleX(${ratio.toFixed(4)})`;
     }
+    const heroRatio = updateLandingScrollDepth();
+    ambient3d?.setScrollRatio(heroRatio);
   }
 
   function mount() {
@@ -86,6 +130,7 @@ export function createLandingController() {
     hero.mount();
     showcase.mount();
     initCapabilities();
+    initHighlightCounters();
 
     if (treeImg && treeHost) {
       treeImg.addEventListener('error', () => treeHost.classList.add('is-img-fallback'));
@@ -96,24 +141,56 @@ export function createLandingController() {
         (entries) => {
           heroTreeVisible = Boolean(entries[0]?.isIntersecting);
           if (!active) return;
-          if (heroTreeVisible) moneyTree.start();
-          else moneyTree.stop();
+          if (heroTreeVisible) {
+            moneyTree.start();
+            treeParallax.start();
+          } else {
+            moneyTree.stop();
+            treeParallax.stop();
+          }
         },
         { threshold: 0.05 }
       );
       treeObserver.observe(treeHost);
     }
 
+    if (heroSplit && typeof IntersectionObserver !== 'undefined') {
+      const heroObserver = new IntersectionObserver(
+        (entries) => {
+          heroSplitVisible = Boolean(entries[0]?.isIntersecting);
+          syncAmbientPlayback();
+        },
+        { threshold: 0.01, rootMargin: '120px 0px' }
+      );
+      heroObserver.observe(heroSplit);
+    }
+
+    if (previewFrame && typeof IntersectionObserver !== 'undefined') {
+      const previewObserver = new IntersectionObserver(
+        (entries) => {
+          hero.setVisible(Boolean(entries[0]?.isIntersecting));
+        },
+        { threshold: 0.02, rootMargin: '140px 0px' }
+      );
+      previewObserver.observe(previewFrame);
+    } else {
+      hero.setVisible(true);
+    }
+
     const revealEls = document.querySelectorAll('[data-reveal]');
     if (REDUCED_MOTION || typeof IntersectionObserver === 'undefined') {
-      revealEls.forEach((el) => el.classList.add('is-revealed'));
+      revealEls.forEach((el) => el.classList.add('is-revealed', 'is-reveal-done'));
     } else {
       const revealObserver = new IntersectionObserver(
         (entries) => {
           entries.forEach((entry) => {
             if (entry.isIntersecting) {
-              entry.target.classList.add('is-revealed');
-              revealObserver.unobserve(entry.target);
+              const target = entry.target;
+              target.classList.add('is-revealed');
+              const markDone = () => target.classList.add('is-reveal-done');
+              target.addEventListener('transitionend', markDone, { once: true });
+              window.setTimeout(markDone, 820);
+              revealObserver.unobserve(target);
             }
           });
         },
@@ -147,7 +224,11 @@ export function createLandingController() {
       updateScrollChrome();
       hero.triggerEntrance();
       showcase.drawActive();
-      if (heroTreeVisible) moneyTree.start();
+      if (heroTreeVisible) {
+        moneyTree.start();
+        treeParallax.start();
+      }
+      syncAmbientPlayback();
     });
   }
 
@@ -157,6 +238,8 @@ export function createLandingController() {
     hero.stop();
     showcase.stopReplay();
     moneyTree.stop();
+    treeParallax.stop();
+    ambient3d?.stop();
   }
 
   return { activate, deactivate, closeDrawer, isDrawerOpen };

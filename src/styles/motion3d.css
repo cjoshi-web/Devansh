@@ -1,0 +1,1319 @@
+/* ========================================================================== */
+/* Devansh — 3D Spatial Motion, Depth Choreography & 3D Chart HUD/Dock        */
+/* Zero backdrop-filter over active WebGL canvases for crisp frame pacing.    */
+/* ========================================================================== */
+
+/* -------------------------------------------------------------------------- */
+/* 1. Landing Header (Solid/High-Opacity Surface Over Hero WebGL Canvas)      */
+/* -------------------------------------------------------------------------- */
+.lp-header {
+  background: rgba(7, 11, 18, 0.95);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.lp-header.is-scrolled {
+  background: rgba(7, 11, 18, 0.98);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.42);
+}
+
+/* Subtle 3D coin tilt on brand emblems */
+.lp-brand,
+.lp-footer-brand,
+.brand-mark {
+  perspective: 600px;
+}
+
+.lp-brand-logo,
+.lp-footer-logo,
+.brand-icon-img {
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), filter 0.25s ease;
+  transform-style: preserve-3d;
+}
+
+.lp-brand:hover .lp-brand-logo,
+.lp-footer-brand:hover .lp-footer-logo {
+  transform: scale(1.18) rotateY(18deg) rotateX(6deg);
+  filter: contrast(1.1) brightness(1.06);
+}
+
+.brand-mark:hover .brand-icon-img {
+  transform: scale(1.08) rotateY(16deg) rotateX(5deg);
+}
+
+/* -------------------------------------------------------------------------- */
+/* 2. Full-Bleed Three.js Obsidian-Gold Hero Backdrop                         */
+/* -------------------------------------------------------------------------- */
+.lp-hero-3d-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: min(92vh, 860px);
+  display: block;
+  z-index: 0;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 66%, rgba(0, 0, 0, 0.35) 86%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 66%, rgba(0, 0, 0, 0.35) 86%, transparent 100%);
+}
+
+.lp-hero-bg {
+  z-index: 0;
+  opacity: 0.45;
+}
+
+/* Scroll-linked 3D subtle recede on hero split */
+.lp-hero-split {
+  transform-origin: center top;
+  transform:
+    perspective(1400px)
+    translate3d(0, calc(var(--hero-scroll, 0) * 26px), calc(var(--hero-scroll, 0) * -48px))
+    rotateX(calc(var(--hero-scroll, 0) * 3.5deg));
+  opacity: calc(1 - min(0.45, var(--hero-scroll, 0) * 0.38));
+}
+
+/* Gentle compositor shimmer on primary gold button hover */
+.lp-btn-primary {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.lp-btn-primary::after {
+  content: '';
+  position: absolute;
+  inset: -40% auto -40% -60%;
+  width: 48%;
+  background: linear-gradient(105deg, transparent 0%, rgba(255, 255, 255, 0.42) 50%, transparent 100%);
+  transform: translateX(-120%) skewX(-18deg);
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.lp-btn-primary:hover::after {
+  transform: translateX(420%) skewX(-18deg);
+}
+
+.lp-serif-italic {
+  background: linear-gradient(110deg, #eab308 10%, #fef08a 42%, #f59e0b 68%, #fde047 92%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: m3dGoldSheen 8s ease-in-out infinite;
+}
+
+@keyframes m3dGoldSheen {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 3. Multi-Layer 3D Depth Parallax for Golden Money Tree (Landing & Login)   */
+/* -------------------------------------------------------------------------- */
+.lp-hero-copy {
+  position: relative;
+  z-index: 3;
+}
+
+.lp-hero-visual,
+.lg-tree-stage {
+  perspective: 1100px;
+  transform-style: preserve-3d;
+  overflow: visible;
+}
+
+.lp-hero-visual {
+  z-index: 1;
+}
+
+.lg-form-col {
+  position: relative;
+  z-index: 5;
+}
+
+.lg-submit {
+  position: relative;
+  z-index: 2;
+}
+
+.lg-media-col {
+  position: relative;
+  z-index: 1;
+  isolation: isolate;
+  overflow: hidden;
+  perspective: 1200px;
+}
+
+.lp-hero-visual .lp-hero-tree-aura,
+.lg-media-col .lg-tree-aura {
+  animation: none;
+  transform:
+    translate3d(
+      calc(-50% - var(--mx, 0) * 18px),
+      calc(var(--my, 0) * -12px),
+      -34px
+    )
+    scale(1.04);
+  opacity: 0.88;
+}
+
+/* Layered 3D orbital brushed-gold hairline rings framing the money tree */
+.m3d-tree-halo {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 78%;
+  aspect-ratio: 1;
+  max-width: 390px;
+  border-radius: 50%;
+  border: 1px solid rgba(234, 179, 8, 0.34);
+  box-shadow:
+    inset 0 0 24px rgba(234, 179, 8, 0.08),
+    0 0 28px rgba(234, 179, 8, 0.08);
+  pointer-events: none;
+  z-index: 0;
+  transform-style: preserve-3d;
+  transform:
+    translate3d(
+      calc(-50% - var(--mx, 0) * 10px),
+      calc(-50% - var(--my, 0) * 8px),
+      -12px
+    )
+    rotateX(68deg)
+    rotateY(calc(12deg + var(--mx, 0) * 10deg));
+  animation: m3dHaloOrbit 18s linear infinite;
+}
+
+.m3d-tree-halo::before,
+.m3d-tree-halo::after {
+  content: '';
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #fde047;
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.8);
+}
+
+.m3d-tree-halo::before {
+  top: -3.5px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.m3d-tree-halo::after {
+  bottom: -3.5px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #22d3ee;
+  box-shadow: 0 0 10px rgba(34, 211, 238, 0.7);
+}
+
+.m3d-tree-halo-inner {
+  width: 60%;
+  max-width: 300px;
+  border-color: rgba(254, 240, 138, 0.24);
+  border-style: dashed;
+  animation: m3dHaloOrbitInner 14s linear infinite reverse;
+}
+
+.m3d-tree-halo-inner::before,
+.m3d-tree-halo-inner::after {
+  width: 5px;
+  height: 5px;
+}
+
+@keyframes m3dHaloOrbit {
+  from {
+    transform:
+      translate3d(calc(-50% - var(--mx, 0) * 10px), calc(-50% - var(--my, 0) * 8px), -12px)
+      rotateX(68deg)
+      rotateY(calc(12deg + var(--mx, 0) * 10deg))
+      rotateZ(0deg);
+  }
+  to {
+    transform:
+      translate3d(calc(-50% - var(--mx, 0) * 10px), calc(-50% - var(--my, 0) * 8px), -12px)
+      rotateX(68deg)
+      rotateY(calc(12deg + var(--mx, 0) * 10deg))
+      rotateZ(360deg);
+  }
+}
+
+@keyframes m3dHaloOrbitInner {
+  from {
+    transform:
+      translate3d(calc(-50% - var(--mx, 0) * 6px), calc(-50% - var(--my, 0) * 5px), 8px)
+      rotateX(72deg)
+      rotateY(calc(-18deg - var(--mx, 0) * 8deg))
+      rotateZ(0deg);
+  }
+  to {
+    transform:
+      translate3d(calc(-50% - var(--mx, 0) * 6px), calc(-50% - var(--my, 0) * 5px), 8px)
+      rotateX(72deg)
+      rotateY(calc(-18deg - var(--mx, 0) * 8deg))
+      rotateZ(360deg);
+  }
+}
+
+.lp-hero-visual .lp-hero-tree-img,
+.lg-media-col .lg-media-img {
+  animation: none;
+  transform:
+    translate3d(calc(var(--mx, 0) * 14px), calc(var(--my, 0) * 10px), 28px)
+    rotateY(calc(var(--mx, 0) * 7.5deg))
+    rotateX(calc(var(--my, 0) * -5deg))
+    scale(1.045);
+  filter: drop-shadow(0 28px 44px rgba(0, 0, 0, 0.55));
+}
+
+.lp-hero-visual .lp-hero-tree-canvas,
+.lg-media-col .lg-tree-canvas {
+  transform: translate3d(calc(var(--mx, 0) * 24px), calc(var(--my, 0) * 16px), 62px);
+}
+
+/* -------------------------------------------------------------------------- */
+/* 4. Interactive 3D Spring-Tilt Cards & Golden Specular Glare                */
+/* -------------------------------------------------------------------------- */
+.m3d-tilt {
+  position: relative;
+  transform-style: flat;
+  will-change: transform;
+  transform:
+    perspective(1100px)
+    rotateX(var(--rx, 0deg))
+    rotateY(var(--ry, 0deg))
+    translate3d(0, 0, var(--tz, 0px));
+}
+
+.lp-tile.m3d-tilt,
+.lp-preview-frame.m3d-tilt,
+.lp-why-stage.m3d-tilt,
+.lp-table-wrap.m3d-tilt,
+.lp-cta-logo-wrap.m3d-tilt,
+.lg-brand-logo-wrap.m3d-tilt {
+  overflow: hidden;
+}
+
+.m3d-tilt::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 4;
+  opacity: var(--glare, 0);
+  background: radial-gradient(
+    420px circle at var(--gx, 50%) var(--gy, 30%),
+    rgba(250, 204, 21, 0.24) 0%,
+    rgba(254, 240, 138, 0.08) 32%,
+    transparent 68%
+  );
+  mix-blend-mode: screen;
+}
+
+.m3d-tilt.is-tilt-disabled {
+  transform: none;
+  will-change: auto;
+}
+
+.m3d-tilt.is-tilt-disabled::after {
+  opacity: 0;
+  display: none;
+}
+
+.lp-tile.m3d-tilt:hover {
+  border-color: rgba(234, 179, 8, 0.42);
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(234, 179, 8, 0.14);
+}
+
+/* Once scroll-reveal completes, let 60fps JS spring-tilt run with zero CSS lag */
+.m3d-tilt.is-reveal-done {
+  transition: opacity 0.4s ease, border-color 0.2s ease, box-shadow 0.28s ease !important;
+  transition-delay: 0ms !important;
+}
+
+.lp-highlight-item.m3d-tilt {
+  border-radius: 12px;
+}
+
+.lp-highlight-item.m3d-tilt:hover .lp-highlight-num {
+  text-shadow: 0 0 22px rgba(250, 204, 21, 0.38);
+}
+
+/* -------------------------------------------------------------------------- */
+/* 5. Upgraded 3D Depth Scroll Reveals, Preview Pitch & Stage Flip            */
+/* -------------------------------------------------------------------------- */
+[data-reveal] {
+  opacity: 0;
+  transform: perspective(1200px) rotateX(6deg) translate3d(0, 30px, -40px) scale(0.975);
+  transition:
+    opacity 0.68s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-reveal].is-revealed {
+  opacity: 1;
+  transform: perspective(1200px) rotateX(0deg) translate3d(0, 0, 0) scale(1);
+}
+
+[data-reveal].m3d-tilt.is-reveal-done {
+  transform:
+    perspective(1100px)
+    rotateX(var(--rx, 0deg))
+    rotateY(var(--ry, 0deg))
+    translate3d(0, 0, var(--tz, 0px));
+}
+
+/* Staggered bento grid reveal cadence */
+.lp-bento .lp-tile:nth-child(2) { transition-delay: 60ms; }
+.lp-bento .lp-tile:nth-child(3) { transition-delay: 120ms; }
+.lp-bento .lp-tile:nth-child(4) { transition-delay: 180ms; }
+.lp-bento .lp-tile:nth-child(5) { transition-delay: 240ms; }
+.lp-bento .lp-tile:nth-child(6) { transition-delay: 300ms; }
+
+/* Scroll-linked 3D pitch on the landing live preview frame (flattens to 0 in view) */
+.lp-preview-frame.is-reveal-done {
+  transform-origin: center top;
+  transform:
+    perspective(1400px)
+    rotateX(calc(var(--preview-pitch, 0) * 8.5deg + var(--rx, 0deg)))
+    rotateY(var(--ry, 0deg))
+    translate3d(0, calc(var(--preview-pitch, 0) * 16px), calc(var(--preview-pitch, 0) * -28px + var(--tz, 0px)));
+}
+
+/* Keep 3D stage frame flat when user interacts or hovers so raycasting stays 1:1 exact */
+.lp-preview-frame.is-tilt-disabled,
+.lp-preview-frame.is-tilt-disabled.is-reveal-done {
+  transform:
+    perspective(1400px)
+    rotateX(calc(var(--preview-pitch, 0) * 6deg))
+    translate3d(0, calc(var(--preview-pitch, 0) * 12px), 0);
+}
+
+.lp-preview-frame.is-tilt-disabled:hover {
+  transform: none;
+  transition: transform 0.24s ease-out !important;
+}
+
+/* Crisp 3D flip-in when switching How It Works showcase panels */
+.lp-why-stage {
+  perspective: 1100px;
+}
+
+[data-stage-panel]:not(.hidden) {
+  animation: m3dStageFlip 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes m3dStageFlip {
+  from {
+    opacity: 0;
+    transform: perspective(1000px) rotateY(-5deg) translate3d(0, 12px, -24px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(1000px) rotateY(0deg) translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* View transition entrance (Landing <-> Login <-> Terminal) */
+.is-view-3d-enter {
+  animation: m3dViewEnter 0.44s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes m3dViewEnter {
+  from {
+    opacity: 0;
+    transform: perspective(1400px) translate3d(0, 14px, -30px) scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(1400px) translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 6. Upgraded 3D Popovers, Modals, Gyroscope Loader & Terminal Tactile Depth */
+/* -------------------------------------------------------------------------- */
+@keyframes popoverEnter {
+  from {
+    opacity: 0;
+    transform: perspective(760px) rotateX(-10deg) translate3d(0, -8px, -16px) scale(0.965);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(760px) rotateX(0deg) translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes popoverEnterUp {
+  from {
+    opacity: 0;
+    transform: perspective(760px) rotateX(10deg) translate3d(0, 10px, -16px) scale(0.965);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(760px) rotateX(0deg) translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes modalEnter {
+  from {
+    opacity: 0;
+    transform: perspective(1000px) rotateX(8deg) translate3d(0, 18px, -32px) scale(0.955);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(1000px) rotateX(0deg) translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.orbital-loader {
+  perspective: 160px;
+  transform-style: preserve-3d;
+}
+
+.orbital-ring.outer {
+  animation: m3dGyroOuter 1.05s linear infinite;
+}
+
+.orbital-ring.inner {
+  animation: m3dGyroInner 0.78s linear infinite reverse;
+}
+
+@keyframes m3dGyroOuter {
+  from {
+    transform: rotateX(58deg) rotateY(16deg) rotateZ(0deg);
+  }
+  to {
+    transform: rotateX(58deg) rotateY(16deg) rotateZ(360deg);
+  }
+}
+
+@keyframes m3dGyroInner {
+  from {
+    transform: rotateX(-52deg) rotateY(32deg) rotateZ(0deg);
+  }
+  to {
+    transform: rotateX(-52deg) rotateY(32deg) rotateZ(360deg);
+  }
+}
+
+/* Tactile 3D button press & highlighted 3D View topbar trigger */
+.tv-btn {
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.tv-btn:active {
+  transform: translateY(1px) scale(0.97);
+}
+
+.tv-btn-3d {
+  color: var(--tv-accent, #eab308);
+  border-color: rgba(234, 179, 8, 0.28);
+  background: rgba(234, 179, 8, 0.08);
+}
+
+.tv-btn-3d:hover {
+  border-color: rgba(234, 179, 8, 0.56);
+  background: rgba(234, 179, 8, 0.16);
+}
+
+.tv-btn-3d.active {
+  color: #080c14;
+  border-color: var(--tv-accent, #eab308);
+  background: var(--tv-accent, #eab308);
+  font-weight: 600;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 7. Landing 3D Chart Preview Stage & Dock (No backdrop-filter!)             */
+/* -------------------------------------------------------------------------- */
+.lp-preview-stage.is-3d {
+  height: 490px;
+  background: #060a12;
+}
+
+.lp-preview-stage.is-3d .lp-hero-canvas {
+  display: none;
+}
+
+.lp-preview-stage.is-3d .lp-preview-legend {
+  top: 12px;
+  left: 12px;
+  right: auto;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(7, 11, 18, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  z-index: 4;
+}
+
+.lp-hero-3d-wrap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+}
+
+.lp-hero-3d-wrap.hidden {
+  display: none;
+}
+
+.lp-hero-3d-host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.lp-3d-dock {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 20px);
+  padding: 5px 8px;
+  border-radius: 10px;
+  background: rgba(10, 15, 26, 0.94);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.48);
+  overflow-x: auto;
+  scrollbar-width: none;
+  --c3d-ink: #f1f5f9;
+  --c3d-muted: #94a3b8;
+  --c3d-accent: #eab308;
+  --c3d-accent-ink: #080c14;
+  --c3d-sep: rgba(148, 163, 184, 0.2);
+}
+
+.lp-3d-dock::-webkit-scrollbar {
+  display: none;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 8. Terminal Interactive 3D Market View Overlay (No backdrop-filter!)       */
+/* -------------------------------------------------------------------------- */
+.chart-grid.is-3d-active {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.chart-stage:has(.c3d-overlay.is-open) .replay-bar {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background-color: var(--tv-surface, #0d1320);
+}
+
+.chart-stage:has(#replay-bar:not(.hidden)) .c3d-dock-wrap {
+  bottom: 72px;
+}
+
+.c3d-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 22;
+  background: var(--tv-bg, #060a12);
+  overflow: hidden;
+  animation: m3dViewEnter 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --c3d-ink: var(--tv-text, #f1f5f9);
+  --c3d-muted: var(--tv-text-muted, #94a3b8);
+  --c3d-accent: var(--tv-accent, #eab308);
+  --c3d-accent-ink: #080c14;
+  --c3d-sep: var(--tv-border-strong, rgba(148, 163, 184, 0.22));
+}
+
+.c3d-overlay.hidden {
+  display: none;
+}
+
+.c3d-mount {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.c3d-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  cursor: grab;
+  touch-action: none;
+}
+
+.c3d-canvas:active {
+  cursor: grabbing;
+}
+
+.c3d-fallback {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  text-align: center;
+  background: var(--tv-bg, #060a12);
+  color: var(--c3d-ink);
+}
+
+.c3d-fallback.hidden {
+  display: none;
+}
+
+.c3d-fallback p {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--c3d-muted);
+}
+
+/* Minimal Top-Left Corner HUD */
+.c3d-hud {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 4;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: calc(100% - 24px);
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--tv-surface, #0d1320);
+  background: color-mix(in srgb, var(--tv-surface, #0d1320) 92%, transparent);
+  border: 1px solid var(--tv-border-strong, rgba(148, 163, 184, 0.22));
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
+}
+
+.c3d-hud-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+}
+
+.c3d-hud-symbol {
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--c3d-ink);
+}
+
+.c3d-hud-meta {
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: var(--c3d-muted);
+}
+
+.c3d-hud-prices {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.c3d-hud-price {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--c3d-ink);
+}
+
+.c3d-hud-change {
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.c3d-hud-price.is-up,
+.c3d-hud-change.is-up {
+  color: var(--tv-up, #06b6d4);
+}
+
+.c3d-hud-price.is-down,
+.c3d-hud-change.is-down {
+  color: var(--tv-down, #ea580c);
+}
+
+.c3d-hud.is-hovering {
+  border-color: var(--c3d-accent, #eab308);
+}
+
+.c3d-hud-pts {
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.c3d-hud-time {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.71rem;
+  font-weight: 600;
+  color: var(--c3d-muted);
+  margin-top: 1px;
+}
+
+.c3d-hud.is-hovering .c3d-hud-time {
+  color: var(--c3d-accent, #eab308);
+}
+
+.c3d-hud-time.hidden,
+.c3d-hud-indicators.hidden {
+  display: none;
+}
+
+.c3d-hud-ohlc {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.72rem;
+  color: var(--c3d-muted);
+  margin-top: 1px;
+}
+
+.c3d-ohlc-item {
+  white-space: nowrap;
+}
+
+.c3d-ohlc-item strong {
+  font-weight: 600;
+}
+
+.c3d-ohlc-vol {
+  color: var(--c3d-ink);
+}
+
+.c3d-hud-indicators {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid var(--c3d-sep);
+  font-size: 0.69rem;
+}
+
+.c3d-ind-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.c3d-ind-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--c3d-muted);
+  flex-shrink: 0;
+  align-self: center;
+}
+
+.c3d-ind-dot.is-up {
+  background: var(--tv-up, #22c55e);
+}
+
+.c3d-ind-dot.is-down {
+  background: var(--tv-down, #ef4444);
+}
+
+.c3d-ind-name {
+  color: var(--c3d-muted);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.c3d-ind-values {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  margin-left: auto;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.c3d-ind-val {
+  font-weight: 600;
+  color: var(--c3d-ink);
+}
+
+.c3d-ind-sig {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.c3d-ind-more {
+  font-size: 0.65rem;
+  color: var(--c3d-muted);
+  padding-left: 12px;
+}
+
+.c3d-hover-time,
+.c3d-hover-price {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  pointer-events: none;
+  padding: 4px 8px;
+  border-radius: 5px;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.38);
+  will-change: transform;
+}
+
+.c3d-hover-time {
+  background: var(--c3d-accent, #eab308);
+  color: var(--c3d-accent-ink, #080c14);
+}
+
+.c3d-hover-price {
+  background: var(--tv-surface, #0d1320);
+  color: var(--c3d-ink);
+  border: 1px solid var(--tv-border-strong, rgba(148, 163, 184, 0.32));
+}
+
+.c3d-hover-price.is-up {
+  background: var(--tv-up, #16a34a);
+  color: #ffffff;
+  border-color: transparent;
+}
+
+.c3d-hover-price.is-down {
+  background: var(--tv-down, #dc2626);
+  color: #ffffff;
+  border-color: transparent;
+}
+
+.c3d-hover-time.hidden,
+.c3d-hover-price.hidden {
+  display: none;
+}
+
+/* Floating 2D-Matching Hover Data Card (no backdrop-filter over WebGL) */
+.c3d-hover-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 6;
+  pointer-events: none;
+  width: 248px;
+  max-width: calc(100% - 16px);
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: var(--tv-surface, #0d1320);
+  background: color-mix(in srgb, var(--tv-surface, #0d1320) 96%, transparent);
+  border: 1px solid var(--tv-border-strong, rgba(148, 163, 184, 0.28));
+  border-top: 2px solid var(--c3d-accent, #eab308);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.44);
+  color: var(--c3d-ink);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  will-change: transform;
+}
+
+.c3d-hover-card.is-up {
+  border-top-color: var(--tv-up, #22c55e);
+}
+
+.c3d-hover-card.is-down {
+  border-top-color: var(--tv-down, #ef4444);
+}
+
+.c3d-hover-card.hidden {
+  display: none;
+}
+
+.c3d-hc-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.c3d-hc-date {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--c3d-ink);
+  letter-spacing: -0.01em;
+}
+
+.c3d-hc-pts {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.73rem;
+  font-weight: 700;
+}
+
+.c3d-hc-span {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.66rem;
+  color: var(--c3d-muted);
+  margin-top: -3px;
+}
+
+.c3d-hc-ohlc {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 12px;
+  padding: 6px 0;
+  border-top: 1px solid var(--c3d-sep);
+  border-bottom: 1px solid var(--c3d-sep);
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.74rem;
+}
+
+.c3d-hc-cell {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.c3d-hc-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.7rem;
+}
+
+.c3d-hc-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.c3d-hc-lbl {
+  color: var(--c3d-muted);
+  font-weight: 600;
+}
+
+.c3d-hc-val {
+  font-weight: 600;
+  text-align: right;
+}
+
+.c3d-hc-indicators {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-top: 6px;
+  border-top: 1px solid var(--c3d-sep);
+  font-size: 0.68rem;
+}
+
+/* Unified Collapsible Bottom Dock */
+.c3d-dock-wrap {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 20px);
+  transition: bottom 0.2s ease;
+}
+
+.c3d-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 26px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--tv-border-strong, rgba(148, 163, 184, 0.24));
+  background: var(--tv-surface, #0d1320);
+  background: color-mix(in srgb, var(--tv-surface, #0d1320) 94%, transparent);
+  color: var(--c3d-muted);
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.c3d-collapse-btn:hover {
+  color: var(--c3d-ink);
+  border-color: var(--c3d-accent);
+}
+
+.c3d-dock {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: var(--tv-surface, #0d1320);
+  background: color-mix(in srgb, var(--tv-surface, #0d1320) 95%, transparent);
+  border: 1px solid var(--tv-border-strong, rgba(148, 163, 184, 0.24));
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.36);
+  overflow-x: auto;
+  scrollbar-width: none;
+  transition: opacity 0.2s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.c3d-dock::-webkit-scrollbar {
+  display: none;
+}
+
+.c3d-dock-wrap.is-collapsed .c3d-dock {
+  display: none;
+}
+
+.c3d-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.c3d-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--c3d-sep);
+  flex-shrink: 0;
+}
+
+.c3d-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--c3d-muted);
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.14s ease, background-color 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+}
+
+.c3d-btn:hover {
+  color: var(--c3d-ink);
+  background: rgba(148, 163, 184, 0.12);
+}
+
+.c3d-btn:active {
+  transform: scale(0.96);
+}
+
+.c3d-btn.is-active {
+  color: var(--c3d-accent-ink);
+  background: var(--c3d-accent);
+  border-color: var(--c3d-accent);
+}
+
+.c3d-btn-exit {
+  color: var(--c3d-ink);
+  border-color: var(--c3d-sep);
+}
+
+.c3d-btn-exit:hover {
+  border-color: var(--c3d-accent);
+  color: var(--c3d-accent);
+}
+
+.c3d-slider-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 4px;
+  color: var(--c3d-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.c3d-slider {
+  width: 68px;
+  height: 4px;
+  accent-color: var(--c3d-accent);
+  cursor: pointer;
+}
+
+/* Light theme text contrast on active dock buttons & floating hover cards */
+html[data-theme='light'] .c3d-overlay,
+html[data-theme='zenvest'] .c3d-overlay,
+html[data-theme='platinum_slate'] .c3d-overlay,
+html[data-theme='ivory_cream'] .c3d-overlay {
+  --c3d-accent-ink: #ffffff;
+}
+
+html[data-theme='light'] .c3d-hud,
+html[data-theme='zenvest'] .c3d-hud,
+html[data-theme='platinum_slate'] .c3d-hud,
+html[data-theme='ivory_cream'] .c3d-hud,
+html[data-theme='light'] .c3d-dock,
+html[data-theme='zenvest'] .c3d-dock,
+html[data-theme='platinum_slate'] .c3d-dock,
+html[data-theme='ivory_cream'] .c3d-dock,
+html[data-theme='light'] .c3d-hover-card,
+html[data-theme='zenvest'] .c3d-hover-card,
+html[data-theme='platinum_slate'] .c3d-hover-card,
+html[data-theme='ivory_cream'] .c3d-hover-card {
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.14);
+}
+
+/* -------------------------------------------------------------------------- */
+/* 9. Responsive Polish                                                       */
+/* -------------------------------------------------------------------------- */
+@media (max-width: 768px) {
+  .lp-hero-split {
+    transform: none;
+    opacity: 1;
+  }
+
+  .lp-hero-3d-canvas {
+    height: 680px;
+  }
+
+  .lp-preview-stage.is-3d {
+    height: 370px;
+  }
+
+  .lp-preview-frame.is-reveal-done,
+  .lp-preview-frame.is-tilt-disabled.is-reveal-done {
+    transform: none;
+  }
+
+  .lp-3d-dock {
+    bottom: 8px;
+    padding: 4px 6px;
+    gap: 6px;
+  }
+
+  .c3d-hud {
+    top: 8px;
+    left: 8px;
+    max-width: calc(100% - 16px);
+    padding: 7px 10px;
+  }
+
+  .c3d-hud-ohlc {
+    font-size: 0.66rem;
+    gap: 1px 7px;
+  }
+
+  .c3d-hud-indicators {
+    display: none;
+  }
+
+  .c3d-hover-card {
+    width: 236px;
+    padding: 8px 10px;
+  }
+
+  .c3d-dock-wrap {
+    bottom: 8px;
+  }
+
+  .c3d-btn {
+    min-height: 28px;
+    padding: 0 8px;
+    font-size: 0.72rem;
+  }
+
+  .c3d-slider {
+    width: 56px;
+  }
+}
+
+@media (max-width: 480px) {
+  .lp-preview-stage.is-3d {
+    height: 340px;
+  }
+
+  .m3d-tree-halo {
+    max-width: 280px;
+  }
+
+  .m3d-tree-halo-inner {
+    max-width: 215px;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 10. Reduced Motion Accessibility                                           */
+/* -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .lp-serif-italic,
+  .m3d-tree-halo,
+  .m3d-tree-halo-inner,
+  .is-view-3d-enter,
+  .c3d-overlay,
+  [data-stage-panel]:not(.hidden) {
+    animation: none !important;
+  }
+
+  .lp-hero-split,
+  .m3d-tilt,
+  .lp-preview-frame.is-reveal-done,
+  .lp-preview-frame.is-tilt-disabled.is-reveal-done,
+  .lp-hero-visual .lp-hero-tree-img,
+  .lg-media-col .lg-media-img,
+  .lp-hero-visual .lp-hero-tree-canvas,
+  .lg-media-col .lg-tree-canvas,
+  .lp-hero-visual .lp-hero-tree-aura,
+  .lg-media-col .lg-tree-aura {
+    transform: none !important;
+    opacity: 1;
+    will-change: auto;
+  }
+
+  .m3d-tilt::after,
+  .lp-btn-primary::after {
+    display: none;
+  }
+
+  .orbital-ring.outer,
+  .orbital-ring.inner {
+    animation: orbitalSpin 1.2s linear infinite;
+  }
+}

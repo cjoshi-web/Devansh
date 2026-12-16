@@ -1,35 +1,53 @@
 import { drawRoundedRect, sizeCanvas } from './canvas.js';
 import { THEME_PRESETS, computeEma, formatNum, getSymbolData } from './mockData.js';
+import { hasWebGLSupport } from '../../core/motion3d.js';
 
 export function createHeroPreview({ reducedMotion = false, isActive = () => true } = {}) {
   const canvas = document.getElementById('lp-hero-canvas');
+  const stageEl = document.querySelector('.lp-preview-stage');
+  const frameEl = document.querySelector('.lp-preview-frame');
+  const host3d = document.getElementById('lp-hero-3d-host');
+  const wrap3d = document.getElementById('lp-hero-3d-wrap');
   const metaEl = document.getElementById('lp-hero-meta');
   const priceEl = document.getElementById('lp-hero-price');
   const ohlcEl = document.getElementById('lp-hero-ohlc');
 
+  const webglReady = hasWebGLSupport();
+
   const state = {
     symbol: 'NIFTY',
-    mode: 'renko',
+    mode: webglReady ? 'stage3d' : 'renko',
     smartEma: true,
     ema200: true,
     cpr: false,
     hoverIdx: -1,
     progress: reducedMotion ? 1 : 0,
+    style3d: 'candles',
+    preset3d: 'hero',
+    orbit3d: true,
   };
 
   let animRaf = 0;
+  let scene3d = null;
+  let scene3dLoading = null;
+  let isVisible = false;
 
   function getBars() {
     const { cfg, candles, renko } = getSymbolData(state.symbol);
+    if (state.mode === 'stage3d') {
+      return state.style3d === 'renko'
+        ? { cfg, bars: renko, isRenko: true }
+        : { cfg, bars: candles.slice(-52), isRenko: false };
+    }
     if (state.mode === 'renko') return { cfg, bars: renko, isRenko: true };
     if (state.mode === 'footprint') return { cfg, bars: candles.slice(-14), isRenko: false };
     if (state.mode === 'svp') return { cfg, bars: candles.slice(-36), isRenko: false };
     return { cfg, bars: candles.slice(-46), isRenko: false };
   }
 
-  function updateReadout(cfg, bars, idx) {
+  function updateReadout(cfg, bars, idx, overrideBar = null) {
     if (!bars.length) return;
-    const active = idx >= 0 && idx < bars.length ? bars[idx] : bars[bars.length - 1];
+    const active = overrideBar || (idx >= 0 && idx < bars.length ? bars[idx] : bars[bars.length - 1]);
     const first = bars[0];
     const diff = active.close - first.open;
     const pct = (diff / first.open) * 100;
@@ -37,6 +55,7 @@ export function createHeroPreview({ reducedMotion = false, isActive = () => true
 
     if (metaEl) {
       const modeNames = {
+        stage3d: '3D Stage',
         renko: 'Clean Blocks',
         candles: 'Price Bars',
         footprint: 'Buy vs Sell',
@@ -56,7 +75,117 @@ export function createHeroPreview({ reducedMotion = false, isActive = () => true
     }
   }
 
+  function syncModeClasses() {
+    const is3d = state.mode === 'stage3d' && webglReady;
+    stageEl?.classList.toggle('is-3d', is3d);
+    frameEl?.classList.toggle('is-tilt-disabled', is3d);
+    wrap3d?.classList.toggle('hidden', !is3d);
+  }
+
+  function sync3dDockUI() {
+    document.querySelectorAll('[data-lp3d-style]').forEach((btn) => {
+      const active = btn.getAttribute('data-lp3d-style') === state.style3d;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    document.querySelectorAll('[data-lp3d-cam]').forEach((btn) => {
+      const active = btn.getAttribute('data-lp3d-cam') === state.preset3d;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    const orbitBtn = document.querySelector('[data-lp3d-orbit]');
+    if (orbitBtn) {
+      orbitBtn.classList.toggle('is-active', state.orbit3d);
+      orbitBtn.setAttribute('aria-pressed', state.orbit3d ? 'true' : 'false');
+    }
+  }
+
+  function pushDataTo3d(animate = true) {
+    const { cfg, bars } = getBars();
+    updateReadout(cfg, bars, -1);
+    if (!scene3d) return;
+    scene3d.setOverlays({
+      trend: state.smartEma,
+      volume: state.ema200,
+      levels: state.cpr,
+    });
+    scene3d.setData(bars, {
+      decimals: cfg.decimals,
+      style: state.style3d,
+      key: `${state.symbol}::${state.style3d}`,
+      animate,
+    });
+  }
+
+  async function ensureScene3d() {
+    if (!webglReady || !host3d) return null;
+    if (scene3d) return scene3d;
+    if (scene3dLoading) return scene3dLoading;
+
+    scene3dLoading = import('../chart3d/chart3dScene.js')
+      .then(({ createChart3DScene }) => {
+        if (!host3d) return null;
+        scene3d = createChart3DScene(host3d, {
+          themeMode: 'landing',
+          initialStyle: state.style3d,
+          initialPreset: state.preset3d,
+          autoOrbit: state.orbit3d,
+          onHoverBar(bar) {
+            const { cfg, bars } = getBars();
+            updateReadout(cfg, bars, -1, bar || null);
+          },
+          onContextLost() {
+            if (state.mode === 'stage3d') {
+              setMode('renko');
+            }
+          },
+        });
+        if (scene3d?.isSoftwareGl) {
+          state.orbit3d = false;
+          sync3dDockUI();
+        }
+        pushDataTo3d(true);
+        return scene3d;
+      })
+      .catch(() => null)
+      .finally(() => {
+        scene3dLoading = null;
+      });
+    return scene3dLoading;
+  }
+
+  async function sync3dPlayback(animate = false) {
+    const shouldRun = isActive() && isVisible && state.mode === 'stage3d' && webglReady;
+    if (!shouldRun) {
+      scene3d?.stop();
+      return;
+    }
+    const ctrl = await ensureScene3d();
+    if (!ctrl || !isActive() || !isVisible || state.mode !== 'stage3d') return;
+    if (animate) pushDataTo3d(true);
+    ctrl.resize();
+    ctrl.start();
+  }
+
+  function setMode(mode) {
+    const resolved = mode === 'stage3d' && !webglReady ? 'renko' : mode;
+    if (!resolved || state.mode === resolved) return;
+    state.mode = resolved;
+    state.hoverIdx = -1;
+    document.querySelectorAll('[data-hero-mode]').forEach((b) => {
+      const active = b.getAttribute('data-hero-mode') === resolved;
+      b.classList.toggle('is-active', active);
+      b.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    syncModeClasses();
+    triggerEntrance();
+  }
+
   function draw() {
+    if (state.mode === 'stage3d' && webglReady) {
+      scene3d?.resize();
+      return;
+    }
     const sized = sizeCanvas(canvas);
     if (!sized) return;
     const { ctx, w, h } = sized;
@@ -385,10 +514,22 @@ export function createHeroPreview({ reducedMotion = false, isActive = () => true
       cancelAnimationFrame(animRaf);
       animRaf = 0;
     }
+    scene3d?.stop();
+  }
+
+  function setVisible(visible) {
+    isVisible = Boolean(visible);
+    sync3dPlayback(false);
   }
 
   function triggerEntrance() {
     stop();
+    if (state.mode === 'stage3d' && webglReady) {
+      const { cfg, bars } = getBars();
+      updateReadout(cfg, bars, -1);
+      sync3dPlayback(true);
+      return;
+    }
     if (reducedMotion) {
       state.progress = 1;
       draw();
@@ -410,18 +551,22 @@ export function createHeroPreview({ reducedMotion = false, isActive = () => true
   }
 
   function mount() {
+    if (!webglReady) {
+      const stageBtn = document.querySelector('[data-hero-mode="stage3d"]');
+      if (stageBtn) stageBtn.classList.add('hidden');
+      document.querySelectorAll('[data-hero-mode]').forEach((b) => {
+        const active = b.getAttribute('data-hero-mode') === state.mode;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+    }
+    syncModeClasses();
+    sync3dDockUI();
+
     document.querySelectorAll('[data-hero-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const mode = btn.getAttribute('data-hero-mode');
-        if (!mode || state.mode === mode) return;
-        state.mode = mode;
-        state.hoverIdx = -1;
-        document.querySelectorAll('[data-hero-mode]').forEach((b) => {
-          const active = b.getAttribute('data-hero-mode') === mode;
-          b.classList.toggle('is-active', active);
-          b.setAttribute('aria-pressed', active ? 'true' : 'false');
-        });
-        triggerEntrance();
+        if (mode) setMode(mode);
       });
     });
 
@@ -439,8 +584,48 @@ export function createHeroPreview({ reducedMotion = false, isActive = () => true
         state[key] = !state[key];
         btn.classList.toggle('is-active', state[key]);
         btn.setAttribute('aria-pressed', state[key] ? 'true' : 'false');
-        draw();
+        if (state.mode === 'stage3d' && scene3d) {
+          scene3d.setOverlays({
+            trend: state.smartEma,
+            volume: state.ema200,
+            levels: state.cpr,
+          });
+        } else {
+          draw();
+        }
       });
+    });
+
+    document.querySelectorAll('[data-lp3d-style]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const next = btn.getAttribute('data-lp3d-style');
+        if (!next || next === state.style3d) return;
+        state.style3d = next;
+        sync3dDockUI();
+        pushDataTo3d(true);
+      });
+    });
+
+    document.querySelectorAll('[data-lp3d-cam]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cam = btn.getAttribute('data-lp3d-cam');
+        if (!cam) return;
+        state.preset3d = cam;
+        sync3dDockUI();
+        scene3d?.setCameraPreset(cam);
+      });
+    });
+
+    const orbitBtn = document.querySelector('[data-lp3d-orbit]');
+    orbitBtn?.addEventListener('click', () => {
+      state.orbit3d = !state.orbit3d;
+      scene3d?.setAutoOrbit(state.orbit3d);
+      sync3dDockUI();
+    });
+
+    const explodeInput = document.getElementById('lp-3d-explode');
+    explodeInput?.addEventListener('input', (e) => {
+      scene3d?.setExplode(Number(e.currentTarget.value) / 100);
     });
 
     if (canvas) {
@@ -478,5 +663,5 @@ export function createHeroPreview({ reducedMotion = false, isActive = () => true
     }
   }
 
-  return { canvas, mount, draw, triggerEntrance, stop };
+  return { canvas, mount, draw, triggerEntrance, setVisible, stop };
 }

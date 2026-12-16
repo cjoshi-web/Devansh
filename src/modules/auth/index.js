@@ -10,6 +10,7 @@ import {
   saveAuthSession,
 } from './session.js';
 import { initLoginView } from './loginView.js';
+import { triggerViewEntrance } from '../../core/motion3d.js';
 
 export { AUTH_STORAGE_KEY, getAuthSession, isAuthenticated };
 
@@ -62,6 +63,7 @@ export function initAuthGate({ landing, onAuthenticated, onLoggedOut } = {}) {
       landingEl.classList.add('hidden');
       loginEl.classList.add('hidden');
       appEl.classList.remove('hidden');
+      triggerViewEntrance(appEl);
       if (updateHash && (window.location.hash === '#login' || window.location.hash.startsWith('#lp-'))) {
         try {
           window.history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -83,6 +85,7 @@ export function initAuthGate({ landing, onAuthenticated, onLoggedOut } = {}) {
       bodyEl.classList.add('is-login-open');
       landingEl.classList.add('hidden');
       loginEl.classList.remove('hidden');
+      triggerViewEntrance(loginEl);
       loginView.clearError();
       if (updateHash && window.location.hash !== '#login') {
         try {
@@ -102,6 +105,7 @@ export function initAuthGate({ landing, onAuthenticated, onLoggedOut } = {}) {
     bodyEl.classList.remove('is-login-open');
     loginEl.classList.add('hidden');
     landingEl.classList.remove('hidden');
+    triggerViewEntrance(landingEl);
     if (updateHash && window.location.hash === '#login') {
       try {
         window.history.replaceState(null, '', window.location.pathname + window.location.search);

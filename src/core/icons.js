@@ -186,6 +186,9 @@ export const ICONS = {
   // Overflow / More Options (Three Dots)
   more: `<svg width="16" height="16" ${SVG_BASE}><circle cx="5" cy="12" r="1.9" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.9" fill="currentColor" stroke="none"/></svg>`,
 
+  // 3D Chart View
+  cube3d: `<svg width="16" height="16" ${SVG_BASE}><polygon class="ico-duo" points="12 2.8 20 7.4 12 12 4 7.4 12 2.8" fill="currentColor" fill-opacity="0.22" stroke="none"/><path d="M12 2.8 20 7.4v9.2L12 21.2 4 16.6V7.4L12 2.8Z"/><path d="M4 7.4 12 12l8-4.6"/><path d="M12 12v9.2"/></svg>`,
+
   // Sign Out / Logout
   logout: `<svg width="16" height="16" ${SVG_BASE}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>`,
 };

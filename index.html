@@ -100,6 +100,7 @@
       <main id="lp-top" class="lp-main">
         <!-- 1. Modern Split Hero with Golden Clay Money Tree + Interactive Preview -->
         <section id="lp-charts" class="lp-hero">
+          <canvas id="lp-hero-3d-canvas" class="lp-hero-3d-canvas" aria-hidden="true"></canvas>
           <div class="lp-hero-bg" aria-hidden="true"></div>
           <div class="lp-container">
             <div class="lp-hero-split">
@@ -122,6 +123,8 @@
 
               <div id="lp-hero-visual" class="lp-hero-visual" data-reveal data-reveal-delay="1" aria-hidden="true">
                 <div class="lp-hero-tree-aura"></div>
+                <div class="m3d-tree-halo" aria-hidden="true"></div>
+                <div class="m3d-tree-halo m3d-tree-halo-inner" aria-hidden="true"></div>
                 <img
                   id="lp-tree-img"
                   src="/src/assets/images/golden_money_tree_1797407644605.jpg"
@@ -191,7 +194,8 @@
                     <option value="BTCUSD">Bitcoin (BTC)</option>
                   </select>
                   <div class="lp-seg-group" role="group" aria-label="Choose chart view">
-                    <button type="button" class="lp-seg-btn is-active" data-hero-mode="renko" aria-pressed="true">Clean Blocks</button>
+                    <button type="button" class="lp-seg-btn is-active" data-hero-mode="stage3d" aria-pressed="true">3D Stage</button>
+                    <button type="button" class="lp-seg-btn" data-hero-mode="renko" aria-pressed="false">Clean Blocks</button>
                     <button type="button" class="lp-seg-btn" data-hero-mode="candles" aria-pressed="false">Price Bars</button>
                     <button type="button" class="lp-seg-btn" data-hero-mode="footprint" aria-pressed="false">Buy vs Sell</button>
                     <button type="button" class="lp-seg-btn" data-hero-mode="svp" aria-pressed="false">Busy Zones</button>
@@ -204,10 +208,10 @@
                 </div>
               </div>
 
-              <div class="lp-preview-stage">
+              <div class="lp-preview-stage is-3d">
                 <div class="lp-preview-legend" aria-live="polite">
                   <div class="lp-preview-legend-top">
-                    <span id="lp-hero-meta" class="lp-preview-sub">NSE &middot; 30m &middot; Clean Blocks</span>
+                    <span id="lp-hero-meta" class="lp-preview-sub">NSE &middot; 30m &middot; 3D Stage</span>
                     <span id="lp-hero-price" class="lp-preview-price lp-mono is-up">24,480.00</span>
                   </div>
                   <div id="lp-hero-ohlc" class="lp-preview-ohlc lp-mono"></div>
@@ -216,8 +220,32 @@
                   id="lp-hero-canvas"
                   class="lp-hero-canvas"
                   role="img"
-                  aria-label="Interactive Devansh chart preview where you can switch between clean blocks, price bars, buy versus sell, and busy zones"
+                  aria-label="Interactive Devansh chart preview where you can switch between 3D stage, clean blocks, price bars, buy versus sell, and busy zones"
                 ></canvas>
+                <div id="lp-hero-3d-wrap" class="lp-hero-3d-wrap" aria-label="Interactive 3D chart preview">
+                  <div id="lp-hero-3d-host" class="lp-hero-3d-host"></div>
+                  <div class="lp-3d-dock" role="toolbar" aria-label="3D preview controls">
+                    <div class="c3d-group" role="group" aria-label="3D style">
+                      <button type="button" class="c3d-btn is-active" data-lp3d-style="candles" aria-pressed="true">Candles</button>
+                      <button type="button" class="c3d-btn" data-lp3d-style="renko" aria-pressed="false">Renko</button>
+                      <button type="button" class="c3d-btn" data-lp3d-style="terrain" aria-pressed="false">Terrain</button>
+                    </div>
+                    <span class="c3d-sep" aria-hidden="true"></span>
+                    <div class="c3d-group" role="group" aria-label="Camera angle">
+                      <button type="button" class="c3d-btn is-active" data-lp3d-cam="hero" aria-pressed="true">Hero</button>
+                      <button type="button" class="c3d-btn" data-lp3d-cam="iso" aria-pressed="false">Iso</button>
+                      <button type="button" class="c3d-btn" data-lp3d-cam="front" aria-pressed="false">Front</button>
+                      <button type="button" class="c3d-btn" data-lp3d-cam="fly" aria-pressed="false">Fly</button>
+                    </div>
+                    <span class="c3d-sep" aria-hidden="true"></span>
+                    <label class="c3d-slider-wrap">
+                      <span>Layers</span>
+                      <input id="lp-3d-explode" class="c3d-slider" type="range" min="0" max="100" value="0" aria-label="Separate 3D chart layers" />
+                    </label>
+                    <span class="c3d-sep" aria-hidden="true"></span>
+                    <button type="button" class="c3d-btn is-active" data-lp3d-orbit aria-pressed="true">Orbit</button>
+                  </div>
+                </div>
               </div>
               <figcaption class="lp-preview-caption">
                 Sample data for preview &middot; Move across the chart to inspect prices &middot; No real money involved
@@ -790,6 +818,8 @@
         <aside class="lg-media-col" aria-hidden="true">
           <div class="lg-tree-stage">
             <div class="lg-tree-aura"></div>
+            <div class="m3d-tree-halo" aria-hidden="true"></div>
+            <div class="m3d-tree-halo m3d-tree-halo-inner" aria-hidden="true"></div>
             <img
               id="lg-tree-img"
               src="/src/assets/images/golden_money_tree_1797407644605.jpg"
@@ -900,6 +930,18 @@
           >
             <span class="tv-icon" id="icon-replay"></span>
             <span class="btn-label desktop-only-inline">Replay</span>
+          </button>
+
+          <button
+            id="btn-view-3d"
+            class="tv-btn tv-tool-btn tv-btn-3d"
+            type="button"
+            title="Interactive 3D Chart View (Alt+3)"
+            aria-label="Toggle 3D Chart View"
+            aria-pressed="false"
+          >
+            <span class="tv-icon" id="icon-view-3d"></span>
+            <span class="btn-label desktop-only-inline">3D View</span>
           </button>
 
           <div class="topbar-actions">
@@ -1129,6 +1171,66 @@
             </section>
           </div>
 
+          <!-- Interactive Three.js 3D Market View Overlay -->
+          <section id="terminal-3d-overlay" class="c3d-overlay hidden" role="region" aria-label="Interactive 3D Chart View">
+            <div id="terminal-3d-mount" class="c3d-mount"></div>
+            <div id="t3d-hover-time" class="c3d-hover-time hidden" aria-hidden="true"></div>
+            <div id="t3d-hover-price" class="c3d-hover-price hidden" aria-hidden="true"></div>
+            <div id="t3d-hover-card" class="c3d-hover-card hidden" role="tooltip" aria-hidden="true"></div>
+
+            <div id="terminal-3d-fallback" class="c3d-fallback hidden">
+              <p>3D WebGL view is unavailable on this browser.</p>
+              <button type="button" class="tv-btn tv-btn-accent" id="t3d-fallback-close">Return to 2D Chart</button>
+            </div>
+
+            <div id="t3d-hud" class="c3d-hud" aria-live="polite">
+              <div class="c3d-hud-row">
+                <span id="t3d-hud-symbol" class="c3d-hud-symbol">NIFTY 50</span>
+                <span id="t3d-hud-meta" class="c3d-hud-meta">NSE &middot; 30m &middot; Candles</span>
+              </div>
+              <div class="c3d-hud-row c3d-hud-prices">
+                <span id="t3d-hud-price" class="c3d-hud-price">&mdash;</span>
+                <span id="t3d-hud-change" class="c3d-hud-change"></span>
+                <span id="t3d-hud-pts" class="c3d-hud-pts"></span>
+              </div>
+              <div id="t3d-hud-time" class="c3d-hud-time hidden"></div>
+              <div id="t3d-hud-ohlc" class="c3d-hud-ohlc">Drag to rotate &middot; Scroll to zoom</div>
+              <div id="t3d-hud-indicators" class="c3d-hud-indicators hidden"></div>
+            </div>
+
+            <div id="t3d-dock-wrap" class="c3d-dock-wrap">
+              <button type="button" id="t3d-dock-toggle" class="c3d-collapse-btn" aria-expanded="true">&#9662; Hide Controls</button>
+              <div class="c3d-dock" role="toolbar" aria-label="3D chart controls">
+                <div class="c3d-group" role="group" aria-label="3D chart style">
+                  <button type="button" class="c3d-btn is-active" data-t3d-style="candles" aria-pressed="true">Candles</button>
+                  <button type="button" class="c3d-btn" data-t3d-style="renko" aria-pressed="false">Renko</button>
+                  <button type="button" class="c3d-btn" data-t3d-style="terrain" aria-pressed="false">Terrain</button>
+                </div>
+                <span class="c3d-sep" aria-hidden="true"></span>
+                <label class="c3d-slider-wrap">
+                  <span>Layers</span>
+                  <input id="t3d-explode" class="c3d-slider" type="range" min="0" max="100" value="0" aria-label="Separate 3D chart layers" />
+                </label>
+                <span class="c3d-sep" aria-hidden="true"></span>
+                <div class="c3d-group" role="group" aria-label="Camera angle">
+                  <button type="button" class="c3d-btn is-active" data-t3d-cam="hero" aria-pressed="true">Hero</button>
+                  <button type="button" class="c3d-btn" data-t3d-cam="front" aria-pressed="false">Front</button>
+                  <button type="button" class="c3d-btn" data-t3d-cam="iso" aria-pressed="false">Iso</button>
+                  <button type="button" class="c3d-btn" data-t3d-cam="fly" aria-pressed="false">Fly</button>
+                </div>
+                <span class="c3d-sep" aria-hidden="true"></span>
+                <div class="c3d-group" role="group" aria-label="3D layers">
+                  <button type="button" class="c3d-btn is-active" data-t3d-toggle="trend" aria-pressed="true">Trend</button>
+                  <button type="button" class="c3d-btn is-active" data-t3d-toggle="volume" aria-pressed="true">Volume</button>
+                  <button type="button" class="c3d-btn" data-t3d-toggle="levels" aria-pressed="false">Levels</button>
+                  <button type="button" class="c3d-btn is-active" data-t3d-toggle="orbit" aria-pressed="true">Orbit</button>
+                </div>
+                <span class="c3d-sep" aria-hidden="true"></span>
+                <button type="button" id="t3d-btn-close" class="c3d-btn c3d-btn-exit">2D Chart</button>
+              </div>
+            </div>
+          </section>
+
           <!-- Floating Bar Replay Controls -->
           <div id="replay-bar" class="replay-bar hidden" role="region" aria-label="Bar Replay Controls"></div>
 
@@ -1341,6 +1443,12 @@
           <span class="menu-left">
             <span class="tv-icon" id="mob-more-icon-replay"></span>
             <span>Bar Replay (Backtesting)</span>
+          </span>
+        </button>
+        <button type="button" class="menu-item" id="mob-more-3d" role="menuitem">
+          <span class="menu-left">
+            <span class="tv-icon" id="mob-more-icon-3d"></span>
+            <span>3D Chart View</span>
           </span>
         </button>
         <button type="button" class="menu-item" id="mob-more-layout" role="menuitem">

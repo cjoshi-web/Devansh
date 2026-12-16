@@ -1,6 +1,7 @@
 import { ICONS } from '../../core/icons.js';
 import { DEFAULT_PASSWORD, DEFAULT_USERNAME, validateCredentials } from './session.js';
 import { createMoneyTreeScene } from '../../core/moneyTreeScene.js';
+import { createTreeParallax3D } from '../../core/motion3d.js';
 
 export function initLoginView({ onSuccess } = {}) {
   const loginForm = document.getElementById('login-form');
@@ -14,6 +15,7 @@ export function initLoginView({ onSuccess } = {}) {
   const treeImg = document.getElementById('lg-tree-img');
 
   const moneyTree = createMoneyTreeScene(treeCanvas);
+  const treeParallax = createTreeParallax3D(document.querySelector('.lg-media-col'));
 
   if (treeImg) {
     treeImg.addEventListener('error', () => {
@@ -83,10 +85,12 @@ export function initLoginView({ onSuccess } = {}) {
 
   function activate() {
     moneyTree.start();
+    treeParallax.start();
   }
 
   function deactivate() {
     moneyTree.stop();
+    treeParallax.stop();
   }
 
   return { clearError, focusUsername, activate, deactivate };
