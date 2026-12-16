@@ -881,6 +881,7 @@ export function createChart3DModule(terminalApp) {
     const normalized = normalizeBars(snap, source, currentStyle === 'renko');
     const decimals = guessDecimals(normalized);
     const key = `${snap.symbol}::${snap.interval}::${currentStyle}::${snap.boxSize || 0}`;
+    hideAllHoverOverlays();
     sceneCtrl.setData(normalized, {
       decimals,
       key,
@@ -890,8 +891,9 @@ export function createChart3DModule(terminalApp) {
       appearance: snap.appearance,
       animate: forceAnimate,
     });
-    hideAllHoverOverlays();
-    updateHud(snap, null);
+    if (lastHoveredKey === '') {
+      updateHud(snap, null);
+    }
   }
 
   function syncDockButtons() {

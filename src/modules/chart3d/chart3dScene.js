@@ -1264,6 +1264,8 @@ export function createChart3DScene(hostEl, {
       wickInst.count = 0;
       volInst.count = 0;
       proxyInst.count = 0;
+      proxyInst.boundingSphere = null;
+      proxyInst.boundingBox = null;
       beaconGroup.visible = false;
       disposeMesh(trendTubeMesh);
       disposeMesh(slowRibbonMesh);
@@ -1336,6 +1338,10 @@ export function createChart3DScene(hostEl, {
       entranceActive = false;
       updateInstanceTransforms(1, elapsedTotal);
     }
+    // Recompute InstancedMesh picking bounds whenever bar layout changes;
+    // Three.js caches an empty (radius -1) sphere if raycast/compile ran at count = 0.
+    proxyInst.computeBoundingSphere();
+    proxyInst.boundingBox = null;
   }
 
   function setData(nextBars, opts = {}) {
@@ -1374,6 +1380,9 @@ export function createChart3DScene(hostEl, {
       style = opts.style;
     }
     rebuildData(shouldAnimate);
+    if (sameStream && !shouldAnimate && lastPointer.active && !isDragging && !disposed) {
+      inspectAtClientPoint(lastPointer.x, lastPointer.y, true);
+    }
     if (!loop.isRunning() && !disposed) {
       loop.renderOnce();
     }
@@ -1478,6 +1487,7 @@ export function createChart3DScene(hostEl, {
   let isDragging = false;
   let downX = 0;
   let downY = 0;
+  const lastPointer = { x: 0, y: 0, active: false };
 
   function buildScreenCoords(item, rect, pointerX, pointerY) {
     _projVec.set(item.x, item.closeY, 0).project(camera);
@@ -1517,6 +1527,11 @@ export function createChart3DScene(hostEl, {
     _pointer.x = (localX / rect.width) * 2 - 1;
     _pointer.y = -(localY / rect.height) * 2 + 1;
 
+    if (proxyInst.count > 0 && (!proxyInst.boundingSphere || proxyInst.boundingSphere.radius <= 0)) {
+      proxyInst.computeBoundingSphere();
+    }
+    camera.updateMatrixWorld();
+    proxyInst.updateMatrixWorld();
     _raycaster.setFromCamera(_pointer, camera);
     const hits = _raycaster.intersectObject(proxyInst, false);
     const nextIdx = hits.length > 0 && typeof hits[0].instanceId === 'number' ? hits[0].instanceId : -1;
@@ -1561,20 +1576,33 @@ export function createChart3DScene(hostEl, {
   };
 
   const handlePointerMove = (e) => {
+    if (e.buttons === 0 && e.pointerType !== 'touch') {
+      isDragging = false;
+    }
     if (e.buttons !== 0 && (Math.abs(e.clientX - downX) > 4 || Math.abs(e.clientY - downY) > 4)) {
       isDragging = true;
+      lastPointer.active = false;
       clearHover();
       return;
     }
     if (e.pointerType === 'touch' || !layout.length || isDragging) return;
+    lastPointer.x = e.clientX;
+    lastPointer.y = e.clientY;
+    lastPointer.active = true;
     const now = performance.now();
-    if (now - lastRaycastMs < 32) return;
+    if (now - lastRaycastMs < 24) return;
     lastRaycastMs = now;
     inspectAtClientPoint(e.clientX, e.clientY, true);
   };
 
   const handlePointerLeave = () => {
+    isDragging = false;
+    lastPointer.active = false;
     clearHover();
+  };
+
+  const handleWindowPointerEnd = () => {
+    isDragging = false;
   };
 
   const handlePointerUp = (e) => {
@@ -1594,6 +1622,8 @@ export function createChart3DScene(hostEl, {
   canvas.addEventListener('pointerup', handlePointerUp, { passive: true });
   canvas.addEventListener('pointerleave', handlePointerLeave, { passive: true });
   canvas.addEventListener('dblclick', handleDoubleClick, { passive: true });
+  window.addEventListener('pointerup', handleWindowPointerEnd, { passive: true });
+  window.addEventListener('pointercancel', handleWindowPointerEnd, { passive: true });
 
   const loop = createSafeRenderLoop(renderer, (dt) => {
     if (disposed) return;
@@ -1669,7 +1699,7 @@ export function createChart3DScene(hostEl, {
         controls.target.copy(camTransition.target);
         camTransition = null;
       }
-    } else if (orbitEnabled && !userInteracted) {
+    } else if (orbitEnabled && !userInteracted && hoveredIdx === -1) {
       // Gentle sinusoidal scenic sway around the hero preset (keeps chart always facing viewer!)
       const preset = CAMERA_PRESETS[currentPreset] || CAMERA_PRESETS.hero;
       const swayX = Math.sin(elapsedTotal * 0.24) * 2.1;
@@ -1751,6 +1781,8 @@ export function createChart3DScene(hostEl, {
     canvas.removeEventListener('pointerup', handlePointerUp);
     canvas.removeEventListener('pointerleave', handlePointerLeave);
     canvas.removeEventListener('dblclick', handleDoubleClick);
+    window.removeEventListener('pointerup', handleWindowPointerEnd);
+    window.removeEventListener('pointercancel', handleWindowPointerEnd);
     controls.dispose();
 
     scene.traverse((obj) => {
