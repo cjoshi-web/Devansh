@@ -25,7 +25,7 @@
   display: inline-flex;
   align-items: center;
   min-height: 40px;
-  margin-bottom: 32px;
+  margin-bottom: 18px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -44,20 +44,50 @@
 .lg-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 24px;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.lg-brand-logo-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 92px;
+  height: 92px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(234, 179, 8, 0.14) 0%, transparent 70%);
+}
+
+.lg-brand-logo {
+  width: 88px;
+  height: 88px;
+  display: block;
+  object-fit: contain;
+  mix-blend-mode: lighten;
+  filter: contrast(1.06) brightness(0.98);
+  transform: scale(1.12);
+}
+
+.lg-brand-name {
+  font-family: var(--lp-serif);
+  font-size: 2.1rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.015em;
+  color: var(--lp-ink);
 }
 
 .lg-title {
   margin: 0 0 8px;
-  font-size: 1.75rem;
+  font-size: 1.7rem;
   font-weight: 700;
   letter-spacing: -0.025em;
   color: var(--lp-ink);
 }
 
 .lg-subtitle {
-  margin: 0 0 28px;
+  margin: 0 0 24px;
   font-size: 0.92rem;
   color: var(--lp-muted);
 }
@@ -193,37 +223,136 @@
 .lg-media-col {
   position: relative;
   overflow: hidden;
-  border-left: 1px solid var(--lp-border);
-  background: linear-gradient(160deg, #0d1320 0%, #17130d 100%);
+  border-left: 1px solid rgba(234, 179, 8, 0.16);
+  background: radial-gradient(76% 58% at 50% 42%, #1d160b 0%, #0b1018 58%, #070b12 100%);
+}
+
+.lg-tree-stage {
+  position: absolute;
+  inset: 0 0 84px 0;
+  overflow: hidden;
+}
+
+.lg-tree-aura {
+  position: absolute;
+  top: 10%;
+  left: 50%;
+  width: 82%;
+  height: 66%;
+  transform: translate3d(-50%, 0, 0);
+  background: radial-gradient(
+    circle,
+    rgba(234, 179, 8, 0.22) 0%,
+    rgba(217, 119, 6, 0.08) 44%,
+    transparent 72%
+  );
+  pointer-events: none;
+  will-change: opacity, transform;
+  animation: lgAuraPulse 8.5s ease-in-out infinite;
 }
 
 .lg-media-img {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  object-position: center 46%;
+  transform-origin: 50% 82%;
+  will-change: transform;
+  -webkit-mask-image: radial-gradient(ellipse 52% 50% at 50% 52%, #000 72%, transparent 100%);
+  mask-image: radial-gradient(ellipse 52% 50% at 50% 52%, #000 72%, transparent 100%);
+  animation: lgTreeSway 8s ease-in-out infinite;
+}
+
+.lg-tree-canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.lg-tree-fallback {
+  display: none;
+}
+
+.lg-media-col.is-img-fallback .lg-media-img {
+  display: none;
+}
+
+.lg-media-col.is-img-fallback .lg-tree-fallback {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lg-tree-fallback-logo {
+  width: 140px;
+  height: 140px;
+  object-fit: contain;
+  mix-blend-mode: lighten;
+  opacity: 0.9;
+}
+
+@keyframes lgTreeSway {
+  0%,
+  100% {
+    transform: scale(1.03) rotate(-0.45deg) translate3d(-1.5px, 0, 0);
+  }
+  38% {
+    transform: scale(1.038) rotate(0.55deg) translate3d(2.5px, -1px, 0);
+  }
+  68% {
+    transform: scale(1.032) rotate(0.2deg) translate3d(1px, 0, 0);
+  }
+}
+
+@keyframes lgAuraPulse {
+  0%,
+  100% {
+    opacity: 0.62;
+    transform: translate3d(-50%, 0, 0) scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: translate3d(-50%, -4px, 0) scale(1.05);
+  }
 }
 
 .lg-media-scrim {
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(7, 11, 18, 0.18) 0%, rgba(7, 11, 18, 0.78) 100%);
+  z-index: 3;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(7, 11, 18, 0.2) 0%,
+    transparent 16%,
+    transparent 70%,
+    rgba(7, 11, 18, 0.92) 94%,
+    #070b12 100%
+  );
 }
 
 .lg-media-caption {
   position: absolute;
   left: 36px;
   right: 36px;
-  bottom: 36px;
-  z-index: 2;
+  bottom: 28px;
+  z-index: 4;
 }
 
 .lg-media-quote {
-  margin: 0 0 8px;
-  max-width: 380px;
+  margin: 0 0 6px;
+  max-width: 400px;
   font-family: var(--lp-serif);
-  font-size: 1.38rem;
+  font-size: 1.32rem;
   font-weight: 600;
   line-height: 1.3;
   color: #f8fafc;
@@ -261,7 +390,24 @@
   }
 
   .lg-media-col {
-    display: none;
+    display: block;
+    min-height: 410px;
+    border-left: 0;
+    border-top: 1px solid rgba(234, 179, 8, 0.16);
+  }
+
+  .lg-tree-stage {
+    inset: 0 0 74px 0;
+  }
+
+  .lg-media-caption {
+    left: 22px;
+    right: 22px;
+    bottom: 20px;
+  }
+
+  .lg-media-quote {
+    font-size: 1.12rem;
   }
 
   .lp-tile-media {
@@ -277,8 +423,17 @@
 
 @media (max-width: 768px) {
   .lp-header-inner {
-    height: 58px;
+    height: 68px;
     padding: 0 16px;
+  }
+
+  .lp-brand-logo {
+    width: 50px;
+    height: 50px;
+  }
+
+  .lp-brand-name {
+    font-size: 1.3rem;
   }
 
   .lp-nav,
@@ -370,11 +525,29 @@
 
   .lg-form-col {
     align-items: flex-start;
-    padding: 24px 18px 40px;
+    padding: 22px 18px 34px;
   }
 
   .lg-back-btn {
-    margin-bottom: 24px;
+    margin-bottom: 16px;
+  }
+
+  .lg-brand-logo-wrap {
+    width: 76px;
+    height: 76px;
+  }
+
+  .lg-brand-logo {
+    width: 72px;
+    height: 72px;
+  }
+
+  .lg-brand-name {
+    font-size: 1.75rem;
+  }
+
+  .lg-media-col {
+    min-height: 360px;
   }
 }
 
@@ -394,6 +567,11 @@
   .lp-seg-btn,
   .lp-chapter {
     transition: none;
+  }
+
+  .lg-media-img,
+  .lg-tree-aura {
+    animation: none;
   }
 }
 

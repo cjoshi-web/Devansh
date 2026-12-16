@@ -54,7 +54,14 @@
       <header id="lp-header" class="lp-header">
         <div class="lp-header-inner">
           <a href="#lp-top" class="lp-brand" aria-label="Devansh home">
-            <img src="/devansh-logo.jpg" alt="" class="lp-brand-logo" width="32" height="32" />
+            <img
+              src="/devansh-logo.jpg"
+              alt="Devansh emblem"
+              class="lp-brand-logo"
+              width="60"
+              height="60"
+              referrerpolicy="no-referrer"
+            />
             <span class="lp-brand-name">Devansh</span>
           </a>
 
@@ -587,6 +594,17 @@
         <!-- 5. Closing CTA -->
         <section class="lp-cta-band" data-reveal>
           <div class="lp-container lp-cta-inner">
+            <div class="lp-cta-logo-wrap">
+              <img
+                src="/devansh-logo.jpg"
+                alt="Devansh emblem"
+                class="lp-cta-logo"
+                width="96"
+                height="96"
+                loading="lazy"
+                referrerpolicy="no-referrer"
+              />
+            </div>
             <h2 class="lp-cta-title">Ready to open your charts?</h2>
             <p class="lp-cta-lead">Sign in to enter the full Devansh workspace on desktop or mobile.</p>
             <button type="button" class="lp-btn-primary lp-btn-lg" data-open-login>Sign In</button>
@@ -596,7 +614,18 @@
 
       <footer class="lp-footer">
         <div class="lp-container lp-footer-inner">
-          <span class="lp-footer-brand">Devansh</span>
+          <a href="#lp-top" class="lp-footer-brand">
+            <img
+              src="/devansh-logo.jpg"
+              alt="Devansh emblem"
+              class="lp-footer-logo"
+              width="52"
+              height="52"
+              loading="lazy"
+              referrerpolicy="no-referrer"
+            />
+            <span>Devansh</span>
+          </a>
           <nav class="lp-footer-nav" aria-label="Footer navigation">
             <a href="#lp-charts" class="lp-footer-link">Charts</a>
             <a href="#lp-why" class="lp-footer-link">Why Devansh</a>
@@ -619,8 +648,17 @@
             <button type="button" class="lg-back-btn" data-open-landing>&larr; Back to overview</button>
 
             <div class="lg-brand">
-              <img src="/devansh-logo.jpg" alt="" class="lp-brand-logo" width="34" height="34" />
-              <span class="lp-brand-name">Devansh</span>
+              <span class="lg-brand-logo-wrap">
+                <img
+                  src="/devansh-logo.jpg"
+                  alt="Devansh emblem"
+                  class="lg-brand-logo"
+                  width="88"
+                  height="88"
+                  referrerpolicy="no-referrer"
+                />
+              </span>
+              <span class="lg-brand-name">Devansh</span>
             </div>
 
             <h1 class="lg-title">Sign in to Devansh</h1>
@@ -686,13 +724,26 @@
         </div>
 
         <aside class="lg-media-col" aria-hidden="true">
-          <img
-            src="/src/assets/images/devansh_desk_login_1797404526618.jpg"
-            alt="Minimalist dark obsidian trading desk with warm gold architectural light"
-            class="lg-media-img"
-            loading="eager"
-            referrerpolicy="no-referrer"
-          />
+          <div class="lg-tree-stage">
+            <div class="lg-tree-aura"></div>
+            <img
+              id="lg-tree-img"
+              src="/src/assets/images/golden_money_tree_1797407644605.jpg"
+              alt="Handcrafted golden clay art money tree with Indian rupee notes and coins"
+              class="lg-media-img"
+              loading="eager"
+              referrerpolicy="no-referrer"
+            />
+            <canvas id="lg-tree-canvas" class="lg-tree-canvas"></canvas>
+            <div class="lg-tree-fallback">
+              <img
+                src="/devansh-logo.jpg"
+                alt="Devansh emblem"
+                class="lg-tree-fallback-logo"
+                referrerpolicy="no-referrer"
+              />
+            </div>
+          </div>
           <div class="lg-media-scrim"></div>
           <div class="lg-media-caption">
             <p class="lg-media-quote">One focused workspace for Renko, order flow, and replay.</p>

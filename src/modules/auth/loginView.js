@@ -1,5 +1,6 @@
 import { ICONS } from '../../core/icons.js';
 import { DEFAULT_PASSWORD, DEFAULT_USERNAME, validateCredentials } from './session.js';
+import { createMoneyTreeScene } from './moneyTreeScene.js';
 
 export function initLoginView({ onSuccess } = {}) {
   const loginForm = document.getElementById('login-form');
@@ -9,6 +10,16 @@ export function initLoginView({ onSuccess } = {}) {
   const fillDefaultBtn = document.getElementById('btn-fill-default');
   const togglePassBtn = document.getElementById('btn-toggle-password');
   const togglePassIcon = document.getElementById('icon-toggle-password');
+  const treeCanvas = document.getElementById('lg-tree-canvas');
+  const treeImg = document.getElementById('lg-tree-img');
+
+  const moneyTree = createMoneyTreeScene(treeCanvas);
+
+  if (treeImg) {
+    treeImg.addEventListener('error', () => {
+      treeImg.closest('.lg-media-col')?.classList.add('is-img-fallback');
+    });
+  }
 
   if (togglePassIcon) {
     togglePassIcon.innerHTML = ICONS.eye;
@@ -70,5 +81,13 @@ export function initLoginView({ onSuccess } = {}) {
     onSuccess?.(result.user);
   });
 
-  return { clearError, focusUsername };
+  function activate() {
+    moneyTree.start();
+  }
+
+  function deactivate() {
+    moneyTree.stop();
+  }
+
+  return { clearError, focusUsername, activate, deactivate };
 }

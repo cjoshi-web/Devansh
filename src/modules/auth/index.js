@@ -56,6 +56,7 @@ export function initAuthGate({ landing, onAuthenticated, onLoggedOut } = {}) {
 
     if (view === 'terminal') {
       landing?.deactivate?.();
+      loginView.deactivate();
       htmlEl.classList.remove('is-guest', 'is-login-open');
       bodyEl.classList.remove('is-guest', 'is-login-open');
       landingEl.classList.add('hidden');
@@ -91,10 +92,12 @@ export function initAuthGate({ landing, onAuthenticated, onLoggedOut } = {}) {
         }
       }
       if (scrollTop) window.scrollTo(0, 0);
+      loginView.activate();
       loginView.focusUsername();
       return;
     }
 
+    loginView.deactivate();
     htmlEl.classList.remove('is-login-open');
     bodyEl.classList.remove('is-login-open');
     loginEl.classList.add('hidden');
