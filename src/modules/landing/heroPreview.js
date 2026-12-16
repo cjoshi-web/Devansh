@@ -37,12 +37,12 @@ export function createHeroPreview({ reducedMotion = false, isActive = () => true
 
     if (metaEl) {
       const modeNames = {
-        renko: `Renko · ${cfg.brick}`,
-        candles: 'Candlesticks',
-        footprint: 'Volume Footprint',
-        svp: 'Session Volume Profile',
+        renko: 'Clean Blocks',
+        candles: 'Price Bars',
+        footprint: 'Buy vs Sell',
+        svp: 'Busy Zones',
       };
-      metaEl.textContent = `${cfg.exchange} · ${cfg.timeframe} · ${modeNames[state.mode] || 'Renko'}`;
+      metaEl.textContent = `${cfg.exchange} · ${cfg.timeframe} · ${modeNames[state.mode] || 'Clean Blocks'}`;
     }
 
     if (priceEl) {
@@ -52,7 +52,7 @@ export function createHeroPreview({ reducedMotion = false, isActive = () => true
     }
 
     if (ohlcEl) {
-      ohlcEl.textContent = `O ${formatNum(active.open, cfg.decimals)}   H ${formatNum(active.high, cfg.decimals)}   L ${formatNum(active.low, cfg.decimals)}   C ${formatNum(active.close, cfg.decimals)}`;
+      ohlcEl.textContent = `Open ${formatNum(active.open, cfg.decimals)}   High ${formatNum(active.high, cfg.decimals)}   Low ${formatNum(active.low, cfg.decimals)}   Close ${formatNum(active.close, cfg.decimals)}`;
     }
   }
 
@@ -129,9 +129,9 @@ export function createHeroPreview({ reducedMotion = false, isActive = () => true
       const pivot = maxP * 0.45 + minP * 0.55;
       const halfSpread = (maxP - minP) * 0.045;
       const cprLevels = [
-        { p: pivot + halfSpread, label: 'TC' },
-        { p: pivot, label: 'P' },
-        { p: pivot - halfSpread, label: 'BC' },
+        { p: pivot + halfSpread, label: 'High Zone' },
+        { p: pivot, label: 'Mid Line' },
+        { p: pivot - halfSpread, label: 'Low Zone' },
       ];
       ctx.save();
       ctx.setLineDash([4, 4]);

@@ -66,9 +66,9 @@
           </a>
 
           <nav class="lp-nav" aria-label="Primary navigation">
-            <a href="#lp-charts" class="lp-nav-link">Charts</a>
-            <a href="#lp-why" class="lp-nav-link">Why Devansh</a>
-            <a href="#lp-capabilities" class="lp-nav-link">Capabilities</a>
+            <a href="#lp-preview" class="lp-nav-link">Try Chart</a>
+            <a href="#lp-why" class="lp-nav-link">How It Works</a>
+            <a href="#lp-capabilities" class="lp-nav-link">What&rsquo;s Inside</a>
             <a href="#lp-compare" class="lp-nav-link">Compare</a>
           </nav>
 
@@ -89,62 +89,125 @@
         </div>
         <div id="lp-scroll-progress" class="lp-scroll-progress" aria-hidden="true"></div>
         <nav id="lp-mobile-drawer" class="lp-mobile-drawer" aria-label="Mobile navigation" aria-hidden="true">
-          <a href="#lp-charts" class="lp-drawer-link">Charts</a>
-          <a href="#lp-why" class="lp-drawer-link">Why Devansh</a>
-          <a href="#lp-capabilities" class="lp-drawer-link">Capabilities</a>
+          <a href="#lp-preview" class="lp-drawer-link">Try Chart</a>
+          <a href="#lp-why" class="lp-drawer-link">How It Works</a>
+          <a href="#lp-capabilities" class="lp-drawer-link">What&rsquo;s Inside</a>
           <a href="#lp-compare" class="lp-drawer-link">Compare</a>
-          <button type="button" class="lp-btn-primary lp-drawer-cta" data-open-login>Sign In to Chart</button>
+          <button type="button" class="lp-btn-primary lp-drawer-cta" data-open-login>Sign In to Start</button>
         </nav>
       </header>
 
       <main id="lp-top" class="lp-main">
-        <!-- 1. Hero + Interactive Terminal Preview -->
+        <!-- 1. Modern Split Hero with Golden Clay Money Tree + Interactive Preview -->
         <section id="lp-charts" class="lp-hero">
+          <div class="lp-hero-bg" aria-hidden="true"></div>
           <div class="lp-container">
-            <div class="lp-hero-copy" data-reveal>
-              <h1 class="lp-hero-title">
-                Read price clearly, <em class="lp-serif-italic">without the paywall.</em>
-              </h1>
-              <p class="lp-hero-lead">
-                Devansh is a fast, personal charting terminal built around Renko precision, order-flow charts, multi-pane layouts, and bar replay — with 32 built-in indicators ready from your first login.
-              </p>
-              <div class="lp-hero-actions">
-                <button type="button" class="lp-btn-primary lp-btn-lg" data-open-login>Sign In to Chart</button>
-                <a href="#lp-compare" class="lp-text-link">See how it compares &rarr;</a>
+            <div class="lp-hero-split">
+              <div class="lp-hero-copy" data-reveal>
+                <p class="lp-hero-kicker">Simple market charts for everyone</p>
+                <h1 class="lp-hero-title">
+                  See the market clearly, <em class="lp-serif-italic">without the confusion.</em>
+                </h1>
+                <p class="lp-hero-lead">
+                  Watch Indian stocks, gold, and global markets in one calm place. Practice on past days, spot price direction easily, and use everything free — no prior experience needed.
+                </p>
+                <div class="lp-hero-actions">
+                  <button type="button" class="lp-btn-primary lp-btn-lg" data-open-login>Sign In to Start</button>
+                  <a href="#lp-preview" class="lp-text-link">Try the live preview &darr;</a>
+                </div>
+                <p class="lp-hero-meta-line">
+                  Free to use &middot; Works on phone &amp; computer &middot; No downloads needed
+                </p>
               </div>
-              <p class="lp-hero-meta-line">
-                19 chart types &middot; 32 built-in indicators &middot; Up to 4 synced panes &middot; Installable web app
+
+              <div id="lp-hero-visual" class="lp-hero-visual" data-reveal data-reveal-delay="1" aria-hidden="true">
+                <div class="lp-hero-tree-aura"></div>
+                <img
+                  id="lp-tree-img"
+                  src="/src/assets/images/golden_money_tree_1797407644605.jpg"
+                  alt="Handcrafted golden clay art money tree with Indian rupee notes and coins"
+                  class="lp-hero-tree-img"
+                  loading="eager"
+                  referrerpolicy="no-referrer"
+                />
+                <canvas id="lp-tree-canvas" class="lp-hero-tree-canvas"></canvas>
+                <div class="lp-hero-tree-fallback">
+                  <img
+                    src="/devansh-logo.jpg"
+                    alt="Devansh emblem"
+                    class="lp-hero-tree-fallback-logo"
+                    referrerpolicy="no-referrer"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <dl class="lp-highlights" data-reveal>
+              <div class="lp-highlight-item">
+                <dt class="lp-highlight-num lp-mono">19</dt>
+                <dd class="lp-highlight-label">
+                  <strong>Chart views</strong>
+                  <span>From simple bars to deeper detail</span>
+                </dd>
+              </div>
+              <div class="lp-highlight-item">
+                <dt class="lp-highlight-num lp-mono">32</dt>
+                <dd class="lp-highlight-label">
+                  <strong>Built-in guides</strong>
+                  <span>One-tap helpers to read price moves</span>
+                </dd>
+              </div>
+              <div class="lp-highlight-item">
+                <dt class="lp-highlight-num lp-mono">4</dt>
+                <dd class="lp-highlight-label">
+                  <strong>Screens at once</strong>
+                  <span>Compare markets side by side</span>
+                </dd>
+              </div>
+              <div class="lp-highlight-item">
+                <dt class="lp-highlight-num lp-mono">15</dt>
+                <dd class="lp-highlight-label">
+                  <strong>Color themes</strong>
+                  <span>Dark, light, and eye-friendly looks</span>
+                </dd>
+              </div>
+            </dl>
+
+            <div id="lp-preview" class="lp-preview-intro" data-reveal>
+              <h2 class="lp-preview-heading">Try a live chart right now</h2>
+              <p class="lp-preview-desc">
+                Pick a market, change the chart view, or turn on a helper line below. Move your mouse or finger across the chart to check prices.
               </p>
             </div>
 
             <figure class="lp-preview-frame" data-reveal data-reveal-delay="1">
               <div class="lp-preview-toolbar">
                 <div class="lp-preview-left">
-                  <label class="lp-sr-only" for="lp-hero-symbol">Preview symbol</label>
+                  <label class="lp-sr-only" for="lp-hero-symbol">Choose a market</label>
                   <select id="lp-hero-symbol" class="lp-symbol-select">
-                    <option value="NIFTY">NIFTY 50</option>
-                    <option value="BANKNIFTY">BANKNIFTY</option>
-                    <option value="XAUUSD">XAUUSD</option>
-                    <option value="BTCUSD">BTCUSD</option>
+                    <option value="NIFTY">NIFTY 50 (India)</option>
+                    <option value="BANKNIFTY">BANKNIFTY (Banks)</option>
+                    <option value="XAUUSD">Gold (XAU/USD)</option>
+                    <option value="BTCUSD">Bitcoin (BTC)</option>
                   </select>
-                  <div class="lp-seg-group" role="group" aria-label="Preview chart type">
-                    <button type="button" class="lp-seg-btn is-active" data-hero-mode="renko" aria-pressed="true">Renko</button>
-                    <button type="button" class="lp-seg-btn" data-hero-mode="candles" aria-pressed="false">Candlesticks</button>
-                    <button type="button" class="lp-seg-btn" data-hero-mode="footprint" aria-pressed="false">Volume Footprint</button>
-                    <button type="button" class="lp-seg-btn" data-hero-mode="svp" aria-pressed="false">Session Profile</button>
+                  <div class="lp-seg-group" role="group" aria-label="Choose chart view">
+                    <button type="button" class="lp-seg-btn is-active" data-hero-mode="renko" aria-pressed="true">Clean Blocks</button>
+                    <button type="button" class="lp-seg-btn" data-hero-mode="candles" aria-pressed="false">Price Bars</button>
+                    <button type="button" class="lp-seg-btn" data-hero-mode="footprint" aria-pressed="false">Buy vs Sell</button>
+                    <button type="button" class="lp-seg-btn" data-hero-mode="svp" aria-pressed="false">Busy Zones</button>
                   </div>
                 </div>
-                <div class="lp-seg-group lp-overlay-group" role="group" aria-label="Preview overlays">
-                  <button type="button" class="lp-seg-btn is-active" data-hero-overlay="smartEma" aria-pressed="true">Smart EMA</button>
-                  <button type="button" class="lp-seg-btn is-active" data-hero-overlay="ema200" aria-pressed="true">200 EMA Band</button>
-                  <button type="button" class="lp-seg-btn" data-hero-overlay="cpr" aria-pressed="false">CPR</button>
+                <div class="lp-seg-group lp-overlay-group" role="group" aria-label="Turn on helper lines">
+                  <button type="button" class="lp-seg-btn is-active" data-hero-overlay="smartEma" aria-pressed="true">Trend Line</button>
+                  <button type="button" class="lp-seg-btn is-active" data-hero-overlay="ema200" aria-pressed="true">Average Range</button>
+                  <button type="button" class="lp-seg-btn" data-hero-overlay="cpr" aria-pressed="false">Key Levels</button>
                 </div>
               </div>
 
               <div class="lp-preview-stage">
                 <div class="lp-preview-legend" aria-live="polite">
                   <div class="lp-preview-legend-top">
-                    <span id="lp-hero-meta" class="lp-preview-sub">NSE &middot; 30m &middot; Renko &middot; 24</span>
+                    <span id="lp-hero-meta" class="lp-preview-sub">NSE &middot; 30m &middot; Clean Blocks</span>
                     <span id="lp-hero-price" class="lp-preview-price lp-mono is-up">24,480.00</span>
                   </div>
                   <div id="lp-hero-ohlc" class="lp-preview-ohlc lp-mono"></div>
@@ -153,34 +216,37 @@
                   id="lp-hero-canvas"
                   class="lp-hero-canvas"
                   role="img"
-                  aria-label="Interactive Devansh chart preview showing Renko, candlestick, footprint, and session volume profile modes"
+                  aria-label="Interactive Devansh chart preview where you can switch between clean blocks, price bars, buy versus sell, and busy zones"
                 ></canvas>
               </div>
               <figcaption class="lp-preview-caption">
-                Interactive preview &middot; Illustrative price data &middot; Move across the chart to inspect OHLC values
+                Sample data for preview &middot; Move across the chart to inspect prices &middot; No real money involved
               </figcaption>
             </figure>
           </div>
         </section>
 
-        <!-- 2. Why Devansh (Editorial Chapters + Sticky Interactive Showcase) -->
+        <!-- 2. How It Works (Friendly Chapters + Sticky Interactive Showcase) -->
         <section id="lp-why" class="lp-section lp-section-why">
           <div class="lp-container">
             <header class="lp-section-head" data-reveal>
-              <h2 class="lp-section-title">Why traders switch to Devansh</h2>
+              <p class="lp-section-kicker">How it works</p>
+              <h2 class="lp-section-title">
+                Built to feel easy, <em class="lp-serif-italic">even on day one.</em>
+              </h2>
               <p class="lp-section-lead">
-                Most charting sites lock Renko sizing, order-flow charts, multi-pane splits, and stacked indicators behind steep monthly plans. Here they work together in one quiet workspace.
+                Most market apps hide helpful tools behind confusing terms and expensive monthly plans. Devansh keeps everything simple, calm, and ready to try.
               </p>
             </header>
 
             <div class="lp-why-grid">
-              <div class="lp-chapters" role="region" aria-label="Key differentiators">
+              <div class="lp-chapters" role="region" aria-label="How Devansh works">
                 <button type="button" class="lp-chapter is-active" data-chapter="lod" aria-pressed="true" data-reveal>
                   <span class="lp-chapter-num lp-mono">01.</span>
                   <div class="lp-chapter-body">
-                    <h3 class="lp-chapter-title">Zoom from macro to footprint automatically</h3>
+                    <h3 class="lp-chapter-title">Zoom in to see more detail</h3>
                     <p class="lp-chapter-text">
-                      Auto Chart (LOD) adapts as you zoom in — moving from candlesticks to session volume profile, volume footprint, and full exochart cells without switching menus mid-trade.
+                      Start with a simple view of the whole day. As you zoom closer, the chart automatically shows extra buying and selling activity — no digging through settings.
                     </p>
                   </div>
                 </button>
@@ -188,9 +254,9 @@
                 <button type="button" class="lp-chapter" data-chapter="indicators" aria-pressed="false" data-reveal>
                   <span class="lp-chapter-num lp-mono">02.</span>
                   <div class="lp-chapter-body">
-                    <h3 class="lp-chapter-title">Built for Renko, not bolted on after</h3>
+                    <h3 class="lp-chapter-title">One-tap guides that show the trend</h3>
                     <p class="lp-chapter-text">
-                      Flexible brick sizing (ATR, percentage, fixed, or Dr. Devendra &divide;12) pairs with 9 Renko-native tools — including Renko SMC, Zones, Reversal, and MTF Planner — plus 4 synced oscillator sub-panes.
+                      Turn on clean lines, arrows, and shaded zones to see whether a price is moving up, down, or pausing. Mix and match 32 ready-made helpers anytime you want.
                     </p>
                   </div>
                 </button>
@@ -198,9 +264,9 @@
                 <button type="button" class="lp-chapter" data-chapter="replay" aria-pressed="false" data-reveal>
                   <span class="lp-chapter-num lp-mono">03.</span>
                   <div class="lp-chapter-body">
-                    <h3 class="lp-chapter-title">Replay any session, one bar at a time</h3>
+                    <h3 class="lp-chapter-title">Practice safely on past market days</h3>
                     <p class="lp-chapter-text">
-                      Cut back to an earlier candle on the active chart, hide the right edge, and step through setups with play, pause, speed control, and a timeline scrubber.
+                      Rewind the chart to an earlier time, hide what happened next, and press play. Guess the next move step by step and learn without risking a single rupee.
                     </p>
                   </div>
                 </button>
@@ -208,106 +274,106 @@
                 <button type="button" class="lp-chapter" data-chapter="themes" aria-pressed="false" data-reveal>
                   <span class="lp-chapter-num lp-mono">04.</span>
                   <div class="lp-chapter-body">
-                    <h3 class="lp-chapter-title">Shape the workspace to match your eyes</h3>
+                    <h3 class="lp-chapter-title">Pick colors that suit your eyes</h3>
                     <p class="lp-chapter-text">
-                      Tune 15 themes, 26 UI styles, 15 candle styles, 16 palettes, and 15 icon packs from one studio — or hide the right price scale altogether for a wider canvas on phones.
+                      Switch between 15 ready-made themes — from dark gold at night to bright white during the day — and even hide side labels on your phone for extra screen space.
                     </p>
                   </div>
                 </button>
               </div>
 
               <div id="lp-why-stage" class="lp-why-stage" data-reveal data-reveal-delay="1">
-                <!-- Panel 01: Auto-LOD -->
+                <!-- Panel 01: Smart Zoom -->
                 <div class="lp-stage-panel" data-stage-panel="lod">
                   <div class="lp-stage-head">
                     <div>
-                      <span class="lp-stage-kicker lp-mono">01. Auto Chart (LOD)</span>
-                      <h3 id="lp-lod-label" class="lp-stage-title">Candlesticks</h3>
+                      <span class="lp-stage-kicker lp-mono">01. Smart Zoom</span>
+                      <h3 id="lp-lod-label" class="lp-stage-title">Wide View</h3>
                     </div>
-                    <span id="lp-lod-note" class="lp-stage-note lp-mono">Macro session view &middot; 44 bars</span>
+                    <span id="lp-lod-note" class="lp-stage-note lp-mono">Full day overview &middot; Easy to scan</span>
                   </div>
-                  <canvas id="lp-lod-canvas" class="lp-stage-canvas" role="img" aria-label="Interactive zoom slider previewing Auto Chart level of detail"></canvas>
+                  <canvas id="lp-lod-canvas" class="lp-stage-canvas" role="img" aria-label="Interactive zoom slider previewing how the chart shows more detail as you zoom in"></canvas>
                   <div class="lp-stage-controls">
                     <div class="lp-slider-row">
-                      <label for="lp-lod-slider" class="lp-slider-label">Zoom depth</label>
+                      <label for="lp-lod-slider" class="lp-slider-label">Zoom level</label>
                       <input id="lp-lod-slider" class="lp-range" type="range" min="0" max="100" value="18" />
                     </div>
                     <div class="lp-seg-group lp-seg-wrap">
-                      <button type="button" class="lp-seg-btn is-active" data-lod-jump="candles">Candles</button>
-                      <button type="button" class="lp-seg-btn" data-lod-jump="svp">Session VP</button>
-                      <button type="button" class="lp-seg-btn" data-lod-jump="footprint">Footprint</button>
-                      <button type="button" class="lp-seg-btn" data-lod-jump="exochart">Exochart</button>
+                      <button type="button" class="lp-seg-btn is-active" data-lod-jump="candles">Wide View</button>
+                      <button type="button" class="lp-seg-btn" data-lod-jump="svp">Busy Zones</button>
+                      <button type="button" class="lp-seg-btn" data-lod-jump="footprint">Buy vs Sell</button>
+                      <button type="button" class="lp-seg-btn" data-lod-jump="exochart">Close-Up</button>
                     </div>
                   </div>
                 </div>
 
-                <!-- Panel 02: Renko & Indicators -->
+                <!-- Panel 02: Helpful Guides -->
                 <div class="lp-stage-panel hidden" data-stage-panel="indicators">
                   <div class="lp-stage-head">
                     <div>
-                      <span class="lp-stage-kicker lp-mono">02. Indicator Stack</span>
-                      <h3 class="lp-stage-title">Renko + Native Overlays</h3>
+                      <span class="lp-stage-kicker lp-mono">02. Helpful Guides</span>
+                      <h3 class="lp-stage-title">Clean chart + one-tap helpers</h3>
                     </div>
-                    <span id="lp-ind-count" class="lp-stage-note lp-mono">4 active on preview</span>
+                    <span id="lp-ind-count" class="lp-stage-note lp-mono">4 turned on &middot; 32 ready inside</span>
                   </div>
-                  <canvas id="lp-ind-canvas" class="lp-stage-canvas" role="img" aria-label="Interactive Renko chart with toggleable zones, Smart EMA, reversals, and RSI sub-pane"></canvas>
+                  <canvas id="lp-ind-canvas" class="lp-stage-canvas" role="img" aria-label="Interactive chart with toggleable price zones, trend line, turn arrows, and strength meter"></canvas>
                   <div class="lp-stage-controls">
                     <div class="lp-seg-group lp-seg-wrap">
-                      <button type="button" class="lp-seg-btn is-active" data-ind-toggle="zones" aria-pressed="true">Renko Zones</button>
-                      <button type="button" class="lp-seg-btn is-active" data-ind-toggle="smartEma" aria-pressed="true">Smart EMA</button>
-                      <button type="button" class="lp-seg-btn is-active" data-ind-toggle="reversals" aria-pressed="true">Reversal Signals</button>
-                      <button type="button" class="lp-seg-btn is-active" data-ind-toggle="rsi" aria-pressed="true">RSI Sub-Pane</button>
+                      <button type="button" class="lp-seg-btn is-active" data-ind-toggle="zones" aria-pressed="true">Price Zones</button>
+                      <button type="button" class="lp-seg-btn is-active" data-ind-toggle="smartEma" aria-pressed="true">Trend Line</button>
+                      <button type="button" class="lp-seg-btn is-active" data-ind-toggle="reversals" aria-pressed="true">Turn Arrows</button>
+                      <button type="button" class="lp-seg-btn is-active" data-ind-toggle="rsi" aria-pressed="true">Strength Meter</button>
                     </div>
                   </div>
                 </div>
 
-                <!-- Panel 03: Mini Bar Replay -->
+                <!-- Panel 03: Practice Mode -->
                 <div class="lp-stage-panel hidden" data-stage-panel="replay">
                   <div class="lp-stage-head">
                     <div>
-                      <span class="lp-stage-kicker lp-mono">03. Bar Replay</span>
-                      <h3 class="lp-stage-title">Step-by-step practice</h3>
+                      <span class="lp-stage-kicker lp-mono">03. Practice Mode</span>
+                      <h3 class="lp-stage-title">Rewind and play step by step</h3>
                     </div>
-                    <span id="lp-replay-status" class="lp-stage-note lp-mono">Bar 34 / 60</span>
+                    <span id="lp-replay-status" class="lp-stage-note lp-mono">Step 34 of 60</span>
                   </div>
-                  <canvas id="lp-replay-canvas" class="lp-stage-canvas" role="img" aria-label="Interactive bar replay chart with playback scrubber"></canvas>
+                  <canvas id="lp-replay-canvas" class="lp-stage-canvas" role="img" aria-label="Interactive replay chart to practice reading past price moves"></canvas>
                   <div class="lp-stage-controls">
                     <div class="lp-slider-row">
-                      <label for="lp-replay-scrub" class="lp-slider-label">Replay bar</label>
+                      <label for="lp-replay-scrub" class="lp-slider-label">Timeline</label>
                       <input id="lp-replay-scrub" class="lp-range" type="range" min="8" max="60" value="34" />
                     </div>
                     <div class="lp-replay-bar-row">
-                      <button type="button" id="lp-replay-back" class="lp-seg-btn">&larr; Step</button>
+                      <button type="button" id="lp-replay-back" class="lp-seg-btn">&larr; Back</button>
                       <button type="button" id="lp-replay-play" class="lp-btn-primary lp-btn-sm" aria-pressed="false">Play</button>
-                      <button type="button" id="lp-replay-fwd" class="lp-seg-btn">Step &rarr;</button>
+                      <button type="button" id="lp-replay-fwd" class="lp-seg-btn">Next &rarr;</button>
                       <button type="button" id="lp-replay-speed" class="lp-seg-btn lp-mono">1x</button>
-                      <button type="button" id="lp-replay-reset" class="lp-seg-btn">Reset cut</button>
+                      <button type="button" id="lp-replay-reset" class="lp-seg-btn">Restart</button>
                     </div>
                   </div>
                 </div>
 
-                <!-- Panel 04: Theme Studio -->
+                <!-- Panel 04: Color Themes -->
                 <div class="lp-stage-panel hidden" data-stage-panel="themes">
                   <div class="lp-stage-head">
                     <div>
-                      <span class="lp-stage-kicker lp-mono">04. Appearance Studio</span>
+                      <span class="lp-stage-kicker lp-mono">04. Color Themes</span>
                       <h3 id="lp-theme-active-name" class="lp-stage-title">Obsidian Gold &middot; Dark</h3>
                     </div>
-                    <span class="lp-stage-note lp-mono">15 themes &middot; 26 UI styles</span>
+                    <span class="lp-stage-note lp-mono">15 themes included</span>
                   </div>
                   <div id="lp-theme-frame" class="lp-theme-frame">
                     <div class="lp-theme-topbar">
-                      <span class="lp-mono">XAUUSD &middot; 15m</span>
-                      <span class="lp-theme-accent-label">Candlesticks</span>
+                      <span class="lp-mono">Gold &middot; 15m</span>
+                      <span class="lp-theme-accent-label">Price Bars</span>
                     </div>
-                    <canvas id="lp-theme-canvas" class="lp-theme-canvas" role="img" aria-label="Live theme preview inside a mini terminal frame"></canvas>
+                    <canvas id="lp-theme-canvas" class="lp-theme-canvas" role="img" aria-label="Live color theme preview inside a mini chart"></canvas>
                   </div>
                   <div class="lp-stage-controls">
                     <div class="lp-seg-group lp-seg-wrap">
                       <button type="button" class="lp-seg-btn is-active" data-theme-preset="obsidian" aria-pressed="true">Obsidian Gold</button>
-                      <button type="button" class="lp-seg-btn" data-theme-preset="daylight" aria-pressed="false">Daylight Pro</button>
-                      <button type="button" class="lp-seg-btn" data-theme-preset="midnight" aria-pressed="false">Midnight Terminal</button>
-                      <button type="button" class="lp-seg-btn" data-theme-preset="oled" aria-pressed="false">OLED Pure Black</button>
+                      <button type="button" class="lp-seg-btn" data-theme-preset="daylight" aria-pressed="false">Light Day</button>
+                      <button type="button" class="lp-seg-btn" data-theme-preset="midnight" aria-pressed="false">Midnight Blue</button>
+                      <button type="button" class="lp-seg-btn" data-theme-preset="oled" aria-pressed="false">Pure Black</button>
                     </div>
                   </div>
                 </div>
@@ -316,116 +382,119 @@
           </div>
         </section>
 
-        <!-- 3. Capabilities Asymmetric Bento Grid -->
+        <!-- 3. What's Inside Asymmetric Bento Grid -->
         <section id="lp-capabilities" class="lp-section">
           <div class="lp-container">
             <header class="lp-section-head" data-reveal>
-              <h2 class="lp-section-title">Everything inside the terminal</h2>
+              <p class="lp-section-kicker">What&rsquo;s inside</p>
+              <h2 class="lp-section-title">
+                Start simple today, <em class="lp-serif-italic">grow at your pace.</em>
+              </h2>
               <p class="lp-section-lead">
-                Every chart type, indicator, layout, and drawing tool listed below is already built into Devansh.
+                Begin with one clean chart. Whenever you feel ready to learn more, all the deeper tools are already included — nothing extra to buy.
               </p>
             </header>
 
             <div class="lp-bento">
-              <!-- Tile 1: 19 Chart Types (wide) -->
+              <!-- Tile 1: 19 Chart Views (wide) -->
               <article class="lp-tile lp-tile-wide" data-reveal>
                 <div class="lp-tile-head">
                   <div>
-                    <h3 class="lp-tile-title">19 chart types</h3>
-                    <p class="lp-tile-desc">Switch instantly between standard candles, order flow, volume profiles, and price-action bricks.</p>
+                    <h3 class="lp-tile-title">19 ways to view a chart</h3>
+                    <p class="lp-tile-desc">Use a simple everyday view to start, or switch to deeper buy-and-sell charts as you learn.</p>
                   </div>
-                  <div class="lp-seg-group lp-seg-wrap" role="group" aria-label="Filter chart types">
+                  <div class="lp-seg-group lp-seg-wrap" role="group" aria-label="Filter chart views">
                     <button type="button" class="lp-seg-btn is-active" data-ct-filter="all" aria-pressed="true">All &middot; 19</button>
-                    <button type="button" class="lp-seg-btn" data-ct-filter="price" aria-pressed="false">Price &middot; 8</button>
-                    <button type="button" class="lp-seg-btn" data-ct-filter="orderflow" aria-pressed="false">Order flow &middot; 7</button>
-                    <button type="button" class="lp-seg-btn" data-ct-filter="box" aria-pressed="false">Box &amp; brick &middot; 4</button>
+                    <button type="button" class="lp-seg-btn" data-ct-filter="price" aria-pressed="false">Everyday &middot; 8</button>
+                    <button type="button" class="lp-seg-btn" data-ct-filter="orderflow" aria-pressed="false">Buy &amp; Sell &middot; 7</button>
+                    <button type="button" class="lp-seg-btn" data-ct-filter="box" aria-pressed="false">Block Style &middot; 4</button>
                   </div>
                 </div>
                 <ul id="lp-ct-list" class="lp-catalog-grid">
-                  <li data-ct-cat="box">Renko</li>
-                  <li data-ct-cat="price">Auto Chart (LOD)</li>
-                  <li data-ct-cat="price">Candlesticks</li>
-                  <li data-ct-cat="price">Heikin Ashi</li>
-                  <li data-ct-cat="price">Hollow Candles</li>
-                  <li data-ct-cat="price">Smoothed Heikin Ashi</li>
-                  <li data-ct-cat="price">Smoothing Chart</li>
-                  <li data-ct-cat="price">OHLC Bars</li>
-                  <li data-ct-cat="price">Gradient Area</li>
-                  <li data-ct-cat="box">Point &amp; Figure (X/O)</li>
-                  <li data-ct-cat="orderflow">Volume Candle</li>
-                  <li data-ct-cat="orderflow">Volume Footprint</li>
-                  <li data-ct-cat="orderflow">Exochart</li>
-                  <li data-ct-cat="orderflow">Session Volume Profile</li>
-                  <li data-ct-cat="orderflow">Time Price Opportunity (TPO)</li>
-                  <li data-ct-cat="orderflow">Heatmap Chart</li>
-                  <li data-ct-cat="orderflow">DOM Heatmap</li>
-                  <li data-ct-cat="box">Line Break</li>
-                  <li data-ct-cat="box">Kagi</li>
+                  <li data-ct-cat="box"><span>Clean Blocks</span><small>Renko</small></li>
+                  <li data-ct-cat="price"><span>Smart Zoom</span><small>Auto LOD</small></li>
+                  <li data-ct-cat="price"><span>Price Bars</span><small>Candles</small></li>
+                  <li data-ct-cat="price"><span>Smooth Bars</span><small>Heikin Ashi</small></li>
+                  <li data-ct-cat="price"><span>Outline Bars</span><small>Hollow</small></li>
+                  <li data-ct-cat="price"><span>Extra Smooth</span><small>Smoothed HA</small></li>
+                  <li data-ct-cat="price"><span>Flowing Curve</span><small>Smoothing</small></li>
+                  <li data-ct-cat="price"><span>Simple Ticks</span><small>OHLC</small></li>
+                  <li data-ct-cat="price"><span>Shaded Line</span><small>Area</small></li>
+                  <li data-ct-cat="box"><span>X &amp; O Grid</span><small>Point &amp; Fig</small></li>
+                  <li data-ct-cat="orderflow"><span>Activity Bars</span><small>Volume</small></li>
+                  <li data-ct-cat="orderflow"><span>Buy vs Sell</span><small>Footprint</small></li>
+                  <li data-ct-cat="orderflow"><span>Close-Up Cells</span><small>Exochart</small></li>
+                  <li data-ct-cat="orderflow"><span>Busy Zones</span><small>Profile</small></li>
+                  <li data-ct-cat="orderflow"><span>Time Blocks</span><small>TPO</small></li>
+                  <li data-ct-cat="orderflow"><span>Heat Map</span><small>Heatmap</small></li>
+                  <li data-ct-cat="orderflow"><span>Order Glow</span><small>DOM</small></li>
+                  <li data-ct-cat="box"><span>Step Lines</span><small>Line Break</small></li>
+                  <li data-ct-cat="box"><span>Turn Lines</span><small>Kagi</small></li>
                 </ul>
               </article>
 
-              <!-- Tile 2: 32 Indicators -->
+              <!-- Tile 2: 32 Built-in Guides -->
               <article class="lp-tile" data-reveal data-reveal-delay="1">
                 <div class="lp-tile-head lp-tile-head-stack">
-                  <h3 class="lp-tile-title">32 built-in indicators</h3>
-                  <p class="lp-tile-desc">Combine Renko-native scripts, trend clouds, strategies, and synced oscillator panes.</p>
-                  <div class="lp-seg-group lp-seg-wrap" role="group" aria-label="Filter indicators">
-                    <button type="button" class="lp-seg-btn is-active" data-ind-filter="renko" aria-pressed="true">Renko &middot; 9</button>
+                  <h3 class="lp-tile-title">32 helpful chart guides</h3>
+                  <p class="lp-tile-desc">One-tap lines, zones, and arrows that help highlight price direction — zero coding needed.</p>
+                  <div class="lp-seg-group lp-seg-wrap" role="group" aria-label="Filter chart guides">
+                    <button type="button" class="lp-seg-btn is-active" data-ind-filter="renko" aria-pressed="true">Block &middot; 9</button>
                     <button type="button" class="lp-seg-btn" data-ind-filter="trend" aria-pressed="false">Trend &middot; 19</button>
-                    <button type="button" class="lp-seg-btn" data-ind-filter="osc" aria-pressed="false">Oscillators &middot; 4</button>
+                    <button type="button" class="lp-seg-btn" data-ind-filter="osc" aria-pressed="false">Strength &middot; 4</button>
                   </div>
                 </div>
                 <ul id="lp-ind-list" class="lp-catalog-list">
-                  <li data-ind-cat="renko">Renko SMC</li>
-                  <li data-ind-cat="renko">Renko Breakout</li>
-                  <li data-ind-cat="renko">Renko Reversal</li>
-                  <li data-ind-cat="renko">Renko Reversal Line</li>
-                  <li data-ind-cat="renko">Renko Shadow Brick</li>
-                  <li data-ind-cat="renko">Renko Zones</li>
-                  <li data-ind-cat="renko">Renko MTF Planner</li>
-                  <li data-ind-cat="renko">Renko EMA</li>
-                  <li data-ind-cat="renko">Renko Supertrend</li>
+                  <li data-ind-cat="renko">Structure Map (Renko SMC)</li>
+                  <li data-ind-cat="renko">Breakout Alert (Renko)</li>
+                  <li data-ind-cat="renko">Turn Signal (Reversal)</li>
+                  <li data-ind-cat="renko">Turn Line (Reversal)</li>
+                  <li data-ind-cat="renko">Next Block Hint (Shadow)</li>
+                  <li data-ind-cat="renko">Buy &amp; Sell Zones</li>
+                  <li data-ind-cat="renko">Multi-Time Planner</li>
+                  <li data-ind-cat="renko">Smooth Average (EMA)</li>
+                  <li data-ind-cat="renko">Trend Guide (Supertrend)</li>
 
                   <li data-ind-cat="trend" class="hidden">Keep It Simple</li>
-                  <li data-ind-cat="trend" class="hidden">Keep It Simple Old</li>
+                  <li data-ind-cat="trend" class="hidden">Keep It Simple Classic</li>
                   <li data-ind-cat="trend" class="hidden">Elite Shikhar</li>
                   <li data-ind-cat="trend" class="hidden">Red Bar</li>
                   <li data-ind-cat="trend" class="hidden">Red Bar Bias</li>
-                  <li data-ind-cat="trend" class="hidden">Smart EMA</li>
-                  <li data-ind-cat="trend" class="hidden">EMA 200 Channel</li>
-                  <li data-ind-cat="trend" class="hidden">EMA 9/15 Cloud</li>
-                  <li data-ind-cat="trend" class="hidden">EMA 10 Smart Cloud</li>
+                  <li data-ind-cat="trend" class="hidden">Smart Trend Line (EMA)</li>
+                  <li data-ind-cat="trend" class="hidden">Long-Term Band (200 EMA)</li>
+                  <li data-ind-cat="trend" class="hidden">Fast Ribbon (9/15 Cloud)</li>
+                  <li data-ind-cat="trend" class="hidden">Smart Ribbon (10 Cloud)</li>
                   <li data-ind-cat="trend" class="hidden">Swing Highway</li>
-                  <li data-ind-cat="trend" class="hidden">CPR</li>
-                  <li data-ind-cat="trend" class="hidden">VWAP</li>
-                  <li data-ind-cat="trend" class="hidden">Anchored VWAP</li>
-                  <li data-ind-cat="trend" class="hidden">EMA</li>
+                  <li data-ind-cat="trend" class="hidden">Daily Key Levels (CPR)</li>
+                  <li data-ind-cat="trend" class="hidden">Fair Price Line (VWAP)</li>
+                  <li data-ind-cat="trend" class="hidden">Pinned Fair Price</li>
+                  <li data-ind-cat="trend" class="hidden">Moving Average (EMA)</li>
                   <li data-ind-cat="trend" class="hidden">Supertrend</li>
-                  <li data-ind-cat="trend" class="hidden">Smoothing Supertrend</li>
-                  <li data-ind-cat="trend" class="hidden">RSI 50 Step Line</li>
-                  <li data-ind-cat="trend" class="hidden">High/Low</li>
-                  <li data-ind-cat="trend" class="hidden">Levels</li>
+                  <li data-ind-cat="trend" class="hidden">Smooth Supertrend</li>
+                  <li data-ind-cat="trend" class="hidden">Mid-Strength Line (RSI 50)</li>
+                  <li data-ind-cat="trend" class="hidden">Day High &amp; Low</li>
+                  <li data-ind-cat="trend" class="hidden">Key Price Levels</li>
 
-                  <li data-ind-cat="osc" class="hidden">RSI (Relative Strength Index)</li>
-                  <li data-ind-cat="osc" class="hidden">ADX (Average Directional Index)</li>
-                  <li data-ind-cat="osc" class="hidden">ATR (Average True Range)</li>
-                  <li data-ind-cat="osc" class="hidden">OBV (On-Balance Volume)</li>
+                  <li data-ind-cat="osc" class="hidden">Strength Meter (RSI)</li>
+                  <li data-ind-cat="osc" class="hidden">Trend Power (ADX)</li>
+                  <li data-ind-cat="osc" class="hidden">Move Size (ATR)</li>
+                  <li data-ind-cat="osc" class="hidden">Volume Flow (OBV)</li>
                 </ul>
               </article>
 
               <!-- Tile 3: Multi-Chart Layouts -->
               <article class="lp-tile" data-reveal>
                 <div class="lp-tile-head lp-tile-head-stack">
-                  <h3 class="lp-tile-title">Multi-chart layouts</h3>
-                  <p class="lp-tile-desc">Watch up to four independent symbols or timeframes with synchronized crosshairs.</p>
-                  <div class="lp-seg-group" role="group" aria-label="Preview split layout">
-                    <button type="button" class="lp-seg-btn is-active lp-mono" data-lp-layout="2x2" aria-pressed="true">2x2</button>
-                    <button type="button" class="lp-seg-btn lp-mono" data-lp-layout="2x1" aria-pressed="false">2x1</button>
-                    <button type="button" class="lp-seg-btn lp-mono" data-lp-layout="1x2" aria-pressed="false">1x2</button>
-                    <button type="button" class="lp-seg-btn lp-mono" data-lp-layout="1x1" aria-pressed="false">1x1</button>
+                  <h3 class="lp-tile-title">Watch up to 4 charts together</h3>
+                  <p class="lp-tile-desc">Compare NIFTY, gold, or different times on one screen without jumping between tabs.</p>
+                  <div class="lp-seg-group lp-seg-wrap" role="group" aria-label="Preview screen layout">
+                    <button type="button" class="lp-seg-btn is-active" data-lp-layout="2x2" aria-pressed="true">4 Grid</button>
+                    <button type="button" class="lp-seg-btn" data-lp-layout="2x1" aria-pressed="false">Side by Side</button>
+                    <button type="button" class="lp-seg-btn" data-lp-layout="1x2" aria-pressed="false">Stacked</button>
+                    <button type="button" class="lp-seg-btn" data-lp-layout="1x1" aria-pressed="false">Single</button>
                   </div>
                 </div>
-                <div id="lp-layout-preview" class="lp-layout-preview" data-layout="2x2" aria-label="Multi-chart layout mockup">
+                <div id="lp-layout-preview" class="lp-layout-preview" data-layout="2x2" aria-label="Multi-chart screen preview">
                   <div class="lp-mini-pane lp-mini-pane-1">
                     <span class="lp-mono">NIFTY 50 &middot; 30m</span>
                     <svg viewBox="0 0 120 42" fill="none" aria-hidden="true"><polyline points="2,34 18,28 32,31 48,20 66,22 86,12 104,15 118,6" stroke="#06b6d4" stroke-width="1.8"/></svg>
@@ -435,76 +504,76 @@
                     <svg viewBox="0 0 120 42" fill="none" aria-hidden="true"><polyline points="2,14 22,18 38,12 56,24 72,21 92,30 108,26 118,32" stroke="#ea580c" stroke-width="1.8"/></svg>
                   </div>
                   <div class="lp-mini-pane lp-mini-pane-3">
-                    <span class="lp-mono">XAUUSD &middot; 15m</span>
+                    <span class="lp-mono">Gold &middot; 15m</span>
                     <svg viewBox="0 0 120 42" fill="none" aria-hidden="true"><polyline points="2,28 20,24 40,26 58,15 78,18 96,9 118,11" stroke="#eab308" stroke-width="1.8"/></svg>
                   </div>
                   <div class="lp-mini-pane lp-mini-pane-4">
-                    <span class="lp-mono">BTCUSD &middot; 5m</span>
+                    <span class="lp-mono">Bitcoin &middot; 5m</span>
                     <svg viewBox="0 0 120 42" fill="none" aria-hidden="true"><polyline points="2,30 16,32 34,20 50,25 70,13 88,16 106,8 118,12" stroke="#06b6d4" stroke-width="1.8"/></svg>
                   </div>
                 </div>
               </article>
 
-              <!-- Tile 4: Markets & Sessions -->
+              <!-- Tile 4: Indian & Global Markets -->
               <article class="lp-tile" data-reveal data-reveal-delay="1">
-                <h3 class="lp-tile-title">Global markets &amp; sessions</h3>
-                <p class="lp-tile-desc">Track Indian indices alongside US futures, metals, forex, and crypto with custom favorite timeframes.</p>
+                <h3 class="lp-tile-title">Indian &amp; global markets</h3>
+                <p class="lp-tile-desc">Follow Indian shares and indices right alongside gold, silver, currencies, US markets, and crypto.</p>
                 <dl class="lp-kv-list">
                   <div>
-                    <dt>NSE / BSE</dt>
-                    <dd>NIFTY 50, BANKNIFTY, SENSEX, equities</dd>
+                    <dt>Indian Markets</dt>
+                    <dd>NIFTY 50, BANKNIFTY, SENSEX, and popular shares</dd>
                   </div>
                   <div>
-                    <dt>US Indices</dt>
-                    <dd>SPX, NASDAQ, DOW</dd>
+                    <dt>US Markets</dt>
+                    <dd>S&amp;P 500, NASDAQ, Dow Jones</dd>
                   </div>
                   <div>
-                    <dt>Commodities</dt>
-                    <dd>Gold, Silver, Crude Oil, NatGas, Copper</dd>
+                    <dt>Metals &amp; Oil</dt>
+                    <dd>Gold, Silver, Crude Oil, Natural Gas, Copper</dd>
                   </div>
                   <div>
-                    <dt>Forex &amp; Crypto</dt>
-                    <dd>USDINR, EURUSD, GBPUSD, BTC, ETH, SOL</dd>
+                    <dt>Currency &amp; Crypto</dt>
+                    <dd>USD/INR, EUR/USD, Bitcoin, Ethereum, Solana</dd>
                   </div>
                   <div>
-                    <dt>Session controls</dt>
-                    <dd>Session vertical lines, world zones, extended-hours filter</dd>
+                    <dt>Market Hours</dt>
+                    <dd>See opening lines, world times, and after-hours moves</dd>
                   </div>
                 </dl>
               </article>
 
               <!-- Tile 5: Drawing Tools -->
               <article class="lp-tile" data-reveal data-reveal-delay="2">
-                <h3 class="lp-tile-title">9 drawing &amp; risk tools</h3>
-                <p class="lp-tile-desc">Auto-hide edge toolbar with magnet snap and live risk-to-reward sizing on every position box.</p>
+                <h3 class="lp-tile-title">9 simple drawing tools</h3>
+                <p class="lp-tile-desc">Mark prices you care about, measure how far something moved, and leave quick notes right on the chart.</p>
                 <ul class="lp-catalog-list lp-catalog-compact">
-                  <li>Measure</li>
-                  <li>Long Position (live R:R)</li>
-                  <li>Short Position (live R:R)</li>
-                  <li>Rectangle</li>
-                  <li>Horizontal Ray</li>
-                  <li>Horizontal Line</li>
-                  <li>Fib Retracement (custom levels)</li>
-                  <li>Parallel Channel</li>
-                  <li>Text annotation</li>
+                  <li><span>Price Ruler</span><small>Measure</small></li>
+                  <li><span>Buy Plan Box</span><small>Risk / Reward</small></li>
+                  <li><span>Sell Plan Box</span><small>Risk / Reward</small></li>
+                  <li><span>Highlight Box</span><small>Rectangle</small></li>
+                  <li><span>Forward Line</span><small>Ray</small></li>
+                  <li><span>Flat Price Line</span><small>Horizontal</small></li>
+                  <li><span>Pullback Levels</span><small>Fibonacci</small></li>
+                  <li><span>Trend Lane</span><small>Channel</small></li>
+                  <li><span>Text Note</span><small>Label</small></li>
                 </ul>
               </article>
 
-              <!-- Tile 6: Mobile Ergonomics & Studio (wide, editorial image) -->
+              <!-- Tile 6: Mobile Friendly (wide, editorial image) -->
               <article class="lp-tile lp-tile-wide lp-tile-media" data-reveal>
                 <div class="lp-tile-media-copy">
-                  <h3 class="lp-tile-title">Designed for phones, tablets, and desktops</h3>
+                  <h3 class="lp-tile-title">Smooth on phone, tablet, and computer</h3>
                   <p class="lp-tile-desc">
-                    Rotate into fullscreen landscape with touch gestures tuned for both scroll and price zoom, place drawings using relative trackpad aiming, and install Devansh directly to your home screen with background push alerts.
+                    Turn your phone sideways for a wide fullscreen chart with natural swipe and zoom gestures. You can even save Devansh straight to your home screen like a regular app and get alerts when price moves.
                   </p>
                   <p class="lp-tile-footnote">
-                    15 themes &middot; 26 UI styles &middot; 15 candle styles &middot; 15 indicator styles &middot; 16 palettes &middot; 15 icon packs &middot; 5 render modes &middot; 8 legend styles
+                    15 color themes &middot; Custom bar looks &middot; Remembers your favorite setup automatically
                   </p>
                 </div>
                 <div class="lp-tile-media-wrap">
                   <img
                     src="/src/assets/images/devansh_mobile_editorial_1797404528086.jpg"
-                    alt="Matte-black smartphone resting on dark honed basalt stone beside a brushed brass pen"
+                    alt="Matte-black smartphone resting on dark stone beside a brushed brass pen"
                     class="lp-tile-img"
                     loading="lazy"
                     referrerpolicy="no-referrer"
@@ -515,13 +584,16 @@
           </div>
         </section>
 
-        <!-- 4. Honest Comparison Table -->
+        <!-- 4. Honest Beginner-Friendly Comparison Table -->
         <section id="lp-compare" class="lp-section">
           <div class="lp-container">
             <header class="lp-section-head" data-reveal>
-              <h2 class="lp-section-title">How Devansh compares</h2>
+              <p class="lp-section-kicker">Simple comparison</p>
+              <h2 class="lp-section-title">
+                Why choose <em class="lp-serif-italic">Devansh?</em>
+              </h2>
               <p class="lp-section-lead">
-                A straightforward look at what usually sits behind paid upgrades versus what is included directly here.
+                Many popular apps charge monthly fees for everyday helpful tools. Here is a quick, honest look at what you get included right away.
               </p>
             </header>
 
@@ -529,61 +601,51 @@
               <table class="lp-table">
                 <thead>
                   <tr>
-                    <th scope="col">Capability</th>
-                    <th scope="col">Typical free charting app</th>
+                    <th scope="col">Feature</th>
+                    <th scope="col">Most free apps</th>
                     <th scope="col" class="lp-col-devansh">Devansh</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr>
-                    <th scope="row">Renko charts &amp; custom brick sizing</th>
-                    <td><span class="lp-cmp-no">&minus;</span> Usually gated or fixed</td>
-                    <td class="lp-col-devansh"><span class="lp-cmp-yes">&#10003;</span> Included (ATR, %, fixed, &divide;12)</td>
+                    <th scope="row">Noise-free block charts</th>
+                    <td><span class="lp-cmp-no">&minus;</span> Often locked or limited</td>
+                    <td class="lp-col-devansh"><span class="lp-cmp-yes">&#10003;</span> Included &amp; customizable</td>
                   </tr>
                   <tr>
-                    <th scope="row">Order-flow charts (Footprint, Exochart, TPO, DOM)</th>
-                    <td><span class="lp-cmp-no">&minus;</span> Higher-tier add-on</td>
-                    <td class="lp-col-devansh"><span class="lp-cmp-yes">&#10003;</span> All 7 volume &amp; flow views</td>
+                    <th scope="row">Buy vs sell activity views</th>
+                    <td><span class="lp-cmp-no">&minus;</span> Needs expensive upgrade</td>
+                    <td class="lp-col-devansh"><span class="lp-cmp-yes">&#10003;</span> All 7 views included</td>
                   </tr>
                   <tr>
-                    <th scope="row">Auto Chart (LOD) zoom switching</th>
-                    <td><span class="lp-cmp-no">&minus;</span> Manual menu switching</td>
-                    <td class="lp-col-devansh"><span class="lp-cmp-yes">&#10003;</span> Built in</td>
+                    <th scope="row">Smart zoom detail</th>
+                    <td><span class="lp-cmp-no">&minus;</span> Switch menus by hand</td>
+                    <td class="lp-col-devansh"><span class="lp-cmp-yes">&#10003;</span> Adjusts automatically</td>
                   </tr>
                   <tr>
-                    <th scope="row">Built-in Renko-native indicators</th>
-                    <td><span class="lp-cmp-no">&minus;</span> Community scripts only</td>
-                    <td class="lp-col-devansh"><span class="lp-cmp-yes">&#10003;</span> 9 Renko-native tools included</td>
+                    <th scope="row">Helpful chart guides</th>
+                    <td><span class="lp-cmp-no">&minus;</span> Usually limited to 2 at once</td>
+                    <td class="lp-col-devansh"><span class="lp-cmp-yes">&#10003;</span> 32 built-in guides included</td>
                   </tr>
                   <tr>
-                    <th scope="row">Stacked indicators &amp; sub-panes</th>
-                    <td><span class="lp-cmp-no">&minus;</span> Capped at 2 per chart</td>
-                    <td class="lp-col-devansh"><span class="lp-cmp-yes">&#10003;</span> 32 indicators + 4 oscillator panes</td>
+                    <th scope="row">Multiple charts on one screen</th>
+                    <td><span class="lp-cmp-no">&minus;</span> Only 1 chart at a time</td>
+                    <td class="lp-col-devansh"><span class="lp-cmp-yes">&#10003;</span> Up to 4 synced charts</td>
                   </tr>
                   <tr>
-                    <th scope="row">Multi-chart split layouts</th>
-                    <td><span class="lp-cmp-no">&minus;</span> Single pane only</td>
-                    <td class="lp-col-devansh"><span class="lp-cmp-yes">&#10003;</span> 1x1, 2x1, 1x2, and 2x2 synced</td>
+                    <th scope="row">Practice on past market days</th>
+                    <td><span class="lp-cmp-no">&minus;</span> Locked on free plans</td>
+                    <td class="lp-col-devansh"><span class="lp-cmp-yes">&#10003;</span> Step-by-step replay included</td>
                   </tr>
                   <tr>
-                    <th scope="row">Intraday bar replay</th>
-                    <td><span class="lp-cmp-no">&minus;</span> Daily timeframe only</td>
-                    <td class="lp-col-devansh"><span class="lp-cmp-yes">&#10003;</span> Cut-to-bar replay with scrubber</td>
+                    <th scope="row">Phone fullscreen rotate &amp; alerts</th>
+                    <td><span class="lp-cmp-no">&minus;</span> Basic mobile view</td>
+                    <td class="lp-col-devansh"><span class="lp-cmp-yes">&#10003;</span> Fullscreen rotate, swipe &amp; alerts</td>
                   </tr>
                   <tr>
-                    <th scope="row">Fullscreen mobile rotate &amp; mapped gestures</th>
-                    <td><span class="lp-cmp-no">&minus;</span> OS rotation only</td>
-                    <td class="lp-col-devansh"><span class="lp-cmp-yes">&#10003;</span> Dedicated rotate + touch mapping</td>
-                  </tr>
-                  <tr>
-                    <th scope="row">Hidden price scale &amp; Y-zoom rail</th>
-                    <td><span class="lp-cmp-no">&minus;</span> Always occupies chart width</td>
-                    <td class="lp-col-devansh"><span class="lp-cmp-yes">&#10003;</span> Optional edge rail &amp; mini HUD</td>
-                  </tr>
-                  <tr>
-                    <th scope="row">Theme &amp; appearance studio</th>
-                    <td><span class="lp-cmp-no">&minus;</span> Light / dark toggle</td>
-                    <td class="lp-col-devansh"><span class="lp-cmp-yes">&#10003;</span> 15 themes, 26 UI &amp; 15 candle styles</td>
+                    <th scope="row">Color themes &amp; custom look</th>
+                    <td><span class="lp-cmp-no">&minus;</span> Only light and dark</td>
+                    <td class="lp-col-devansh"><span class="lp-cmp-yes">&#10003;</span> 15 themes &amp; full style control</td>
                   </tr>
                 </tbody>
               </table>
@@ -605,9 +667,11 @@
                 referrerpolicy="no-referrer"
               />
             </div>
-            <h2 class="lp-cta-title">Ready to open your charts?</h2>
-            <p class="lp-cta-lead">Sign in to enter the full Devansh workspace on desktop or mobile.</p>
-            <button type="button" class="lp-btn-primary lp-btn-lg" data-open-login>Sign In</button>
+            <h2 class="lp-cta-title">
+              Ready to open <em class="lp-serif-italic">your first chart?</em>
+            </h2>
+            <p class="lp-cta-lead">Sign in to explore Devansh on your phone or computer — calm, simple, and free to start.</p>
+            <button type="button" class="lp-btn-primary lp-btn-lg" data-open-login>Sign In to Start</button>
           </div>
         </section>
       </main>
@@ -627,9 +691,9 @@
             <span>Devansh</span>
           </a>
           <nav class="lp-footer-nav" aria-label="Footer navigation">
-            <a href="#lp-charts" class="lp-footer-link">Charts</a>
-            <a href="#lp-why" class="lp-footer-link">Why Devansh</a>
-            <a href="#lp-capabilities" class="lp-footer-link">Capabilities</a>
+            <a href="#lp-preview" class="lp-footer-link">Try Chart</a>
+            <a href="#lp-why" class="lp-footer-link">How It Works</a>
+            <a href="#lp-capabilities" class="lp-footer-link">What&rsquo;s Inside</a>
             <a href="#lp-compare" class="lp-footer-link">Compare</a>
             <button type="button" class="lp-footer-link lp-footer-btn" data-open-login>Sign In</button>
           </nav>
@@ -645,7 +709,7 @@
       <div class="lg-split">
         <div class="lg-form-col">
           <div class="lg-form-wrap">
-            <button type="button" class="lg-back-btn" data-open-landing>&larr; Back to overview</button>
+            <button type="button" class="lg-back-btn" data-open-landing>&larr; Back to home</button>
 
             <div class="lg-brand">
               <span class="lg-brand-logo-wrap">
@@ -662,7 +726,7 @@
             </div>
 
             <h1 class="lg-title">Sign in to Devansh</h1>
-            <p class="lg-subtitle">Enter your credentials to open the charting terminal.</p>
+            <p class="lg-subtitle">Enter your username and password to open your charts.</p>
 
             <form id="login-form" class="lg-form" novalidate>
               <div class="lg-field">
@@ -746,8 +810,8 @@
           </div>
           <div class="lg-media-scrim"></div>
           <div class="lg-media-caption">
-            <p class="lg-media-quote">One focused workspace for Renko, order flow, and replay.</p>
-            <p class="lg-media-meta">19 chart types &middot; 32 indicators &middot; 4 synced panes</p>
+            <p class="lg-media-quote">One calm space to learn, track, and practice the markets.</p>
+            <p class="lg-media-meta">19 chart views &middot; 32 built-in guides &middot; 4 synced screens</p>
           </div>
         </aside>
       </div>

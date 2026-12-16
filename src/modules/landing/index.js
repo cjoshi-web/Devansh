@@ -3,6 +3,7 @@
  * Coordinates header scroll progress, mobile drawer, scroll reveals,
  * hero chart preview, mechanism showcase, and capabilities filters.
  */
+import { createMoneyTreeScene } from '../../core/moneyTreeScene.js';
 import { initCapabilities } from './capabilities.js';
 import { createHeroPreview } from './heroPreview.js';
 import { createShowcase } from './showcase.js';
@@ -18,13 +19,19 @@ export function createLandingController() {
   const headerEl = document.getElementById('lp-header');
   const progressEl = document.getElementById('lp-scroll-progress');
 
+  const treeCanvas = document.getElementById('lp-tree-canvas');
+  const treeImg = document.getElementById('lp-tree-img');
+  const treeHost = document.getElementById('lp-hero-visual');
+
   let active = false;
   let mounted = false;
   let scrollRaf = 0;
+  let heroTreeVisible = true;
 
   const isActive = () => active;
   const hero = createHeroPreview({ reducedMotion: REDUCED_MOTION, isActive });
   const showcase = createShowcase({ isActive });
+  const moneyTree = createMoneyTreeScene(treeCanvas);
 
   function setDrawerOpen(open) {
     if (!mobileDrawer || !navToggleBtn) return;
@@ -80,6 +87,23 @@ export function createLandingController() {
     showcase.mount();
     initCapabilities();
 
+    if (treeImg && treeHost) {
+      treeImg.addEventListener('error', () => treeHost.classList.add('is-img-fallback'));
+    }
+
+    if (treeHost && typeof IntersectionObserver !== 'undefined') {
+      const treeObserver = new IntersectionObserver(
+        (entries) => {
+          heroTreeVisible = Boolean(entries[0]?.isIntersecting);
+          if (!active) return;
+          if (heroTreeVisible) moneyTree.start();
+          else moneyTree.stop();
+        },
+        { threshold: 0.05 }
+      );
+      treeObserver.observe(treeHost);
+    }
+
     const revealEls = document.querySelectorAll('[data-reveal]');
     if (REDUCED_MOTION || typeof IntersectionObserver === 'undefined') {
       revealEls.forEach((el) => el.classList.add('is-revealed'));
@@ -123,6 +147,7 @@ export function createLandingController() {
       updateScrollChrome();
       hero.triggerEntrance();
       showcase.drawActive();
+      if (heroTreeVisible) moneyTree.start();
     });
   }
 
@@ -131,6 +156,7 @@ export function createLandingController() {
     closeDrawer();
     hero.stop();
     showcase.stopReplay();
+    moneyTree.stop();
   }
 
   return { activate, deactivate, closeDrawer, isDrawerOpen };

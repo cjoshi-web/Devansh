@@ -1,6 +1,6 @@
 import { ICONS } from '../../core/icons.js';
 import { DEFAULT_PASSWORD, DEFAULT_USERNAME, validateCredentials } from './session.js';
-import { createMoneyTreeScene } from './moneyTreeScene.js';
+import { createMoneyTreeScene } from '../../core/moneyTreeScene.js';
 
 export function initLoginView({ onSuccess } = {}) {
   const loginForm = document.getElementById('login-form');

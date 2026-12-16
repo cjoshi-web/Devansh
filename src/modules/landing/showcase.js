@@ -2,10 +2,10 @@ import { drawRoundedRect, sizeCanvas } from './canvas.js';
 import { THEME_PRESETS, computeEma, computeRsi, formatNum, getSymbolData } from './mockData.js';
 
 function getLodTier(val) {
-  if (val < 30) return { id: 'candles', name: 'Candlesticks', bars: 44, note: 'Macro session view · 44 bars visible' };
-  if (val < 60) return { id: 'svp', name: 'Session Volume Profile', bars: 28, note: 'Mid zoom · 28 bars + POC histogram' };
-  if (val < 85) return { id: 'footprint', name: 'Volume Footprint', bars: 12, note: 'Intraday zoom · 12 bars + bid/ask split' };
-  return { id: 'exochart', name: 'Exochart', bars: 6, note: 'Micro zoom · 6 wide bars + POC & imbalances' };
+  if (val < 30) return { id: 'candles', name: 'Wide View', bars: 44, note: 'Full day overview · Easy to scan' };
+  if (val < 60) return { id: 'svp', name: 'Busy Zones', bars: 28, note: 'Shows where most trading happened' };
+  if (val < 85) return { id: 'footprint', name: 'Buy vs Sell', bars: 12, note: 'Compares buyers and sellers' };
+  return { id: 'exochart', name: 'Close-Up', bars: 6, note: 'Exact activity inside each bar' };
 }
 
 export function createShowcase({ isActive = () => true } = {}) {
@@ -279,12 +279,12 @@ export function createShowcase({ isActive = () => true } = {}) {
       ctx.font = '500 9.5px "JetBrains Mono", monospace';
       ctx.fillStyle = '#94a3b8';
       ctx.textAlign = 'left';
-      ctx.fillText(`RSI (8) · ${rsi[rsi.length - 1].toFixed(1)}`, padX + 4, top + 12);
+      ctx.fillText(`Strength · ${rsi[rsi.length - 1].toFixed(0)}`, padX + 4, top + 12);
     }
 
     const activeCount = Object.values(indState).filter(Boolean).length;
     const countEl = document.getElementById('lp-ind-count');
-    if (countEl) countEl.textContent = `${activeCount} active on preview · 32 included in terminal`;
+    if (countEl) countEl.textContent = `${activeCount} turned on · 32 ready inside`;
   }
 
   function drawReplay() {
@@ -297,7 +297,7 @@ export function createShowcase({ isActive = () => true } = {}) {
     const scrubEl = document.getElementById('lp-replay-scrub');
     const cur = visible[visible.length - 1];
     if (statusEl && cur) {
-      statusEl.textContent = `Bar ${replayIndex} / ${replaySeries.length} · ${cur.label} · ${formatNum(cur.close, 2)}`;
+      statusEl.textContent = `Step ${replayIndex} of ${replaySeries.length} · ${cur.label} · ${formatNum(cur.close, 2)}`;
     }
     if (scrubEl && Number(scrubEl.value) !== replayIndex) {
       scrubEl.value = String(replayIndex);
