@@ -1199,7 +1199,11 @@
             </div>
 
             <div id="t3d-dock-wrap" class="c3d-dock-wrap">
-              <button type="button" id="t3d-dock-toggle" class="c3d-collapse-btn" aria-expanded="true">&#9662; Hide Controls</button>
+              <div class="c3d-dock-actions">
+                <button type="button" id="t3d-btn-latest" class="c3d-collapse-btn c3d-quick-latest" data-t3d-cam="latest" aria-label="Focus latest candles">Latest &#8614;</button>
+                <button type="button" id="t3d-btn-pan" class="c3d-collapse-btn c3d-quick-pan" data-t3d-toggle="pan" aria-pressed="false" aria-label="Toggle one-finger pan mode">Pan</button>
+                <button type="button" id="t3d-dock-toggle" class="c3d-collapse-btn" aria-expanded="true">&#9662; Hide Controls</button>
+              </div>
               <div class="c3d-dock" role="toolbar" aria-label="3D chart controls">
                 <div class="c3d-group" role="group" aria-label="3D chart style">
                   <button type="button" class="c3d-btn is-active" data-t3d-style="candles" aria-pressed="true">Candles</button>
@@ -1213,6 +1217,7 @@
                 </label>
                 <span class="c3d-sep" aria-hidden="true"></span>
                 <div class="c3d-group" role="group" aria-label="Camera angle">
+                  <button type="button" class="c3d-btn" data-t3d-cam="latest" aria-pressed="false">Latest</button>
                   <button type="button" class="c3d-btn is-active" data-t3d-cam="hero" aria-pressed="true">Hero</button>
                   <button type="button" class="c3d-btn" data-t3d-cam="front" aria-pressed="false">Front</button>
                   <button type="button" class="c3d-btn" data-t3d-cam="iso" aria-pressed="false">Iso</button>

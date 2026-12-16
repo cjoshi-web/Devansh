@@ -51,6 +51,7 @@ const _axisProjVec = new THREE.Vector3();
 const _priceProjVec = new THREE.Vector3();
 
 const CAMERA_PRESETS = {
+  latest: { pos: new THREE.Vector3(8.0, 4.5, 8.6), target: new THREE.Vector3(5.4, 3.2, 0) },
   hero: { pos: new THREE.Vector3(6.8, 5.2, 13.8), target: new THREE.Vector3(0.4, 3.1, 0) },
   front: { pos: new THREE.Vector3(0.0, 3.5, 16.2), target: new THREE.Vector3(0.0, 3.2, 0) },
   iso: { pos: new THREE.Vector3(10.8, 9.6, 11.4), target: new THREE.Vector3(0.2, 2.7, -0.2) },
@@ -364,17 +365,25 @@ export function createChart3DScene(hostEl, {
   const controls = new OrbitControls(camera, canvas);
   controls.target.copy(startPreset.target);
   controls.enableDamping = !isSoftwareGl;
-  controls.dampingFactor = 0.065;
+  controls.dampingFactor = 0.068;
   controls.enablePan = true;
-  controls.panSpeed = 0.65;
+  controls.screenSpacePanning = true;
+  controls.panSpeed = 1.05;
   controls.rotateSpeed = 0.68;
-  controls.zoomSpeed = 0.85;
-  controls.minDistance = 6.2;
-  controls.maxDistance = 30.0;
-  controls.minPolarAngle = 0.18;
+  controls.zoomSpeed = 1.08;
+  // Terminal overlay is viewport-locked (scrollY === 0), so zoom-to-cursor tracks
+  // both pinch midpoint on mobile and mouse cursor on desktop accurately.
+  controls.zoomToCursor = themeMode === 'terminal';
+  controls.touches = {
+    ONE: THREE.TOUCH.ROTATE,
+    TWO: THREE.TOUCH.DOLLY_PAN,
+  };
+  controls.minDistance = 2.6;
+  controls.maxDistance = 36.0;
+  controls.minPolarAngle = 0.16;
   controls.maxPolarAngle = Math.PI * 0.495;
-  controls.minAzimuthAngle = -Math.PI * 0.68;
-  controls.maxAzimuthAngle = Math.PI * 0.68;
+  controls.minAzimuthAngle = -Math.PI * 0.72;
+  controls.maxAzimuthAngle = Math.PI * 0.72;
   controls.autoRotate = false;
   controls.update();
 
@@ -386,9 +395,13 @@ export function createChart3DScene(hostEl, {
   let showVolume = true;
   let showLevels = false;
   let orbitEnabled = autoOrbit && !isSoftwareGl && !reducedMotion;
+  let panMode = false;
+  let viewportW = 1280;
+  let viewportH = 720;
+  let viewportAspect = 16 / 9;
   let explodeTarget = 0;
   let explodeCurrent = 0;
-  let currentPreset = initialPreset;
+  let currentPreset = CAMERA_PRESETS[initialPreset] ? initialPreset : 'hero';
   let camTransition = null;
   let userInteracted = false;
 
@@ -747,10 +760,18 @@ export function createChart3DScene(hostEl, {
     else mesh.material?.dispose();
   }
 
+  function syncFogDensity() {
+    if (!scene.fog) return;
+    const base = palette.isLight ? 0.018 : 0.024;
+    const scale = viewportAspect < 1 ? THREE.MathUtils.clamp(viewportAspect * 0.78, 0.42, 0.85) : 1;
+    scene.fog.density = base * scale;
+  }
+
   function applyPalette() {
     palette = getTheme3DPalette(themeMode, appearanceOverride);
     scene.background = new THREE.Color(palette.bg);
-    scene.fog = new THREE.FogExp2(palette.fog, palette.isLight ? 0.022 : 0.028);
+    scene.fog = new THREE.FogExp2(palette.fog, palette.isLight ? 0.018 : 0.024);
+    syncFogDensity();
 
     _upColor.set(palette.up);
     _downColor.set(palette.down);
@@ -1342,6 +1363,10 @@ export function createChart3DScene(hostEl, {
     // Three.js caches an empty (radius -1) sphere if raycast/compile ran at count = 0.
     proxyInst.computeBoundingSphere();
     proxyInst.boundingBox = null;
+
+    if (currentPreset === 'latest' && !userInteracted && animate && layout.length > 0) {
+      setCameraPreset('latest', true);
+    }
   }
 
   function setData(nextBars, opts = {}) {
@@ -1422,27 +1447,130 @@ export function createChart3DScene(hostEl, {
     }
   }
 
-  function setCameraPreset(name) {
-    const preset = CAMERA_PRESETS[name] || CAMERA_PRESETS.hero;
-    currentPreset = name;
+  function getResponsiveFov(aspect) {
+    return aspect < 0.96 ? THREE.MathUtils.clamp(39 + (0.96 - aspect) * 32, 39, 54) : 39;
+  }
+
+  function getResolvedPreset(name) {
+    const key = CAMERA_PRESETS[name] ? name : 'hero';
+    const base = CAMERA_PRESETS[key];
+    const aspect = Math.max(0.38, viewportAspect || 16 / 9);
+    const isPortrait = aspect < 0.92;
+    const lastItem = layout.length > 0 ? layout[layout.length - 1] : null;
+    const focusY = lastItem
+      ? THREE.MathUtils.clamp(lastItem.closeY, PLOT_BASE_Y + 0.9, PLOT_TOP_Y - 0.9)
+      : 3.2;
+
+    if (key === 'latest') {
+      const lastX = lastItem ? lastItem.x : STAGE_WIDTH * 0.46;
+      if (isPortrait) {
+        const fovRad = THREE.MathUtils.degToRad(getResponsiveFov(aspect) * 0.5);
+        const dist = THREE.MathUtils.clamp(3.9 / (Math.tan(fovRad) * aspect), 10.6, 15.6);
+        const visibleHalfW = dist * Math.tan(fovRad) * aspect;
+        const tx = THREE.MathUtils.clamp(lastX - visibleHalfW * 0.42, -STAGE_WIDTH * 0.35, STAGE_WIDTH * 0.4);
+        return {
+          target: new THREE.Vector3(tx, focusY, 0),
+          pos: new THREE.Vector3(tx + 1.15, focusY + 1.1, dist),
+        };
+      }
+      const tx = THREE.MathUtils.clamp(lastX - 2.1, -STAGE_WIDTH * 0.35, STAGE_WIDTH * 0.38);
+      return {
+        target: new THREE.Vector3(tx, focusY, 0),
+        pos: new THREE.Vector3(tx + 2.6, focusY + 1.35, 8.6),
+      };
+    }
+
+    if (!isPortrait) {
+      return {
+        pos: base.pos.clone(),
+        target: base.target.clone(),
+      };
+    }
+
+    if (key === 'front') {
+      const fovRad = THREE.MathUtils.degToRad(getResponsiveFov(aspect) * 0.5);
+      const fitZ = THREE.MathUtils.clamp(17.8 / (2 * Math.tan(fovRad) * aspect), 16.5, 38.0);
+      return {
+        target: new THREE.Vector3(0.4, 3.2, 0),
+        pos: new THREE.Vector3(0.4, 3.6, fitZ),
+      };
+    }
+
+    if (key === 'hero') {
+      const scale = THREE.MathUtils.clamp(1.0 / aspect, 1.0, 1.72);
+      return {
+        target: new THREE.Vector3(3.1, 3.1, 0),
+        pos: new THREE.Vector3(6.3, 3.1 + 2.4 * Math.min(scale, 1.35), 11.2 * scale),
+      };
+    }
+
+    if (key === 'fly') {
+      const scale = THREE.MathUtils.clamp(0.95 / aspect, 1.0, 1.5);
+      return {
+        target: new THREE.Vector3(4.6, focusY, 0),
+        pos: new THREE.Vector3(4.6 + 4.4 * scale, focusY - 0.4, 7.6 * scale),
+      };
+    }
+
+    // iso
+    const isoScale = THREE.MathUtils.clamp(0.95 / aspect, 1.0, 1.55);
+    const offset = base.pos.clone().sub(base.target).multiplyScalar(isoScale);
+    const target = new THREE.Vector3(1.8, base.target.y, base.target.z);
+    return { target, pos: target.clone().add(offset) };
+  }
+
+  function applyPresetImmediate(name) {
+    const pose = getResolvedPreset(name);
+    camera.position.copy(pose.pos);
+    controls.target.copy(pose.target);
+    controls.update();
+    camTransition = null;
+  }
+
+  function setCameraPreset(name, instant = false) {
+    const key = CAMERA_PRESETS[name] ? name : 'hero';
+    currentPreset = key;
     userInteracted = false;
-    if (reducedMotion) {
-      camera.position.copy(preset.pos);
-      controls.target.copy(preset.target);
-      controls.update();
-      camTransition = null;
+    clearHover();
+    if (instant || reducedMotion) {
+      applyPresetImmediate(key);
       if (!loop.isRunning() && !disposed) loop.renderOnce();
       return;
     }
-    camTransition = {
-      pos: preset.pos.clone(),
-      target: preset.target.clone(),
-    };
+    camTransition = getResolvedPreset(key);
   }
 
   function setAutoOrbit(enabled) {
     orbitEnabled = Boolean(enabled) && !isSoftwareGl && !reducedMotion;
     if (orbitEnabled) userInteracted = false;
+  }
+
+  function setPanMode(enabled) {
+    panMode = Boolean(enabled);
+    controls.touches.ONE = panMode ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
+    controls.mouseButtons.LEFT = panMode ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+    canvas.classList.toggle('is-pan-mode', panMode);
+  }
+
+  function clampControlsTarget() {
+    const minX = -STAGE_WIDTH * 0.56;
+    const maxX = STAGE_WIDTH * 0.58;
+    const minY = FLOOR_Y + 0.3;
+    const maxY = PLOT_TOP_Y + 1.2;
+    const minZ = -3.4;
+    const maxZ = 3.4;
+    const nx = THREE.MathUtils.clamp(controls.target.x, minX, maxX);
+    const ny = THREE.MathUtils.clamp(controls.target.y, minY, maxY);
+    const nz = THREE.MathUtils.clamp(controls.target.z, minZ, maxZ);
+    const dx = nx - controls.target.x;
+    const dy = ny - controls.target.y;
+    const dz = nz - controls.target.z;
+    if (dx !== 0 || dy !== 0 || dz !== 0) {
+      controls.target.set(nx, ny, nz);
+      camera.position.x += dx;
+      camera.position.y += dy;
+      camera.position.z += dz;
+    }
   }
 
   function refreshTheme(nextAppearance = null) {
@@ -1478,32 +1606,50 @@ export function createChart3DScene(hostEl, {
     const w = Math.max(1, Math.round(rect.width));
     const h = Math.max(1, Math.round(rect.height));
     if (w <= 1 || h <= 1) return;
-    camera.aspect = w / h;
+    const aspect = w / h;
+    const orientationChanged = Math.abs(aspect - viewportAspect) > 0.08;
+    viewportW = w;
+    viewportH = h;
+    viewportAspect = aspect;
+    camera.aspect = aspect;
+    camera.fov = getResponsiveFov(aspect);
     camera.updateProjectionMatrix();
+    controls.maxDistance = aspect < 0.92 ? 48.0 : 36.0;
+    syncFogDensity();
+    const maxDpr = w <= 768 ? 1.75 : 2;
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, maxDpr));
     renderer.setSize(w, h, false);
+    if (!userInteracted && !camTransition && orientationChanged) {
+      applyPresetImmediate(currentPreset);
+    }
   }
 
   // Throttled pointer raycasting for hover inspection (plus touch tap-to-inspect)
   let isDragging = false;
   let downX = 0;
   let downY = 0;
+  const activeTouchIds = new Set();
+  let wasMultiTouch = false;
   const lastPointer = { x: 0, y: 0, active: false };
 
   function buildScreenCoords(item, rect, pointerX, pointerY) {
     _projVec.set(item.x, item.closeY, 0).project(camera);
+    if (_projVec.z > 1) return null;
     _axisProjVec.set(item.x, FLOOR_Y + 0.05, frontTimeMesh.position.z).project(camera);
     _priceProjVec.set(STAGE_WIDTH * 0.5 + 0.55, item.closeY, 0).project(camera);
     const x = ((_projVec.x + 1) * 0.5) * rect.width;
     const y = ((-_projVec.y + 1) * 0.5) * rect.height;
+    const axisVisible = _axisProjVec.z <= 1;
+    const priceVisible = _priceProjVec.z <= 1;
     return {
       x,
       y,
       pointerX: Number.isFinite(pointerX) ? pointerX : x,
       pointerY: Number.isFinite(pointerY) ? pointerY : y,
-      axisX: ((_axisProjVec.x + 1) * 0.5) * rect.width,
-      axisY: ((-_axisProjVec.y + 1) * 0.5) * rect.height,
-      priceAxisX: ((_priceProjVec.x + 1) * 0.5) * rect.width,
-      priceAxisY: ((-_priceProjVec.y + 1) * 0.5) * rect.height,
+      axisX: axisVisible ? ((_axisProjVec.x + 1) * 0.5) * rect.width : NaN,
+      axisY: axisVisible ? ((-_axisProjVec.y + 1) * 0.5) * rect.height : NaN,
+      priceAxisX: priceVisible ? ((_priceProjVec.x + 1) * 0.5) * rect.width : NaN,
+      priceAxisY: priceVisible ? ((-_priceProjVec.y + 1) * 0.5) * rect.height : NaN,
     };
   }
 
@@ -1570,14 +1716,29 @@ export function createChart3DScene(hostEl, {
   controls.addEventListener('start', handleControlsStart);
 
   const handlePointerDown = (e) => {
+    if (e.pointerType === 'touch') {
+      activeTouchIds.add(e.pointerId);
+      if (activeTouchIds.size > 1) {
+        wasMultiTouch = true;
+        isDragging = true;
+        clearHover();
+      }
+    }
     downX = e.clientX;
     downY = e.clientY;
-    isDragging = false;
+    if (activeTouchIds.size <= 1) isDragging = false;
   };
 
   const handlePointerMove = (e) => {
     if (e.buttons === 0 && e.pointerType !== 'touch') {
       isDragging = false;
+    }
+    if (e.pointerType === 'touch') {
+      if (Math.abs(e.clientX - downX) > 6 || Math.abs(e.clientY - downY) > 6) {
+        isDragging = true;
+        clearHover();
+      }
+      return;
     }
     if (e.buttons !== 0 && (Math.abs(e.clientX - downX) > 4 || Math.abs(e.clientY - downY) > 4)) {
       isDragging = true;
@@ -1585,7 +1746,7 @@ export function createChart3DScene(hostEl, {
       clearHover();
       return;
     }
-    if (e.pointerType === 'touch' || !layout.length || isDragging) return;
+    if (!layout.length || isDragging) return;
     lastPointer.x = e.clientX;
     lastPointer.y = e.clientY;
     lastPointer.active = true;
@@ -1601,14 +1762,25 @@ export function createChart3DScene(hostEl, {
     clearHover();
   };
 
-  const handleWindowPointerEnd = () => {
+  const handleWindowPointerEnd = (e) => {
+    if (e && e.pointerType === 'touch') {
+      activeTouchIds.delete(e.pointerId);
+      if (activeTouchIds.size === 0) wasMultiTouch = false;
+    }
     isDragging = false;
   };
 
   const handlePointerUp = (e) => {
-    const moved = Math.abs(e.clientX - downX) > 6 || Math.abs(e.clientY - downY) > 6;
-    if (e.pointerType === 'touch' && !isDragging && !moved) {
-      inspectAtClientPoint(e.clientX, e.clientY, true);
+    const moved = Math.abs(e.clientX - downX) > 7 || Math.abs(e.clientY - downY) > 7;
+    if (e.pointerType === 'touch') {
+      activeTouchIds.delete(e.pointerId);
+      const shouldInspect = !wasMultiTouch && !isDragging && !moved && activeTouchIds.size === 0;
+      if (activeTouchIds.size === 0) wasMultiTouch = false;
+      isDragging = false;
+      if (shouldInspect) {
+        inspectAtClientPoint(e.clientX, e.clientY, true);
+      }
+      return;
     }
     isDragging = false;
   };
@@ -1700,10 +1872,11 @@ export function createChart3DScene(hostEl, {
         camTransition = null;
       }
     } else if (orbitEnabled && !userInteracted && hoveredIdx === -1) {
-      // Gentle sinusoidal scenic sway around the hero preset (keeps chart always facing viewer!)
-      const preset = CAMERA_PRESETS[currentPreset] || CAMERA_PRESETS.hero;
-      const swayX = Math.sin(elapsedTotal * 0.24) * 2.1;
-      const swayY = Math.cos(elapsedTotal * 0.19) * 0.45;
+      // Gentle sinusoidal scenic sway around the resolved preset (keeps chart always facing viewer!)
+      const preset = getResolvedPreset(currentPreset);
+      const swayScale = viewportAspect < 0.92 ? 0.35 : 1;
+      const swayX = Math.sin(elapsedTotal * 0.24) * 2.1 * swayScale;
+      const swayY = Math.cos(elapsedTotal * 0.19) * 0.45 * swayScale;
       _vec3.set(preset.pos.x + swayX, preset.pos.y + swayY, preset.pos.z);
       camera.position.x = THREE.MathUtils.damp(camera.position.x, _vec3.x, 1.8, dt);
       camera.position.y = THREE.MathUtils.damp(camera.position.y, _vec3.y, 1.8, dt);
@@ -1711,6 +1884,7 @@ export function createChart3DScene(hostEl, {
     }
 
     controls.update();
+    clampControlsTarget();
     renderer.render(scene, camera);
   });
 
@@ -1811,6 +1985,7 @@ export function createChart3DScene(hostEl, {
     setExplode,
     setCameraPreset,
     setAutoOrbit,
+    setPanMode,
     refreshTheme,
     replayEntrance,
     resize,

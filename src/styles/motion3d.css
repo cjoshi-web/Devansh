@@ -657,7 +657,12 @@
   touch-action: none;
 }
 
-.c3d-canvas:active {
+.c3d-canvas.is-pan-mode {
+  cursor: move;
+}
+
+.c3d-canvas:active,
+.c3d-canvas.is-pan-mode:active {
   cursor: grabbing;
 }
 
@@ -1050,7 +1055,17 @@
   align-items: center;
   gap: 6px;
   max-width: calc(100% - 20px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
   transition: bottom 0.2s ease;
+}
+
+.c3d-dock-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  max-width: 100%;
 }
 
 .c3d-collapse-btn {
@@ -1068,12 +1083,20 @@
   font-size: 0.72rem;
   font-weight: 600;
   letter-spacing: 0.01em;
+  white-space: nowrap;
   cursor: pointer;
-  transition: color 0.15s ease, border-color 0.15s ease;
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .c3d-collapse-btn:hover {
   color: var(--c3d-ink);
+  border-color: var(--c3d-accent);
+}
+
+.c3d-collapse-btn.is-active,
+.c3d-collapse-btn.is-active:hover {
+  color: var(--c3d-accent-ink);
+  background: var(--c3d-accent);
   border-color: var(--c3d-accent);
 }
 
@@ -1254,6 +1277,12 @@ html[data-theme='ivory_cream'] .c3d-hover-card {
     bottom: 8px;
   }
 
+  .c3d-collapse-btn {
+    min-height: 28px;
+    padding: 0 10px;
+    font-size: 0.7rem;
+  }
+
   .c3d-btn {
     min-height: 28px;
     padding: 0 8px;
@@ -1276,6 +1305,64 @@ html[data-theme='ivory_cream'] .c3d-hover-card {
 
   .m3d-tree-halo-inner {
     max-width: 215px;
+  }
+
+  .c3d-hud {
+    top: 6px;
+    left: 6px;
+    max-width: calc(100% - 12px);
+    padding: 6px 8px;
+    gap: 1px;
+  }
+
+  .c3d-hud-symbol {
+    font-size: 0.84rem;
+  }
+
+  .c3d-hud-meta {
+    font-size: 0.66rem;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .c3d-hud-price {
+    font-size: 0.92rem;
+  }
+
+  .c3d-hud-change,
+  .c3d-hud-pts {
+    font-size: 0.68rem;
+  }
+
+  .c3d-hud-time {
+    font-size: 0.64rem;
+  }
+
+  .c3d-hud-ohlc {
+    font-size: 0.62rem;
+    gap: 1px 6px;
+  }
+
+  .c3d-hover-card {
+    width: min(232px, calc(100% - 16px));
+    padding: 7px 9px;
+  }
+
+  .c3d-dock-wrap {
+    bottom: 6px;
+    max-width: calc(100% - 12px);
+    gap: 5px;
+  }
+
+  .c3d-dock-actions {
+    gap: 5px;
+  }
+
+  .c3d-collapse-btn {
+    padding: 0 9px;
+    font-size: 0.68rem;
   }
 }
 

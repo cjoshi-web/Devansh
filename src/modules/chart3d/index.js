@@ -272,6 +272,11 @@ function makeEl(tag, className, text) {
   return el;
 }
 
+function isTouchOrCompact() {
+  if (typeof window === 'undefined') return false;
+  return window.innerWidth <= 768 || Boolean(window.matchMedia?.('(pointer: coarse)')?.matches);
+}
+
 export function createChart3DModule(terminalApp) {
   let isOpen = false;
   let isAuthenticated = false;
@@ -284,9 +289,13 @@ export function createChart3DModule(terminalApp) {
   let lastCardKey = '';
   let lastHoveredKey = '';
 
+  const compactInit = isTouchOrCompact();
   let currentStyle = 'candles';
-  let currentPreset = 'hero';
-  let autoOrbit = true;
+  let currentPreset = compactInit ? 'latest' : 'hero';
+  let autoOrbit = !compactInit;
+  let panMode = false;
+  let hasPickedPreset = false;
+  let hasToggledOrbit = false;
   let showTrend = true;
   let showVolume = true;
   let showLevels = false;
@@ -728,31 +737,39 @@ export function createChart3DModule(terminalApp) {
     const dockH = dockWrap ? dockWrap.offsetHeight + 18 : 92;
 
     // 1. Projected Date & Time tag on front 3D time-axis rail
-    if (hoverTime && Number.isFinite(screenPos.axisX)) {
-      const axisLabel = computeAxisDateTime(bar, snap);
-      if (axisLabel) {
-        hoverTime.textContent = axisLabel;
-        hoverTime.classList.remove('hidden');
-        const chipW = hoverTime.offsetWidth || 108;
-        const clampedX = Math.max(chipW * 0.5 + 8, Math.min(maxW - chipW * 0.5 - 8, screenPos.axisX));
-        const clampedY = Math.max(68, Math.min(maxH - dockH - 12, screenPos.axisY));
-        hoverTime.style.transform = `translate3d(${clampedX.toFixed(1)}px, ${clampedY.toFixed(1)}px, 0) translate(-50%, -50%)`;
+    if (hoverTime) {
+      if (Number.isFinite(screenPos.axisX) && Number.isFinite(screenPos.axisY)) {
+        const axisLabel = computeAxisDateTime(bar, snap);
+        if (axisLabel) {
+          hoverTime.textContent = axisLabel;
+          hoverTime.classList.remove('hidden');
+          const chipW = hoverTime.offsetWidth || 108;
+          const clampedX = Math.max(chipW * 0.5 + 8, Math.min(maxW - chipW * 0.5 - 8, screenPos.axisX));
+          const clampedY = Math.max(68, Math.min(maxH - dockH - 12, screenPos.axisY));
+          hoverTime.style.transform = `translate3d(${clampedX.toFixed(1)}px, ${clampedY.toFixed(1)}px, 0) translate(-50%, -50%)`;
+        } else {
+          hoverTime.classList.add('hidden');
+        }
       } else {
         hoverTime.classList.add('hidden');
       }
     }
 
     // 2. Projected Close Price tag at right edge of horizontal hover crosshair line
-    if (hoverPrice && Number.isFinite(screenPos.priceAxisX) && Number.isFinite(screenPos.priceAxisY)) {
-      const isUp = Number(bar.close) >= Number(bar.open);
-      hoverPrice.textContent = format2DPrice(Number(bar.close));
-      hoverPrice.classList.toggle('is-up', isUp);
-      hoverPrice.classList.toggle('is-down', !isUp);
-      hoverPrice.classList.remove('hidden');
-      const pw = hoverPrice.offsetWidth || 68;
-      const px = Math.max(pw * 0.5 + 8, Math.min(maxW - pw * 0.5 - 8, screenPos.priceAxisX));
-      const py = Math.max(56, Math.min(maxH - dockH - 18, screenPos.priceAxisY));
-      hoverPrice.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -50%)`;
+    if (hoverPrice) {
+      if (Number.isFinite(screenPos.priceAxisX) && Number.isFinite(screenPos.priceAxisY)) {
+        const isUp = Number(bar.close) >= Number(bar.open);
+        hoverPrice.textContent = format2DPrice(Number(bar.close));
+        hoverPrice.classList.toggle('is-up', isUp);
+        hoverPrice.classList.toggle('is-down', !isUp);
+        hoverPrice.classList.remove('hidden');
+        const pw = hoverPrice.offsetWidth || 68;
+        const px = Math.max(pw * 0.5 + 8, Math.min(maxW - pw * 0.5 - 8, screenPos.priceAxisX));
+        const py = Math.max(56, Math.min(maxH - dockH - 18, screenPos.priceAxisY));
+        hoverPrice.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -50%)`;
+      } else {
+        hoverPrice.classList.add('hidden');
+      }
     }
 
     // 3. Floating 2D-matching hover tooltip card (rebuild only when bar changes)
@@ -908,12 +925,13 @@ export function createChart3DModule(terminalApp) {
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
     const setToggle = (attr, val) => {
-      const btn = document.querySelector(`[data-t3d-toggle="${attr}"]`);
-      if (!btn) return;
-      btn.classList.toggle('is-active', val);
-      btn.setAttribute('aria-pressed', val ? 'true' : 'false');
+      document.querySelectorAll(`[data-t3d-toggle="${attr}"]`).forEach((btn) => {
+        btn.classList.toggle('is-active', val);
+        btn.setAttribute('aria-pressed', val ? 'true' : 'false');
+      });
     };
     setToggle('orbit', autoOrbit);
+    setToggle('pan', panMode);
     setToggle('trend', showTrend);
     setToggle('volume', showVolume);
     setToggle('levels', showLevels);
@@ -976,6 +994,7 @@ export function createChart3DModule(terminalApp) {
           autoOrbit = false;
         }
         sceneCtrl?.setOverlays({ trend: showTrend, volume: showVolume, levels: showLevels });
+        sceneCtrl?.setPanMode?.(panMode);
         syncDockButtons();
         return sceneCtrl;
       })
@@ -999,6 +1018,14 @@ export function createChart3DModule(terminalApp) {
     btnToggle?.setAttribute('aria-pressed', 'true');
     document.getElementById('mobile-more-menu')?.classList.add('hidden');
 
+    const compactNow = isTouchOrCompact();
+    if (!hasPickedPreset) {
+      currentPreset = compactNow ? 'latest' : 'hero';
+    }
+    if (!hasToggledOrbit) {
+      autoOrbit = !compactNow && !sceneCtrl?.isSoftwareGl;
+    }
+
     const snap = readSnapshotFromTerminal();
     if (snap) {
       lastChartType = snap.chartType || '';
@@ -1010,8 +1037,14 @@ export function createChart3DModule(terminalApp) {
 
     const ctrl = await ensureScene();
     if (!isOpen || !ctrl) return;
+    ctrl.resize();
     ctrl.refreshTheme(snap?.appearance || null);
+    ctrl.setAutoOrbit(autoOrbit);
+    ctrl.setPanMode?.(panMode);
     if (snap) pushSnapshotToScene(snap, true);
+    if (!hasPickedPreset) {
+      ctrl.setCameraPreset(currentPreset, true);
+    }
     requestAnimationFrame(() => {
       ctrl.resize();
       ctrl.start();
@@ -1071,6 +1104,7 @@ export function createChart3DModule(terminalApp) {
       btn.addEventListener('click', () => {
         const cam = btn.getAttribute('data-t3d-cam');
         if (!cam) return;
+        hasPickedPreset = true;
         currentPreset = cam;
         hideAllHoverOverlays();
         syncDockButtons();
@@ -1082,8 +1116,12 @@ export function createChart3DModule(terminalApp) {
       btn.addEventListener('click', () => {
         const key = btn.getAttribute('data-t3d-toggle');
         if (key === 'orbit') {
+          hasToggledOrbit = true;
           autoOrbit = !autoOrbit;
           sceneCtrl?.setAutoOrbit(autoOrbit);
+        } else if (key === 'pan') {
+          panMode = !panMode;
+          sceneCtrl?.setPanMode?.(panMode);
         } else if (key === 'trend') {
           showTrend = !showTrend;
           sceneCtrl?.setOverlays({ trend: showTrend });
@@ -1172,6 +1210,9 @@ export function createChart3DModule(terminalApp) {
       lastSnapshot = null;
       lastChartType = '';
       lastSymbol = '';
+      panMode = false;
+      hasPickedPreset = false;
+      hasToggledOrbit = false;
     },
     open,
     close,
