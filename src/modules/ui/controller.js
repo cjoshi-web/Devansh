@@ -25,7 +25,6 @@ import {
 } from '../appearance/index.js';
 import {
   CUSTOM_UNITS,
-  QUICK_TIMEFRAMES,
   STANDARD_TIMEFRAME_GROUPS,
   addCustomTimeframe,
   formatTimeframeCode,
@@ -43,7 +42,6 @@ import {
 import {
   requestNotificationPermission,
   sendTestPushNotification,
-  getNotificationPermissionState,
   getNotificationPrefs,
   saveNotificationPrefs,
   getPushDiagnostics,

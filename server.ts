@@ -2,7 +2,6 @@ import express from 'express';
 import type { Request, Response } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { createServer as createViteServer } from 'vite';
 import { IS_PROD, PORT } from './server/config/constants.js';
 import { registerApiRoutes } from './server/routes/index.js';
 import { fetchNormalizedChart } from './server/services/marketData.js';
@@ -20,6 +19,7 @@ async function startServer() {
   app.use(express.static(path.resolve(__dirname, 'public')));
 
   if (!IS_PROD) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',

@@ -6,10 +6,10 @@ Devansh is organized by **feature module** so updating or adding a feature only 
 
 ```text
 ├── index.html                        # Root HTML shell (loads /src/styles/main.css & /src/main.js)
-├── server.ts                         # Thin Express + Vite startup entry point
+├── server.ts                         # Thin Express server (lazy-loads Vite in dev)
 ├── public/                           # Static PWA assets (manifest, icons, sw.js)
-├── libs/                             # Vendor scripts (lightweight-charts.js)
-├── data/                             # Runtime push subscription store
+├── libs/                             # Vendor script (lightweight-charts.js only)
+├── data/                             # Runtime push subscription store (JSON files gitignored)
 │
 ├── server/                           # Backend modules (Node / Express)
 │   ├── config/
@@ -33,6 +33,7 @@ Devansh is organized by **feature module** so updating or adding a feature only 
     │   ├── config.js                 # Storage keys, default chart settings, type predicates
     │   ├── format.js                 # Timestamp, line style, bar lookup, session filtering
     │   ├── icons.js                  # Inline SVG icon registry
+    │   ├── moneyTreeScene.js         # Shared animated golden money tree canvas (landing + login)
     │   ├── registry.js               # Feature module lifecycle registry
     │   └── timeframes.js             # Standard & custom timeframes, favorites
     │
@@ -65,6 +66,18 @@ Devansh is organized by **feature module** so updating or adding a feature only 
         ├── subpanes.css              # Oscillator sub-panes & real-time nav button
         ├── landing.css               # Public landing page styles
         └── login.css                 # Split login page styles
+```
+
+## Run Locally
+
+Requires **Node.js 22+**.
+
+```bash
+npm install      # Install runtime + build dependencies
+npm run dev      # Start dev server on http://localhost:3000
+npm run build    # Build production bundle into dist/
+npm start        # Run production server (set NODE_ENV=production)
+npm run lint     # Type-check with TypeScript (tsc --noEmit)
 ```
 
 ## Common Tasks

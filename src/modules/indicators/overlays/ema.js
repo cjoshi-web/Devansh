@@ -5,7 +5,7 @@
  * and optional Secondary EMA line.
  */
 
-import { formatTimeframeCode, getIndicatorTimeframeOptions, getStepSeconds } from '../../../core/timeframes.js';
+import { getIndicatorTimeframeOptions } from '../../../core/timeframes.js';
 import { ema } from '../shared/kisMath.js';
 
 const SOURCE_OPTIONS = ['Close', 'Open', 'High', 'Low', 'HL2', 'HLC3', 'OHLC4'];

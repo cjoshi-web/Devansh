@@ -46,7 +46,6 @@ import {
   CONFIGURABLE_CHART_TYPES,
   DEFAULT_CHART_SETTINGS,
   STORAGE_THEME_KEY,
-  cloneDefaultChartSettings,
   createIndicatorInstanceId,
   isNonLinearBoxType,
   isSpecialPrimitiveType,

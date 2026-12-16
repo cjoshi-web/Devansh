@@ -15,17 +15,6 @@ export function initPWA() {
         .register('/sw.js')
         .then((reg) => {
           reg.update().catch(() => {});
-          // Check for service worker updates periodically
-          reg.addEventListener('updatefound', () => {
-            const newWorker = reg.installing;
-            if (newWorker) {
-              newWorker.addEventListener('statechange', () => {
-                if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                  console.log('[Devansh PWA] New update available.');
-                }
-              });
-            }
-          });
         })
         .catch((err) => {
           console.warn('[Devansh PWA] Service Worker registration failed:', err);
@@ -40,7 +29,6 @@ export function initPWA() {
     document.referrer.includes('android-app://');
 
   if (isStandalone) {
-    console.log('[Devansh PWA] Running in standalone web app mode.');
     return;
   }
 
@@ -87,7 +75,6 @@ export function initPWA() {
 
   // 6. Listen for appinstalled event
   window.addEventListener('appinstalled', () => {
-    console.log('[Devansh PWA] Installed successfully!');
     deferredInstallPrompt = null;
     if (installBtn) {
       installBtn.classList.add('hidden');
@@ -105,7 +92,6 @@ export function triggerInstallFlow(isIOS = false) {
     deferredInstallPrompt.prompt();
     deferredInstallPrompt.userChoice.then((choiceResult) => {
       if (choiceResult.outcome === 'accepted') {
-        console.log('[Devansh PWA] User accepted the install prompt');
         deferredInstallPrompt = null;
         const installBtn = document.getElementById('btn-pwa-install');
         if (installBtn) installBtn.classList.add('hidden');

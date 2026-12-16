@@ -5,7 +5,6 @@
 import { getIndicatorTimeframeOptions } from '../../../core/timeframes.js';
 import {
   RENKO_BOX_DEFAULT_PARAMS,
-  buildResolvedRenkoInfo,
   createRenkoSizingSchema,
   extractRenkoOpts,
   projectRenkoPointsToBars,

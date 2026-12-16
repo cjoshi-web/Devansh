@@ -5,7 +5,7 @@
  * from Daily (default), Weekly, or Monthly prior completed candles.
  */
 
-import { getStepSeconds, isIntradayTimeframe } from '../../../core/timeframes.js';
+import { getStepSeconds } from '../../../core/timeframes.js';
 
 function hexToRgba(hex, alpha) {
   if (!hex || typeof hex !== 'string') return `rgba(168, 85, 247, ${alpha})`;
