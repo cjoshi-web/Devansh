@@ -134,6 +134,7 @@ export function createUIController(callbacks) {
     'icon-exit-fullscreen': ICONS.fullscreenExit,
     'icon-pwa-install': ICONS.download,
     'icon-reset-devansh': ICONS.resetDevansh,
+    'icon-logout': ICONS.logout,
     'icon-mobile-more': ICONS.more,
     'mob-more-icon-replay': ICONS.replay,
     'mob-more-icon-layout': ICONS.layoutGrid,
@@ -142,6 +143,7 @@ export function createUIController(callbacks) {
     'mob-more-icon-refresh': ICONS.refresh,
     'mob-more-icon-fullscreen': ICONS.fullscreen,
     'mob-more-icon-theme': ICONS.moon,
+    'mob-more-icon-logout': ICONS.logout,
     'mob-more-icon-reset': ICONS.resetDevansh,
     'icon-legend-settings': ICONS.settings,
     'icon-tf-clock': ICONS.clock,
@@ -759,6 +761,7 @@ export function createUIController(callbacks) {
   wireMobileAction('mob-more-refresh', 'btn-refresh');
   wireMobileAction('mob-more-fullscreen', 'btn-fullscreen');
   wireMobileAction('mob-more-theme', 'btn-theme-toggle');
+  wireMobileAction('mob-more-logout', 'btn-logout');
   wireMobileAction('mob-more-reset', 'btn-reset-devansh');
 
   function handleOutsideDismiss(target) {
@@ -834,15 +837,20 @@ export function createUIController(callbacks) {
     { capture: true, passive: true }
   );
 
+  function closeAllOverlays() {
+    closeVisualPickerMenu();
+    closeAllModals();
+    closeChartTypeMenu();
+    closeTfMenu();
+    closeIndicatorsMenu();
+    closeLayoutMenu();
+    closeMobileMoreMenu();
+  }
+
   document.addEventListener('keydown', (e) => {
+    if (document.body.classList.contains('is-guest')) return;
     if (e.key === 'Escape') {
-      closeVisualPickerMenu();
-      closeAllModals();
-      closeChartTypeMenu();
-      closeTfMenu();
-      closeIndicatorsMenu();
-      closeLayoutMenu();
-      closeMobileMoreMenu();
+      closeAllOverlays();
       return;
     }
     if (
@@ -5683,6 +5691,7 @@ export function createUIController(callbacks) {
     openSettingsModal,
     openAppearanceModal,
     openConfirmModal,
+    closeAllOverlays,
     updateFullscreenUI,
     updateTimeframeUI,
     updateChartTypeUI,

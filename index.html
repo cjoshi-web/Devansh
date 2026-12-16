@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="dark" class="is-guest">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -28,12 +28,680 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/css/style.css" />
   </head>
-  <body>
+  <body class="is-guest">
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('devansh_auth_session_v1');
+          var session = raw ? JSON.parse(raw) : null;
+          if (session && typeof session.user === 'string' && session.user.length > 0) {
+            document.documentElement.classList.remove('is-guest');
+            document.body.classList.remove('is-guest');
+          }
+        } catch (e) {}
+      })();
+    </script>
+
+    <!-- =================================================================== -->
+    <!-- Public Interactive Landing Page (Shown when signed out)             -->
+    <!-- =================================================================== -->
+    <div id="landing-view" class="lp-root">
+      <header id="lp-header" class="lp-header">
+        <div class="lp-header-inner">
+          <a href="#lp-top" class="lp-brand" aria-label="Devansh home">
+            <img src="/devansh-logo.jpg" alt="" class="lp-brand-logo" width="32" height="32" />
+            <span class="lp-brand-name">Devansh</span>
+          </a>
+
+          <nav class="lp-nav" aria-label="Primary navigation">
+            <a href="#lp-charts" class="lp-nav-link">Charts</a>
+            <a href="#lp-why" class="lp-nav-link">Why Devansh</a>
+            <a href="#lp-capabilities" class="lp-nav-link">Capabilities</a>
+            <a href="#lp-compare" class="lp-nav-link">Compare</a>
+          </nav>
+
+          <div class="lp-header-actions">
+            <button type="button" class="lp-btn-primary lp-header-cta" data-open-login>Sign In</button>
+            <button
+              id="lp-nav-toggle"
+              type="button"
+              class="lp-nav-toggle"
+              aria-label="Open navigation menu"
+              aria-expanded="false"
+              aria-controls="lp-mobile-drawer"
+            >
+              <span class="lp-burger-line" aria-hidden="true"></span>
+              <span class="lp-burger-line" aria-hidden="true"></span>
+            </button>
+          </div>
+        </div>
+        <div id="lp-scroll-progress" class="lp-scroll-progress" aria-hidden="true"></div>
+        <nav id="lp-mobile-drawer" class="lp-mobile-drawer" aria-label="Mobile navigation" aria-hidden="true">
+          <a href="#lp-charts" class="lp-drawer-link">Charts</a>
+          <a href="#lp-why" class="lp-drawer-link">Why Devansh</a>
+          <a href="#lp-capabilities" class="lp-drawer-link">Capabilities</a>
+          <a href="#lp-compare" class="lp-drawer-link">Compare</a>
+          <button type="button" class="lp-btn-primary lp-drawer-cta" data-open-login>Sign In to Chart</button>
+        </nav>
+      </header>
+
+      <main id="lp-top" class="lp-main">
+        <!-- 1. Hero + Interactive Terminal Preview -->
+        <section id="lp-charts" class="lp-hero">
+          <div class="lp-container">
+            <div class="lp-hero-copy" data-reveal>
+              <h1 class="lp-hero-title">
+                Read price clearly, <em class="lp-serif-italic">without the paywall.</em>
+              </h1>
+              <p class="lp-hero-lead">
+                Devansh is a fast, personal charting terminal built around Renko precision, order-flow charts, multi-pane layouts, and bar replay — with 32 built-in indicators ready from your first login.
+              </p>
+              <div class="lp-hero-actions">
+                <button type="button" class="lp-btn-primary lp-btn-lg" data-open-login>Sign In to Chart</button>
+                <a href="#lp-compare" class="lp-text-link">See how it compares &rarr;</a>
+              </div>
+              <p class="lp-hero-meta-line">
+                19 chart types &middot; 32 built-in indicators &middot; Up to 4 synced panes &middot; Installable web app
+              </p>
+            </div>
+
+            <figure class="lp-preview-frame" data-reveal data-reveal-delay="1">
+              <div class="lp-preview-toolbar">
+                <div class="lp-preview-left">
+                  <label class="lp-sr-only" for="lp-hero-symbol">Preview symbol</label>
+                  <select id="lp-hero-symbol" class="lp-symbol-select">
+                    <option value="NIFTY">NIFTY 50</option>
+                    <option value="BANKNIFTY">BANKNIFTY</option>
+                    <option value="XAUUSD">XAUUSD</option>
+                    <option value="BTCUSD">BTCUSD</option>
+                  </select>
+                  <div class="lp-seg-group" role="group" aria-label="Preview chart type">
+                    <button type="button" class="lp-seg-btn is-active" data-hero-mode="renko" aria-pressed="true">Renko</button>
+                    <button type="button" class="lp-seg-btn" data-hero-mode="candles" aria-pressed="false">Candlesticks</button>
+                    <button type="button" class="lp-seg-btn" data-hero-mode="footprint" aria-pressed="false">Volume Footprint</button>
+                    <button type="button" class="lp-seg-btn" data-hero-mode="svp" aria-pressed="false">Session Profile</button>
+                  </div>
+                </div>
+                <div class="lp-seg-group lp-overlay-group" role="group" aria-label="Preview overlays">
+                  <button type="button" class="lp-seg-btn is-active" data-hero-overlay="smartEma" aria-pressed="true">Smart EMA</button>
+                  <button type="button" class="lp-seg-btn is-active" data-hero-overlay="ema200" aria-pressed="true">200 EMA Band</button>
+                  <button type="button" class="lp-seg-btn" data-hero-overlay="cpr" aria-pressed="false">CPR</button>
+                </div>
+              </div>
+
+              <div class="lp-preview-stage">
+                <div class="lp-preview-legend" aria-live="polite">
+                  <div class="lp-preview-legend-top">
+                    <span id="lp-hero-meta" class="lp-preview-sub">NSE &middot; 30m &middot; Renko &middot; 24</span>
+                    <span id="lp-hero-price" class="lp-preview-price lp-mono is-up">24,480.00</span>
+                  </div>
+                  <div id="lp-hero-ohlc" class="lp-preview-ohlc lp-mono"></div>
+                </div>
+                <canvas
+                  id="lp-hero-canvas"
+                  class="lp-hero-canvas"
+                  role="img"
+                  aria-label="Interactive Devansh chart preview showing Renko, candlestick, footprint, and session volume profile modes"
+                ></canvas>
+              </div>
+              <figcaption class="lp-preview-caption">
+                Interactive preview &middot; Illustrative price data &middot; Move across the chart to inspect OHLC values
+              </figcaption>
+            </figure>
+          </div>
+        </section>
+
+        <!-- 2. Why Devansh (Editorial Chapters + Sticky Interactive Showcase) -->
+        <section id="lp-why" class="lp-section lp-section-why">
+          <div class="lp-container">
+            <header class="lp-section-head" data-reveal>
+              <h2 class="lp-section-title">Why traders switch to Devansh</h2>
+              <p class="lp-section-lead">
+                Most charting sites lock Renko sizing, order-flow charts, multi-pane splits, and stacked indicators behind steep monthly plans. Here they work together in one quiet workspace.
+              </p>
+            </header>
+
+            <div class="lp-why-grid">
+              <div class="lp-chapters" role="region" aria-label="Key differentiators">
+                <button type="button" class="lp-chapter is-active" data-chapter="lod" aria-pressed="true" data-reveal>
+                  <span class="lp-chapter-num lp-mono">01.</span>
+                  <div class="lp-chapter-body">
+                    <h3 class="lp-chapter-title">Zoom from macro to footprint automatically</h3>
+                    <p class="lp-chapter-text">
+                      Auto Chart (LOD) adapts as you zoom in — moving from candlesticks to session volume profile, volume footprint, and full exochart cells without switching menus mid-trade.
+                    </p>
+                  </div>
+                </button>
+
+                <button type="button" class="lp-chapter" data-chapter="indicators" aria-pressed="false" data-reveal>
+                  <span class="lp-chapter-num lp-mono">02.</span>
+                  <div class="lp-chapter-body">
+                    <h3 class="lp-chapter-title">Built for Renko, not bolted on after</h3>
+                    <p class="lp-chapter-text">
+                      Flexible brick sizing (ATR, percentage, fixed, or Dr. Devendra &divide;12) pairs with 9 Renko-native tools — including Renko SMC, Zones, Reversal, and MTF Planner — plus 4 synced oscillator sub-panes.
+                    </p>
+                  </div>
+                </button>
+
+                <button type="button" class="lp-chapter" data-chapter="replay" aria-pressed="false" data-reveal>
+                  <span class="lp-chapter-num lp-mono">03.</span>
+                  <div class="lp-chapter-body">
+                    <h3 class="lp-chapter-title">Replay any session, one bar at a time</h3>
+                    <p class="lp-chapter-text">
+                      Cut back to an earlier candle on the active chart, hide the right edge, and step through setups with play, pause, speed control, and a timeline scrubber.
+                    </p>
+                  </div>
+                </button>
+
+                <button type="button" class="lp-chapter" data-chapter="themes" aria-pressed="false" data-reveal>
+                  <span class="lp-chapter-num lp-mono">04.</span>
+                  <div class="lp-chapter-body">
+                    <h3 class="lp-chapter-title">Shape the workspace to match your eyes</h3>
+                    <p class="lp-chapter-text">
+                      Tune 15 themes, 26 UI styles, 15 candle styles, 16 palettes, and 15 icon packs from one studio — or hide the right price scale altogether for a wider canvas on phones.
+                    </p>
+                  </div>
+                </button>
+              </div>
+
+              <div id="lp-why-stage" class="lp-why-stage" data-reveal data-reveal-delay="1">
+                <!-- Panel 01: Auto-LOD -->
+                <div class="lp-stage-panel" data-stage-panel="lod">
+                  <div class="lp-stage-head">
+                    <div>
+                      <span class="lp-stage-kicker lp-mono">01. Auto Chart (LOD)</span>
+                      <h3 id="lp-lod-label" class="lp-stage-title">Candlesticks</h3>
+                    </div>
+                    <span id="lp-lod-note" class="lp-stage-note lp-mono">Macro session view &middot; 44 bars</span>
+                  </div>
+                  <canvas id="lp-lod-canvas" class="lp-stage-canvas" role="img" aria-label="Interactive zoom slider previewing Auto Chart level of detail"></canvas>
+                  <div class="lp-stage-controls">
+                    <div class="lp-slider-row">
+                      <label for="lp-lod-slider" class="lp-slider-label">Zoom depth</label>
+                      <input id="lp-lod-slider" class="lp-range" type="range" min="0" max="100" value="18" />
+                    </div>
+                    <div class="lp-seg-group lp-seg-wrap">
+                      <button type="button" class="lp-seg-btn is-active" data-lod-jump="candles">Candles</button>
+                      <button type="button" class="lp-seg-btn" data-lod-jump="svp">Session VP</button>
+                      <button type="button" class="lp-seg-btn" data-lod-jump="footprint">Footprint</button>
+                      <button type="button" class="lp-seg-btn" data-lod-jump="exochart">Exochart</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Panel 02: Renko & Indicators -->
+                <div class="lp-stage-panel hidden" data-stage-panel="indicators">
+                  <div class="lp-stage-head">
+                    <div>
+                      <span class="lp-stage-kicker lp-mono">02. Indicator Stack</span>
+                      <h3 class="lp-stage-title">Renko + Native Overlays</h3>
+                    </div>
+                    <span id="lp-ind-count" class="lp-stage-note lp-mono">4 active on preview</span>
+                  </div>
+                  <canvas id="lp-ind-canvas" class="lp-stage-canvas" role="img" aria-label="Interactive Renko chart with toggleable zones, Smart EMA, reversals, and RSI sub-pane"></canvas>
+                  <div class="lp-stage-controls">
+                    <div class="lp-seg-group lp-seg-wrap">
+                      <button type="button" class="lp-seg-btn is-active" data-ind-toggle="zones" aria-pressed="true">Renko Zones</button>
+                      <button type="button" class="lp-seg-btn is-active" data-ind-toggle="smartEma" aria-pressed="true">Smart EMA</button>
+                      <button type="button" class="lp-seg-btn is-active" data-ind-toggle="reversals" aria-pressed="true">Reversal Signals</button>
+                      <button type="button" class="lp-seg-btn is-active" data-ind-toggle="rsi" aria-pressed="true">RSI Sub-Pane</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Panel 03: Mini Bar Replay -->
+                <div class="lp-stage-panel hidden" data-stage-panel="replay">
+                  <div class="lp-stage-head">
+                    <div>
+                      <span class="lp-stage-kicker lp-mono">03. Bar Replay</span>
+                      <h3 class="lp-stage-title">Step-by-step practice</h3>
+                    </div>
+                    <span id="lp-replay-status" class="lp-stage-note lp-mono">Bar 34 / 60</span>
+                  </div>
+                  <canvas id="lp-replay-canvas" class="lp-stage-canvas" role="img" aria-label="Interactive bar replay chart with playback scrubber"></canvas>
+                  <div class="lp-stage-controls">
+                    <div class="lp-slider-row">
+                      <label for="lp-replay-scrub" class="lp-slider-label">Replay bar</label>
+                      <input id="lp-replay-scrub" class="lp-range" type="range" min="8" max="60" value="34" />
+                    </div>
+                    <div class="lp-replay-bar-row">
+                      <button type="button" id="lp-replay-back" class="lp-seg-btn">&larr; Step</button>
+                      <button type="button" id="lp-replay-play" class="lp-btn-primary lp-btn-sm" aria-pressed="false">Play</button>
+                      <button type="button" id="lp-replay-fwd" class="lp-seg-btn">Step &rarr;</button>
+                      <button type="button" id="lp-replay-speed" class="lp-seg-btn lp-mono">1x</button>
+                      <button type="button" id="lp-replay-reset" class="lp-seg-btn">Reset cut</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Panel 04: Theme Studio -->
+                <div class="lp-stage-panel hidden" data-stage-panel="themes">
+                  <div class="lp-stage-head">
+                    <div>
+                      <span class="lp-stage-kicker lp-mono">04. Appearance Studio</span>
+                      <h3 id="lp-theme-active-name" class="lp-stage-title">Obsidian Gold &middot; Dark</h3>
+                    </div>
+                    <span class="lp-stage-note lp-mono">15 themes &middot; 26 UI styles</span>
+                  </div>
+                  <div id="lp-theme-frame" class="lp-theme-frame">
+                    <div class="lp-theme-topbar">
+                      <span class="lp-mono">XAUUSD &middot; 15m</span>
+                      <span class="lp-theme-accent-label">Candlesticks</span>
+                    </div>
+                    <canvas id="lp-theme-canvas" class="lp-theme-canvas" role="img" aria-label="Live theme preview inside a mini terminal frame"></canvas>
+                  </div>
+                  <div class="lp-stage-controls">
+                    <div class="lp-seg-group lp-seg-wrap">
+                      <button type="button" class="lp-seg-btn is-active" data-theme-preset="obsidian" aria-pressed="true">Obsidian Gold</button>
+                      <button type="button" class="lp-seg-btn" data-theme-preset="daylight" aria-pressed="false">Daylight Pro</button>
+                      <button type="button" class="lp-seg-btn" data-theme-preset="midnight" aria-pressed="false">Midnight Terminal</button>
+                      <button type="button" class="lp-seg-btn" data-theme-preset="oled" aria-pressed="false">OLED Pure Black</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. Capabilities Asymmetric Bento Grid -->
+        <section id="lp-capabilities" class="lp-section">
+          <div class="lp-container">
+            <header class="lp-section-head" data-reveal>
+              <h2 class="lp-section-title">Everything inside the terminal</h2>
+              <p class="lp-section-lead">
+                Every chart type, indicator, layout, and drawing tool listed below is already built into Devansh.
+              </p>
+            </header>
+
+            <div class="lp-bento">
+              <!-- Tile 1: 19 Chart Types (wide) -->
+              <article class="lp-tile lp-tile-wide" data-reveal>
+                <div class="lp-tile-head">
+                  <div>
+                    <h3 class="lp-tile-title">19 chart types</h3>
+                    <p class="lp-tile-desc">Switch instantly between standard candles, order flow, volume profiles, and price-action bricks.</p>
+                  </div>
+                  <div class="lp-seg-group lp-seg-wrap" role="group" aria-label="Filter chart types">
+                    <button type="button" class="lp-seg-btn is-active" data-ct-filter="all" aria-pressed="true">All &middot; 19</button>
+                    <button type="button" class="lp-seg-btn" data-ct-filter="price" aria-pressed="false">Price &middot; 8</button>
+                    <button type="button" class="lp-seg-btn" data-ct-filter="orderflow" aria-pressed="false">Order flow &middot; 7</button>
+                    <button type="button" class="lp-seg-btn" data-ct-filter="box" aria-pressed="false">Box &amp; brick &middot; 4</button>
+                  </div>
+                </div>
+                <ul id="lp-ct-list" class="lp-catalog-grid">
+                  <li data-ct-cat="box">Renko</li>
+                  <li data-ct-cat="price">Auto Chart (LOD)</li>
+                  <li data-ct-cat="price">Candlesticks</li>
+                  <li data-ct-cat="price">Heikin Ashi</li>
+                  <li data-ct-cat="price">Hollow Candles</li>
+                  <li data-ct-cat="price">Smoothed Heikin Ashi</li>
+                  <li data-ct-cat="price">Smoothing Chart</li>
+                  <li data-ct-cat="price">OHLC Bars</li>
+                  <li data-ct-cat="price">Gradient Area</li>
+                  <li data-ct-cat="box">Point &amp; Figure (X/O)</li>
+                  <li data-ct-cat="orderflow">Volume Candle</li>
+                  <li data-ct-cat="orderflow">Volume Footprint</li>
+                  <li data-ct-cat="orderflow">Exochart</li>
+                  <li data-ct-cat="orderflow">Session Volume Profile</li>
+                  <li data-ct-cat="orderflow">Time Price Opportunity (TPO)</li>
+                  <li data-ct-cat="orderflow">Heatmap Chart</li>
+                  <li data-ct-cat="orderflow">DOM Heatmap</li>
+                  <li data-ct-cat="box">Line Break</li>
+                  <li data-ct-cat="box">Kagi</li>
+                </ul>
+              </article>
+
+              <!-- Tile 2: 32 Indicators -->
+              <article class="lp-tile" data-reveal data-reveal-delay="1">
+                <div class="lp-tile-head lp-tile-head-stack">
+                  <h3 class="lp-tile-title">32 built-in indicators</h3>
+                  <p class="lp-tile-desc">Combine Renko-native scripts, trend clouds, strategies, and synced oscillator panes.</p>
+                  <div class="lp-seg-group lp-seg-wrap" role="group" aria-label="Filter indicators">
+                    <button type="button" class="lp-seg-btn is-active" data-ind-filter="renko" aria-pressed="true">Renko &middot; 9</button>
+                    <button type="button" class="lp-seg-btn" data-ind-filter="trend" aria-pressed="false">Trend &middot; 19</button>
+                    <button type="button" class="lp-seg-btn" data-ind-filter="osc" aria-pressed="false">Oscillators &middot; 4</button>
+                  </div>
+                </div>
+                <ul id="lp-ind-list" class="lp-catalog-list">
+                  <li data-ind-cat="renko">Renko SMC</li>
+                  <li data-ind-cat="renko">Renko Breakout</li>
+                  <li data-ind-cat="renko">Renko Reversal</li>
+                  <li data-ind-cat="renko">Renko Reversal Line</li>
+                  <li data-ind-cat="renko">Renko Shadow Brick</li>
+                  <li data-ind-cat="renko">Renko Zones</li>
+                  <li data-ind-cat="renko">Renko MTF Planner</li>
+                  <li data-ind-cat="renko">Renko EMA</li>
+                  <li data-ind-cat="renko">Renko Supertrend</li>
+
+                  <li data-ind-cat="trend" class="hidden">Keep It Simple</li>
+                  <li data-ind-cat="trend" class="hidden">Keep It Simple Old</li>
+                  <li data-ind-cat="trend" class="hidden">Elite Shikhar</li>
+                  <li data-ind-cat="trend" class="hidden">Red Bar</li>
+                  <li data-ind-cat="trend" class="hidden">Red Bar Bias</li>
+                  <li data-ind-cat="trend" class="hidden">Smart EMA</li>
+                  <li data-ind-cat="trend" class="hidden">EMA 200 Channel</li>
+                  <li data-ind-cat="trend" class="hidden">EMA 9/15 Cloud</li>
+                  <li data-ind-cat="trend" class="hidden">EMA 10 Smart Cloud</li>
+                  <li data-ind-cat="trend" class="hidden">Swing Highway</li>
+                  <li data-ind-cat="trend" class="hidden">CPR</li>
+                  <li data-ind-cat="trend" class="hidden">VWAP</li>
+                  <li data-ind-cat="trend" class="hidden">Anchored VWAP</li>
+                  <li data-ind-cat="trend" class="hidden">EMA</li>
+                  <li data-ind-cat="trend" class="hidden">Supertrend</li>
+                  <li data-ind-cat="trend" class="hidden">Smoothing Supertrend</li>
+                  <li data-ind-cat="trend" class="hidden">RSI 50 Step Line</li>
+                  <li data-ind-cat="trend" class="hidden">High/Low</li>
+                  <li data-ind-cat="trend" class="hidden">Levels</li>
+
+                  <li data-ind-cat="osc" class="hidden">RSI (Relative Strength Index)</li>
+                  <li data-ind-cat="osc" class="hidden">ADX (Average Directional Index)</li>
+                  <li data-ind-cat="osc" class="hidden">ATR (Average True Range)</li>
+                  <li data-ind-cat="osc" class="hidden">OBV (On-Balance Volume)</li>
+                </ul>
+              </article>
+
+              <!-- Tile 3: Multi-Chart Layouts -->
+              <article class="lp-tile" data-reveal>
+                <div class="lp-tile-head lp-tile-head-stack">
+                  <h3 class="lp-tile-title">Multi-chart layouts</h3>
+                  <p class="lp-tile-desc">Watch up to four independent symbols or timeframes with synchronized crosshairs.</p>
+                  <div class="lp-seg-group" role="group" aria-label="Preview split layout">
+                    <button type="button" class="lp-seg-btn is-active lp-mono" data-lp-layout="2x2" aria-pressed="true">2x2</button>
+                    <button type="button" class="lp-seg-btn lp-mono" data-lp-layout="2x1" aria-pressed="false">2x1</button>
+                    <button type="button" class="lp-seg-btn lp-mono" data-lp-layout="1x2" aria-pressed="false">1x2</button>
+                    <button type="button" class="lp-seg-btn lp-mono" data-lp-layout="1x1" aria-pressed="false">1x1</button>
+                  </div>
+                </div>
+                <div id="lp-layout-preview" class="lp-layout-preview" data-layout="2x2" aria-label="Multi-chart layout mockup">
+                  <div class="lp-mini-pane lp-mini-pane-1">
+                    <span class="lp-mono">NIFTY 50 &middot; 30m</span>
+                    <svg viewBox="0 0 120 42" fill="none" aria-hidden="true"><polyline points="2,34 18,28 32,31 48,20 66,22 86,12 104,15 118,6" stroke="#06b6d4" stroke-width="1.8"/></svg>
+                  </div>
+                  <div class="lp-mini-pane lp-mini-pane-2">
+                    <span class="lp-mono">BANKNIFTY &middot; 15m</span>
+                    <svg viewBox="0 0 120 42" fill="none" aria-hidden="true"><polyline points="2,14 22,18 38,12 56,24 72,21 92,30 108,26 118,32" stroke="#ea580c" stroke-width="1.8"/></svg>
+                  </div>
+                  <div class="lp-mini-pane lp-mini-pane-3">
+                    <span class="lp-mono">XAUUSD &middot; 15m</span>
+                    <svg viewBox="0 0 120 42" fill="none" aria-hidden="true"><polyline points="2,28 20,24 40,26 58,15 78,18 96,9 118,11" stroke="#eab308" stroke-width="1.8"/></svg>
+                  </div>
+                  <div class="lp-mini-pane lp-mini-pane-4">
+                    <span class="lp-mono">BTCUSD &middot; 5m</span>
+                    <svg viewBox="0 0 120 42" fill="none" aria-hidden="true"><polyline points="2,30 16,32 34,20 50,25 70,13 88,16 106,8 118,12" stroke="#06b6d4" stroke-width="1.8"/></svg>
+                  </div>
+                </div>
+              </article>
+
+              <!-- Tile 4: Markets & Sessions -->
+              <article class="lp-tile" data-reveal data-reveal-delay="1">
+                <h3 class="lp-tile-title">Global markets &amp; sessions</h3>
+                <p class="lp-tile-desc">Track Indian indices alongside US futures, metals, forex, and crypto with custom favorite timeframes.</p>
+                <dl class="lp-kv-list">
+                  <div>
+                    <dt>NSE / BSE</dt>
+                    <dd>NIFTY 50, BANKNIFTY, SENSEX, equities</dd>
+                  </div>
+                  <div>
+                    <dt>US Indices</dt>
+                    <dd>SPX, NASDAQ, DOW</dd>
+                  </div>
+                  <div>
+                    <dt>Commodities</dt>
+                    <dd>Gold, Silver, Crude Oil, NatGas, Copper</dd>
+                  </div>
+                  <div>
+                    <dt>Forex &amp; Crypto</dt>
+                    <dd>USDINR, EURUSD, GBPUSD, BTC, ETH, SOL</dd>
+                  </div>
+                  <div>
+                    <dt>Session controls</dt>
+                    <dd>Session vertical lines, world zones, extended-hours filter</dd>
+                  </div>
+                </dl>
+              </article>
+
+              <!-- Tile 5: Drawing Tools -->
+              <article class="lp-tile" data-reveal data-reveal-delay="2">
+                <h3 class="lp-tile-title">9 drawing &amp; risk tools</h3>
+                <p class="lp-tile-desc">Auto-hide edge toolbar with magnet snap and live risk-to-reward sizing on every position box.</p>
+                <ul class="lp-catalog-list lp-catalog-compact">
+                  <li>Measure</li>
+                  <li>Long Position (live R:R)</li>
+                  <li>Short Position (live R:R)</li>
+                  <li>Rectangle</li>
+                  <li>Horizontal Ray</li>
+                  <li>Horizontal Line</li>
+                  <li>Fib Retracement (custom levels)</li>
+                  <li>Parallel Channel</li>
+                  <li>Text annotation</li>
+                </ul>
+              </article>
+
+              <!-- Tile 6: Mobile Ergonomics & Studio (wide, editorial image) -->
+              <article class="lp-tile lp-tile-wide lp-tile-media" data-reveal>
+                <div class="lp-tile-media-copy">
+                  <h3 class="lp-tile-title">Designed for phones, tablets, and desktops</h3>
+                  <p class="lp-tile-desc">
+                    Rotate into fullscreen landscape with touch gestures tuned for both scroll and price zoom, place drawings using relative trackpad aiming, and install Devansh directly to your home screen with background push alerts.
+                  </p>
+                  <p class="lp-tile-footnote">
+                    15 themes &middot; 26 UI styles &middot; 15 candle styles &middot; 15 indicator styles &middot; 16 palettes &middot; 15 icon packs &middot; 5 render modes &middot; 8 legend styles
+                  </p>
+                </div>
+                <div class="lp-tile-media-wrap">
+                  <img
+                    src="/src/assets/images/devansh_mobile_editorial_1797404528086.jpg"
+                    alt="Matte-black smartphone resting on dark honed basalt stone beside a brushed brass pen"
+                    class="lp-tile-img"
+                    loading="lazy"
+                    referrerpolicy="no-referrer"
+                  />
+                </div>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. Honest Comparison Table -->
+        <section id="lp-compare" class="lp-section">
+          <div class="lp-container">
+            <header class="lp-section-head" data-reveal>
+              <h2 class="lp-section-title">How Devansh compares</h2>
+              <p class="lp-section-lead">
+                A straightforward look at what usually sits behind paid upgrades versus what is included directly here.
+              </p>
+            </header>
+
+            <div class="lp-table-wrap" data-reveal>
+              <table class="lp-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Capability</th>
+                    <th scope="col">Typical free charting app</th>
+                    <th scope="col" class="lp-col-devansh">Devansh</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Renko charts &amp; custom brick sizing</th>
+                    <td><span class="lp-cmp-no">&minus;</span> Usually gated or fixed</td>
+                    <td class="lp-col-devansh"><span class="lp-cmp-yes">&#10003;</span> Included (ATR, %, fixed, &divide;12)</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Order-flow charts (Footprint, Exochart, TPO, DOM)</th>
+                    <td><span class="lp-cmp-no">&minus;</span> Higher-tier add-on</td>
+                    <td class="lp-col-devansh"><span class="lp-cmp-yes">&#10003;</span> All 7 volume &amp; flow views</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Auto Chart (LOD) zoom switching</th>
+                    <td><span class="lp-cmp-no">&minus;</span> Manual menu switching</td>
+                    <td class="lp-col-devansh"><span class="lp-cmp-yes">&#10003;</span> Built in</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Built-in Renko-native indicators</th>
+                    <td><span class="lp-cmp-no">&minus;</span> Community scripts only</td>
+                    <td class="lp-col-devansh"><span class="lp-cmp-yes">&#10003;</span> 9 Renko-native tools included</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Stacked indicators &amp; sub-panes</th>
+                    <td><span class="lp-cmp-no">&minus;</span> Capped at 2 per chart</td>
+                    <td class="lp-col-devansh"><span class="lp-cmp-yes">&#10003;</span> 32 indicators + 4 oscillator panes</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Multi-chart split layouts</th>
+                    <td><span class="lp-cmp-no">&minus;</span> Single pane only</td>
+                    <td class="lp-col-devansh"><span class="lp-cmp-yes">&#10003;</span> 1x1, 2x1, 1x2, and 2x2 synced</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Intraday bar replay</th>
+                    <td><span class="lp-cmp-no">&minus;</span> Daily timeframe only</td>
+                    <td class="lp-col-devansh"><span class="lp-cmp-yes">&#10003;</span> Cut-to-bar replay with scrubber</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Fullscreen mobile rotate &amp; mapped gestures</th>
+                    <td><span class="lp-cmp-no">&minus;</span> OS rotation only</td>
+                    <td class="lp-col-devansh"><span class="lp-cmp-yes">&#10003;</span> Dedicated rotate + touch mapping</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Hidden price scale &amp; Y-zoom rail</th>
+                    <td><span class="lp-cmp-no">&minus;</span> Always occupies chart width</td>
+                    <td class="lp-col-devansh"><span class="lp-cmp-yes">&#10003;</span> Optional edge rail &amp; mini HUD</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Theme &amp; appearance studio</th>
+                    <td><span class="lp-cmp-no">&minus;</span> Light / dark toggle</td>
+                    <td class="lp-col-devansh"><span class="lp-cmp-yes">&#10003;</span> 15 themes, 26 UI &amp; 15 candle styles</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. Closing CTA -->
+        <section class="lp-cta-band" data-reveal>
+          <div class="lp-container lp-cta-inner">
+            <h2 class="lp-cta-title">Ready to open your charts?</h2>
+            <p class="lp-cta-lead">Sign in to enter the full Devansh workspace on desktop or mobile.</p>
+            <button type="button" class="lp-btn-primary lp-btn-lg" data-open-login>Sign In</button>
+          </div>
+        </section>
+      </main>
+
+      <footer class="lp-footer">
+        <div class="lp-container lp-footer-inner">
+          <span class="lp-footer-brand">Devansh</span>
+          <nav class="lp-footer-nav" aria-label="Footer navigation">
+            <a href="#lp-charts" class="lp-footer-link">Charts</a>
+            <a href="#lp-why" class="lp-footer-link">Why Devansh</a>
+            <a href="#lp-capabilities" class="lp-footer-link">Capabilities</a>
+            <a href="#lp-compare" class="lp-footer-link">Compare</a>
+            <button type="button" class="lp-footer-link lp-footer-btn" data-open-login>Sign In</button>
+          </nav>
+          <span class="lp-footer-copy">&copy; 2026 Devansh</span>
+        </div>
+      </footer>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- Dedicated Split Login Page (Static gate: admin / admin)             -->
+    <!-- =================================================================== -->
+    <div id="login-view" class="lg-root hidden">
+      <div class="lg-split">
+        <div class="lg-form-col">
+          <div class="lg-form-wrap">
+            <button type="button" class="lg-back-btn" data-open-landing>&larr; Back to overview</button>
+
+            <div class="lg-brand">
+              <img src="/devansh-logo.jpg" alt="" class="lp-brand-logo" width="34" height="34" />
+              <span class="lp-brand-name">Devansh</span>
+            </div>
+
+            <h1 class="lg-title">Sign in to Devansh</h1>
+            <p class="lg-subtitle">Enter your credentials to open the charting terminal.</p>
+
+            <form id="login-form" class="lg-form" novalidate>
+              <div class="lg-field">
+                <label for="login-username" class="lg-label">Username</label>
+                <input
+                  id="login-username"
+                  name="username"
+                  type="text"
+                  class="lg-input"
+                  placeholder="Enter username"
+                  autocomplete="username"
+                  autocapitalize="none"
+                  autocorrect="off"
+                  spellcheck="false"
+                  required
+                />
+              </div>
+
+              <div class="lg-field">
+                <label for="login-password" class="lg-label">Password</label>
+                <div class="lg-pass-wrap">
+                  <input
+                    id="login-password"
+                    name="password"
+                    type="password"
+                    class="lg-input lg-input-pass"
+                    placeholder="Enter password"
+                    autocomplete="current-password"
+                    autocapitalize="none"
+                    autocorrect="off"
+                    spellcheck="false"
+                    required
+                  />
+                  <button
+                    id="btn-toggle-password"
+                    type="button"
+                    class="lg-pass-toggle"
+                    aria-label="Show password"
+                    aria-pressed="false"
+                  >
+                    <span id="icon-toggle-password" class="tv-icon"></span>
+                  </button>
+                </div>
+              </div>
+
+              <p id="login-error" class="lg-error hidden" role="alert"></p>
+
+              <button type="submit" class="lp-btn-primary lg-submit">Sign In</button>
+            </form>
+
+            <div class="lg-hint">
+              <p class="lg-hint-line">
+                Default access &middot; Username: <span class="lp-mono">admin</span> &middot; Password: <span class="lp-mono">admin</span>
+                <button type="button" id="btn-fill-default" class="lg-fill-btn">Fill default</button>
+              </p>
+              <p class="lg-hint-note">Local static access for now.</p>
+            </div>
+          </div>
+        </div>
+
+        <aside class="lg-media-col" aria-hidden="true">
+          <img
+            src="/src/assets/images/devansh_desk_login_1797404526618.jpg"
+            alt="Minimalist dark obsidian trading desk with warm gold architectural light"
+            class="lg-media-img"
+            loading="eager"
+            referrerpolicy="no-referrer"
+          />
+          <div class="lg-media-scrim"></div>
+          <div class="lg-media-caption">
+            <p class="lg-media-quote">One focused workspace for Renko, order flow, and replay.</p>
+            <p class="lg-media-meta">19 chart types &middot; 32 indicators &middot; 4 synced panes</p>
+          </div>
+        </aside>
+      </div>
+    </div>
+
     <div id="app" class="app-shell">
       <!-- Modern Frosted Command Header: Pinned Brand + Symbol Left, Scrollable Toolbar Right -->
       <header class="topbar" role="banner">
@@ -219,6 +887,16 @@
               <span class="tv-icon" id="icon-theme"></span>
             </button>
             <button
+              id="btn-logout"
+              class="tv-btn tv-appearance-btn desktop-only-flex"
+              type="button"
+              title="Sign Out"
+              aria-label="Sign Out"
+            >
+              <span class="tv-icon" id="icon-logout"></span>
+              <span class="btn-label">Sign Out</span>
+            </button>
+            <button
               id="btn-mobile-more"
               class="tv-btn tv-icon-only mobile-only-flex"
               type="button"
@@ -240,7 +918,7 @@
           <div id="chart-grid" class="chart-grid" data-layout="1x1">
             <section id="pane-0" class="chart-pane is-active" data-pane="0">
               <div id="chart-container" class="chart-container"></div>
-              <div class="chart-time-nav-hud" aria-label="Chart navigation controls">
+              <div id="chart-time-nav-hud" class="chart-time-nav-hud" aria-label="Chart navigation controls" aria-hidden="true">
                 <button type="button" class="tv-btn tv-icon-only chart-nav-btn" id="btn-chart-nav-live" title="Go to Real-Time (Current Bar)">
                   <span class="tv-icon" id="icon-chart-nav-live"></span>
                 </button>
@@ -588,6 +1266,12 @@
           </span>
         </button>
         <div class="menu-divider"></div>
+        <button type="button" class="menu-item" id="mob-more-logout" role="menuitem">
+          <span class="menu-left">
+            <span class="tv-icon" id="mob-more-icon-logout"></span>
+            <span>Sign Out</span>
+          </span>
+        </button>
         <button type="button" class="menu-item text-danger" id="mob-more-reset" role="menuitem">
           <span class="menu-left">
             <span class="tv-icon" id="mob-more-icon-reset"></span>

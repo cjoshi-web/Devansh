@@ -41,6 +41,7 @@ import {
   SessionOverlayPrimitive,
   computeSessionOverlays,
 } from './sessions.js';
+import { initAuthGate, performLogout } from './landing.js';
 
 
 const STORAGE_THEME_KEY = 'chartview_theme';
@@ -650,6 +651,7 @@ function syncSubPanesForPane(pane) {
   });
 
   if (!hasSubPanes) {
+    if (pane.index === 0) requestAnimationFrame(() => syncChartNavLiveHud(pane));
     return;
   }
 
@@ -994,6 +996,58 @@ function syncSubPanesForPane(pane) {
       }
     }
   }
+  if (pane.index === 0) requestAnimationFrame(() => syncChartNavLiveHud(pane));
+}
+
+function syncChartNavLiveHud(pane = panes[0], range = null) {
+  const hud = document.getElementById('chart-time-nav-hud');
+  if (!hud) return;
+  if (!pane || pane.index !== 0 || !pane.chart) {
+    hud.classList.remove('is-visible');
+    hud.setAttribute('aria-hidden', 'true');
+    return;
+  }
+
+  // Keep cleanly above oscillator subpanes (when present) and always above the bottom time scale
+  const subWrapH = pane.subPanesWrapEl?.offsetHeight || 0;
+  let bottomPx;
+  if (subWrapH > 0) {
+    bottomPx = subWrapH + 14;
+  } else {
+    const tsH = Number(pane.chart.timeScale?.().height?.()) || 0;
+    bottomPx = Math.max(28, Math.ceil(tsH)) + 14;
+  }
+
+  const replayBar = document.getElementById('replay-bar');
+  if (replayBar && !replayBar.classList.contains('hidden')) {
+    const replayH = replayBar.offsetHeight || 0;
+    if (replayH > 0) {
+      bottomPx = Math.max(bottomPx, replayH + 28);
+    }
+  }
+  hud.style.bottom = `${bottomPx}px`;
+
+  // Center over the chart plotting area (excluding right price scale width when visible)
+  const showPriceScale = state.appearance?.showPriceScale !== false;
+  let priceScaleW = 0;
+  if (showPriceScale) {
+    try {
+      priceScaleW = Number(pane.chart.priceScale('right')?.width?.()) || 68;
+    } catch {
+      priceScaleW = 68;
+    }
+  }
+  hud.style.left = `calc(50% - ${Math.round(priceScaleW / 2)}px)`;
+
+  const lastIdx = (pane.renderedBars?.length || 0) - 1;
+  const lr = range || pane.chart.timeScale?.().getVisibleLogicalRange?.();
+  const isScrolledBack = lastIdx >= 0 && Boolean(lr && Number.isFinite(lr.to) && lr.to < lastIdx - 1.5);
+  if (!isScrolledBack) {
+    pane._scrollingToLiveUntil = 0;
+  }
+  const shouldShow = isScrolledBack && Date.now() >= (pane._scrollingToLiveUntil || 0);
+  hud.classList.toggle('is-visible', shouldShow);
+  hud.setAttribute('aria-hidden', shouldShow ? 'false' : 'true');
 }
 
 function setActivePane(index) {
@@ -1453,6 +1507,9 @@ function initPaneChart(pane) {
   });
 
   pane.chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
+    if (pane.index === 0) {
+      syncChartNavLiveHud(pane, range);
+    }
     if (pane.isSyncingSubRange || !range || !pane.subPanes || pane.subPanes.size === 0) return;
     pane.isSyncingSubRange = true;
     try {
@@ -1467,6 +1524,7 @@ function initPaneChart(pane) {
   });
 
   pane.el?.addEventListener('pointerdown', () => {
+    pane._scrollingToLiveUntil = 0;
     if (activePaneIndex !== pane.index) {
       setActivePane(pane.index);
     }
@@ -1732,9 +1790,9 @@ function initPaneChart(pane) {
           }
         }
 
-        // Left-Right (dx): moves Price scale
+        // Right-Left (dx): moves Price scale (inverted direction)
         if (Math.abs(dx) > 0.5) {
-          const zoomDelta = -dx * 0.005;
+          const zoomDelta = dx * 0.005;
           scheduleImmediateZoom((pane.yZoomFactor || 1) * Math.exp(zoomDelta));
         }
 
@@ -1775,6 +1833,9 @@ function initPaneChart(pane) {
         width: pane.containerEl.clientWidth,
         height: pane.containerEl.clientHeight,
       });
+    }
+    if (pane.index === 0) {
+      syncChartNavLiveHud(pane);
     }
   });
   pane.resizeObserver.observe(container);
@@ -2237,6 +2298,7 @@ function applyAppearance(partial = {}, { rerenderSeries = false } = {}) {
           // Ignore
         }
       }
+      syncChartNavLiveHud(panes[0]);
     });
   }
 
@@ -2843,6 +2905,9 @@ async function renderPaneChartSeries(pane) {
       to: pane.renderedBars.length + 3,
     });
   }
+  if (pane.index === 0) {
+    requestAnimationFrame(() => syncChartNavLiveHud(pane));
+  }
 }
 
 // Fast flicker-free replay update path
@@ -2896,9 +2961,17 @@ async function updatePaneReplayFrame(pane, replayIdx) {
 
 let livePollTimer = null;
 
+function stopLivePolling() {
+  if (livePollTimer) {
+    clearInterval(livePollTimer);
+    livePollTimer = null;
+  }
+}
+
 function startLivePolling() {
-  if (livePollTimer) clearInterval(livePollTimer);
+  stopLivePolling();
   livePollTimer = setInterval(async () => {
+    if (document.body.classList.contains('is-guest')) return;
     if (replayController?.isReplayActive()) return;
     const visiblePanes = getVisiblePanes();
     for (const pane of visiblePanes) {
@@ -3047,10 +3120,15 @@ function setupEventListeners() {
     getActivePane()?.chart?.timeScale().fitContent();
   });
 
-  document.getElementById('btn-chart-nav-live')?.addEventListener('click', () => {
-    const pane = getActivePane();
+  const btnChartNavLive = document.getElementById('btn-chart-nav-live');
+  btnChartNavLive?.addEventListener('pointerdown', (e) => e.stopPropagation());
+  btnChartNavLive?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const pane = panes[0];
     if (!pane?.chart) return;
+    pane._scrollingToLiveUntil = Date.now() + 1000;
     pane.chart.timeScale().scrollToRealTime();
+    syncChartNavLiveHud(pane);
   });
 
 
@@ -3145,6 +3223,10 @@ function setupEventListeners() {
     applyTheme(currentMeta.isDark ? 'light' : 'dark');
   });
 
+  document.getElementById('btn-logout')?.addEventListener('click', () => {
+    performLogout();
+  });
+
   document.getElementById('btn-appearance')?.addEventListener('click', () => {
     ui.openSettingsModal(getActiveSettingsSnapshot(), 'themes');
   });
@@ -3197,6 +3279,7 @@ function setupEventListeners() {
   });
 
   document.addEventListener('keydown', (e) => {
+    if (document.body.classList.contains('is-guest')) return;
     const tag = e.target?.tagName?.toLowerCase();
     if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
     if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -3268,4 +3351,49 @@ function bootstrap() {
   initNotificationsManager();
 }
 
-bootstrap();
+let hasBootstrapped = false;
+
+function handleAuthenticated() {
+  if (!hasBootstrapped) {
+    hasBootstrapped = true;
+    bootstrap();
+    requestAnimationFrame(() => resizeAllVisibleCharts());
+    setTimeout(resizeAllVisibleCharts, 120);
+    return;
+  }
+
+  applyAppearance(state.appearance);
+  for (const pane of getVisiblePanes()) {
+    if (pane?.chart) {
+      loadPaneMarketData(pane);
+    }
+  }
+  startLivePolling();
+  requestAnimationFrame(() => resizeAllVisibleCharts());
+  setTimeout(resizeAllVisibleCharts, 120);
+}
+
+function handleLoggedOut() {
+  stopLivePolling();
+  ui.closeAllOverlays?.();
+  if (replayController?.isReplayActive?.()) {
+    replayController.exitReplay?.();
+  }
+  const appShell = document.getElementById('app');
+  appShell?.classList.remove('is-rotated');
+  try {
+    if (screen.orientation && typeof screen.orientation.unlock === 'function') {
+      screen.orientation.unlock();
+    }
+  } catch {
+    // Ignore orientation unlock errors
+  }
+  if (state.isFullscreen || document.fullscreenElement) {
+    setFullscreen(false);
+  }
+}
+
+initAuthGate({
+  onAuthenticated: handleAuthenticated,
+  onLoggedOut: handleLoggedOut,
+});
