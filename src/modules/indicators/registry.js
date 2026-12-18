@@ -39,6 +39,7 @@ import { adxIndicator } from './oscillators/adx.js';
 import { atrIndicator } from './oscillators/atr.js';
 import { obvIndicator } from './oscillators/obv.js';
 import { resolveRenderProfile } from '../appearance/index.js';
+import { applyUniversalStyle, lineStyleToDash } from './shared/styleEngine.js';
 
 export const AVAILABLE_INDICATORS = [
   cprIndicator,
@@ -2534,6 +2535,10 @@ class OverlayZonePrimitive {
                       isNeonLaser || isCyberPulse ? 0.54 : isVelvetRibbon ? 0.42 : 0.32
                     );
                   }
+                  if (!isBlueprintDash) {
+                    const lineDash = lineStyleToDash(line.lineStyle);
+                    if (lineDash.length > 0) ctx.setLineDash(lineDash);
+                  }
                   ctx.lineWidth = (line.lineWidth || 2) + (isNeonLaser || isCyberPulse || isPlasmaCore ? 6 : isVelvetRibbon ? 7 : 3.5);
                   ctx.lineCap = 'round';
                   ctx.lineJoin = 'round';
@@ -2760,7 +2765,7 @@ class OverlayZonePrimitive {
                   ctx.restore();
                 }
 
-                if (z.label && z.labelStyle === 'pill') {
+                if (z.label && z.labelPos !== 'none' && z.labelStyle === 'pill') {
                   const rawPillY = Number.isFinite(z.pillPrice)
                     ? series.priceToCoordinate(z.pillPrice)
                     : (z.showTop ? yTop : z.showBot ? yBot : topPx + heightPx / 2);
@@ -2868,7 +2873,7 @@ class OverlayZonePrimitive {
                 } else {
                   const isEdgeLabel = z.labelPos === 'above' || z.labelPos === 'below';
                   const isCenterLabel = z.labelPos === 'center';
-                  if (z.label && zoneW >= 24 && (isEdgeLabel || heightPx >= 13)) {
+                  if (z.label && z.labelPos !== 'none' && zoneW >= 24 && (isEdgeLabel || heightPx >= 13)) {
                     ctx.save();
                     ctx.font = '600 10.5px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
                     ctx.fillStyle = z.labelColor || z.lineColor || '#131722';
@@ -3282,7 +3287,7 @@ export class IndicatorManager {
       if (!def) continue;
 
       const instanceKey = instance.instanceId || instance.id;
-      const output = def.calculate(bars, instance.params, {
+      const rawOutput = def.calculate(bars, instance.params, {
         chartType,
         interval,
         gmtOffsetSeconds,
@@ -3293,6 +3298,7 @@ export class IndicatorManager {
         buildRenkoForIndicator,
         getCandlesForTimeframe,
       });
+      const output = applyUniversalStyle(rawOutput, instance.params, def);
       this.computedResults.set(instanceKey, output);
 
       if (def.pane === 'separate') {
@@ -3315,11 +3321,14 @@ export class IndicatorManager {
         const lineSeries = chart.addLineSeries({
           priceScaleId: 'right',
           color: line.color,
-          lineWidth: effectiveStyle === 'minimal_hairline' ? 1 : (line.lineWidth || 2),
+          lineWidth:
+            effectiveStyle === 'minimal_hairline' && !output._hasExplicitLineWidth
+              ? 1
+              : line.lineWidth || 2,
           lineType: line.lineType ?? 0,
           lineStyle: line.lineStyle ?? 0,
           priceLineVisible: false,
-          lastValueVisible: false,
+          lastValueVisible: Boolean(line.lastValueVisible),
           crosshairMarkerVisible: false,
           autoscaleInfoProvider: (original) => {
             if (chart.__devanshYZoomFactor && chart.__devanshYZoomFactor > 1.002) {
@@ -3339,7 +3348,7 @@ export class IndicatorManager {
         if (typeof mainSeries.createPriceLine === 'function' && Number.isFinite(pl.price)) {
           const created = mainSeries.createPriceLine({
             ...pl,
-            axisLabelVisible: false,
+            axisLabelVisible: Boolean(pl.axisLabelVisible),
           });
           this.priceLines.push({ series: mainSeries, line: created });
         }

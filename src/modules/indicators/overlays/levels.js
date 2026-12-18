@@ -366,12 +366,12 @@ export const levelsIndicator = {
     resColor: '#EF4444',
     supColor: '#10B981',
     ocColor: '#F59E0B',
-    labelFormat: 'classic_price',
+    labelFormat: 'classic',
     showOriginDate: false,
     showZones: true,
-    showOriginDots: true,
-    showStoryline: true,
-    showLegendKey: true,
+    showOriginDots: false,
+    showStoryline: false,
+    showLegendKey: false,
   },
   paramSchema: [
     // --- Inputs Tab: Clean Video-Matched Sections ---
@@ -656,7 +656,7 @@ export const levelsIndicator = {
     const showOriginDots = p.showOriginDots !== false;
     const showOriginDate = Boolean(p.showOriginDate);
     const useTypeColors = p.colorMode === 'type';
-    const labelFormat = p.labelFormat || 'classic_price';
+    const labelFormat = p.labelFormat || 'classic';
 
     const dailyCol = p.dailyColor || '#B08D4F';
     const h4Col = p.h4Color || '#2962FF';

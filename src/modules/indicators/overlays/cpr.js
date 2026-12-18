@@ -96,7 +96,7 @@ export const cprIndicator = {
     showSR: true,
     showR3S3: false,
     showPrevHighLow: false,
-    showLabels: true,
+    showLabels: false,
     pivotColor: '#f59e0b',
     tcColor: '#38bdf8',
     bcColor: '#a855f7',

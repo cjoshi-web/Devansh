@@ -88,7 +88,7 @@ export const renkoZonesIndicator = {
     maxZones: 6,
     hideMitigated: true,
     extendRight: true,
-    showLabels: true,
+    showLabels: false,
     supportColor: '#089981',
     resistanceColor: '#f23645',
     zoneOpacity: 18,

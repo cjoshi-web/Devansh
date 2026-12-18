@@ -112,7 +112,9 @@ export const renkoReversalIndicator = {
     hideMitigated: false,
     showActiveZone: true,
     showTrailingMidLine: true,
-    showPriceLines: true,
+    showZoneMidLine: false,
+    showPriceLines: false,
+    showLabels: false,
     showReversalSignals: false,
     bullColor: '#089981',
     bearColor: '#f23645',
@@ -182,6 +184,18 @@ export const renkoReversalIndicator = {
     {
       key: 'showTrailingMidLine',
       label: 'Show Moving 50% Midpoint Line',
+      type: 'boolean',
+      tab: 'Style',
+    },
+    {
+      key: 'showLabels',
+      label: 'Show Zone & Line Labels',
+      type: 'boolean',
+      tab: 'Style',
+    },
+    {
+      key: 'showZoneMidLine',
+      label: 'Show Zone Midpoint (50%) Line',
       type: 'boolean',
       tab: 'Style',
     },
@@ -260,7 +274,9 @@ export const renkoReversalIndicator = {
     const hideMitigated = Boolean(p.hideMitigated);
     const showActiveZone = p.showActiveZone !== false;
     const showTrailingMidLine = p.showTrailingMidLine !== false;
-    const showPriceLines = p.showPriceLines !== false;
+    const showZoneMidLine = p.showZoneMidLine === true;
+    const showPriceLines = p.showPriceLines === true;
+    const showLabels = p.showLabels === true;
     const showReversalSignals = Boolean(p.showReversalSignals);
 
     const bullColor = p.bullColor || '#089981';
@@ -450,9 +466,9 @@ export const renkoReversalIndicator = {
         showBorder: true,
         showTop: true,
         showBot: true,
-        showMid: true,
-        label: `Fixed ${z.lockedDir === 1 ? 'Top' : 'Low'} ${formatCompactPrice(z.mid)}`,
-        labelPos: z.lockedDir === 1 ? 'above' : 'below',
+        showMid: showZoneMidLine,
+        label: showLabels ? `Fixed ${z.lockedDir === 1 ? 'Top' : 'Low'} ${formatCompactPrice(z.mid)}` : '',
+        labelPos: showLabels ? (z.lockedDir === 1 ? 'above' : 'below') : 'none',
         labelColor: col,
       });
     }
@@ -482,9 +498,9 @@ export const renkoReversalIndicator = {
           showBorder: true,
           showTop: true,
           showBot: true,
-          showMid: true,
-          label: `Live ${isBull ? 'Bull' : 'Bear'} (${lowerRatio.toFixed(2)}–${upperRatio.toFixed(2)})`,
-          labelPos: isBull ? 'above' : 'below',
+          showMid: showZoneMidLine,
+          label: showLabels ? `Live ${isBull ? 'Bull' : 'Bear'} (${lowerRatio.toFixed(2)}–${upperRatio.toFixed(2)})` : '',
+          labelPos: showLabels ? (isBull ? 'above' : 'below') : 'none',
           labelColor: activeCol,
         });
       }
@@ -496,7 +512,7 @@ export const renkoReversalIndicator = {
           lineWidth: 1,
           lineStyle: 2, // Dashed
           axisLabelVisible: true,
-          title: `Live Mid (${formatCompactPrice(activeState.mid)})`,
+          title: showLabels ? `Live Mid (${formatCompactPrice(activeState.mid)})` : '',
         });
 
         // Also highlight the latest active Fixed Barricade Midpoint from the opposite swing
@@ -509,7 +525,7 @@ export const renkoReversalIndicator = {
             lineWidth: 1,
             lineStyle: 3, // LargeDashed
             axisLabelVisible: true,
-            title: `Fixed ${latestActiveFixed.lockedDir === 1 ? 'Top' : 'Low'}`,
+            title: showLabels ? `Fixed ${latestActiveFixed.lockedDir === 1 ? 'Top' : 'Low'}` : '',
           });
         }
       }

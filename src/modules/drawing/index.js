@@ -85,13 +85,15 @@ const DEFAULT_FIB_SETTINGS = {
     { ratio: 1.618, color: '#ec4899', enabled: false },
   ],
   showTrendLine: true,
-  showPrices: true,
-  showLabels: true,
+  showPrices: false,
+  showLabels: false,
   extendLeft: false,
   extendRight: false,
   reverse: false,
   bgOpacity: 0.11,
   lineWidth: 1.5,
+  lineStyle: 'solid',
+  schemaVersion: 2,
 };
 
 function cloneFibSettings(cfg) {
@@ -106,8 +108,8 @@ function cloneFibSettings(cfg) {
   return {
     levels,
     showTrendLine: base.showTrendLine !== false,
-    showPrices: base.showPrices !== false,
-    showLabels: base.showLabels !== false,
+    showPrices: base.showPrices === true,
+    showLabels: base.showLabels === true,
     extendLeft: Boolean(base.extendLeft),
     extendRight: Boolean(base.extendRight),
     reverse: Boolean(base.reverse),
@@ -117,6 +119,8 @@ function cloneFibSettings(cfg) {
     lineWidth: Number.isFinite(Number(base.lineWidth))
       ? Math.max(0.8, Math.min(4, Number(base.lineWidth)))
       : 1.5,
+    lineStyle: base.lineStyle === 'dashed' || base.lineStyle === 'dotted' ? base.lineStyle : 'solid',
+    schemaVersion: 2,
   };
 }
 
@@ -125,7 +129,18 @@ function loadSavedFibSettings() {
     const raw = localStorage.getItem(STORAGE_FIB_SETTINGS_KEY);
     if (!raw) return cloneFibSettings(DEFAULT_FIB_SETTINGS);
     const parsed = JSON.parse(raw);
-    return cloneFibSettings({ ...DEFAULT_FIB_SETTINGS, ...(parsed || {}) });
+    const needsMigration = !(Number(parsed?.schemaVersion) >= 2);
+    const merged = { ...DEFAULT_FIB_SETTINGS, ...(parsed || {}) };
+    if (needsMigration) {
+      merged.showLabels = false;
+      merged.showPrices = false;
+      merged.schemaVersion = 2;
+    }
+    const normalized = cloneFibSettings(merged);
+    if (needsMigration) {
+      saveFibSettings(normalized);
+    }
+    return normalized;
   } catch {
     return cloneFibSettings(DEFAULT_FIB_SETTINGS);
   }
@@ -842,18 +857,22 @@ class DrawingToolsPrimitive {
 
       // Level lines & crisp non-overlapping labels
       const lineW = Number.isFinite(Number(fibCfg.lineWidth)) ? Number(fibCfg.lineWidth) : 1.5;
-      const showLabels = fibCfg.showLabels !== false;
-      const showPrices = fibCfg.showPrices !== false;
+      const lineStyle = fibCfg.lineStyle || 'solid';
+      const lineDash = lineStyle === 'dashed' ? [6, 4] : lineStyle === 'dotted' ? [2, 2.5] : [];
+      const showLabels = fibCfg.showLabels === true;
+      const showPrices = fibCfg.showPrices === true;
       const placedLeftY = [];
       const placedRightY = [];
 
       for (const lvl of levelCoords) {
         ctx.beginPath();
+        ctx.setLineDash(lineDash);
         ctx.moveTo(drawLeftX, lvl.y);
         ctx.lineTo(drawRightX, lvl.y);
         ctx.strokeStyle = lvl.color;
         ctx.lineWidth = lineW;
         ctx.stroke();
+        ctx.setLineDash([]);
 
         if (showLabels || showPrices) {
           const labelParts = [];
@@ -1038,7 +1057,26 @@ export function createDrawingManager({
     try {
       const raw = localStorage.getItem(STORAGE_DRAWINGS_KEY);
       const parsed = raw ? JSON.parse(raw) : {};
-      return parsed && typeof parsed === 'object' ? parsed : {};
+      if (!parsed || typeof parsed !== 'object') return {};
+      let migrated = false;
+      for (const list of Object.values(parsed)) {
+        if (!Array.isArray(list)) continue;
+        for (const d of list) {
+          if (d?.type === 'fib_retracement' && d.fibSettings && !(Number(d.fibSettings.schemaVersion) >= 2)) {
+            d.fibSettings = cloneFibSettings({
+              ...d.fibSettings,
+              showLabels: false,
+              showPrices: false,
+              schemaVersion: 2,
+            });
+            migrated = true;
+          }
+        }
+      }
+      if (migrated) {
+        localStorage.setItem(STORAGE_DRAWINGS_KEY, JSON.stringify(parsed));
+      }
+      return parsed;
     } catch {
       return {};
     }
@@ -1490,6 +1528,7 @@ export function createDrawingManager({
       );
       if (!anyOtherOpen) {
         backdrop.classList.add('hidden');
+        backdrop.classList.remove('is-live-preview');
         backdrop.setAttribute('aria-hidden', 'true');
       }
     }
@@ -1505,6 +1544,7 @@ export function createDrawingManager({
     // Ensure other modals are hidden
     backdrop.querySelectorAll('.modal-sheet').forEach((m) => m.classList.add('hidden'));
     backdrop.classList.remove('hidden');
+    backdrop.classList.add('is-live-preview');
     backdrop.setAttribute('aria-hidden', 'false');
     modal.classList.remove('hidden');
 
@@ -1662,13 +1702,13 @@ export function createDrawingManager({
       };
 
       optsGrid.appendChild(
-        makeToggle('Show Labels (0.5)', cfg.showLabels !== false, (v) => {
+        makeToggle('Show Labels (0.5)', cfg.showLabels === true, (v) => {
           cfg.showLabels = v;
           applyWorkingChanges();
         })
       );
       optsGrid.appendChild(
-        makeToggle('Show Prices', cfg.showPrices !== false, (v) => {
+        makeToggle('Show Prices', cfg.showPrices === true, (v) => {
           cfg.showPrices = v;
           applyWorkingChanges();
         })
@@ -1750,6 +1790,36 @@ export function createDrawingManager({
       lwRow.appendChild(lwLbl);
       lwRow.appendChild(lwGroup);
       optsGrid.appendChild(lwRow);
+
+      // Line Style Segmented Control
+      const lsRow = document.createElement('div');
+      lsRow.className = 'fib-option-row fib-option-full';
+      const lsLbl = document.createElement('span');
+      lsLbl.className = 'fib-option-label';
+      lsLbl.textContent = 'Line Style';
+      const lsGroup = document.createElement('div');
+      lsGroup.className = 'segmented-control';
+      const activeLineStyle = cfg.lineStyle === 'dashed' || cfg.lineStyle === 'dotted' ? cfg.lineStyle : 'solid';
+      for (const sOpt of [
+        { label: 'Solid', val: 'solid' },
+        { label: 'Dashed', val: 'dashed' },
+        { label: 'Dotted', val: 'dotted' },
+      ]) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `segmented-btn ${activeLineStyle === sOpt.val ? 'active' : ''}`;
+        b.textContent = sOpt.label;
+        b.addEventListener('click', () => {
+          cfg.lineStyle = sOpt.val;
+          lsGroup.querySelectorAll('.segmented-btn').forEach((btn) => btn.classList.remove('active'));
+          b.classList.add('active');
+          applyWorkingChanges();
+        });
+        lsGroup.appendChild(b);
+      }
+      lsRow.appendChild(lsLbl);
+      lsRow.appendChild(lsGroup);
+      optsGrid.appendChild(lsRow);
 
       if (targetDrawing) {
         const defRow = makeToggle('Use as Default for New Fibs', saveAsDefault, (v) => {

@@ -13,6 +13,22 @@ import { RENKO_AUTO_PRESETS } from '../chart/chartTypes.js';
 import { MA_TYPE_OPTIONS } from '../indicators/shared/kisMath.js';
 import { AVAILABLE_INDICATORS, getIndicatorDefinition } from '../indicators/index.js';
 import {
+  LINE_WIDTH_OPTIONS,
+  LINE_STYLE_OPTIONS,
+  ZONE_BORDER_OPTIONS,
+  getLineTypeOptions,
+  resolveFieldTab,
+  resolveFieldSection,
+  isWidthField,
+  isLineStyleField,
+  isOpacityField,
+  inspectIndicatorCapabilities,
+  getEffectiveCleanFlag,
+  normalizeLineStyleValue,
+  lineStyleToDash,
+  compactStyleOverrides,
+} from '../indicators/shared/styleEngine.js';
+import {
   THEME_OPTIONS,
   UI_STYLES,
   ICON_PACKS,
@@ -94,6 +110,8 @@ export function createUIController(callbacks) {
 
   let activeVisualPickerEl = null;
   let activeVisualPickerTrigger = null;
+  let pendingIndicatorRevert = null;
+  let indicatorPreviewTimer = null;
 
   function closeVisualPickerMenu() {
     if (activeVisualPickerEl) {
@@ -113,9 +131,21 @@ export function createUIController(callbacks) {
     btnIndicators?.setAttribute('aria-expanded', 'false');
   }
 
-  function closeAllModals() {
+  function closeAllModals(opts = {}) {
     closeVisualPickerMenu();
     closeIndicatorsMenu();
+    if (indicatorPreviewTimer) {
+      clearTimeout(indicatorPreviewTimer);
+      indicatorPreviewTimer = null;
+    }
+    if (!opts?.commitPreview && typeof pendingIndicatorRevert === 'function') {
+      const revertFn = pendingIndicatorRevert;
+      pendingIndicatorRevert = null;
+      revertFn();
+    } else if (opts?.commitPreview) {
+      pendingIndicatorRevert = null;
+    }
+    modalBackdrop.classList.remove('is-live-preview');
     modalBackdrop.classList.add('hidden');
     modalBackdrop.setAttribute('aria-hidden', 'true');
     modalSearch.classList.add('hidden');
@@ -126,19 +156,25 @@ export function createUIController(callbacks) {
     window.dispatchEvent(new CustomEvent('tv:modals-closed'));
   }
 
-  function openModal(targetModal) {
+  function openModal(targetModal, opts = {}) {
     closeVisualPickerMenu();
     closeChartTypeMenu?.();
     closeTfMenu?.();
     closeIndicatorsMenu?.();
     closeLayoutMenu?.();
     closeMobileMoreMenu?.();
+    if (!opts?.preserveRevert && typeof pendingIndicatorRevert === 'function') {
+      const revertFn = pendingIndicatorRevert;
+      pendingIndicatorRevert = null;
+      revertFn();
+    }
     modalSearch.classList.add('hidden');
     modalIndicatorSettings.classList.add('hidden');
     modalSettings.classList.add('hidden');
     document.getElementById('modal-fib-settings')?.classList.add('hidden');
     document.getElementById('modal-text-settings')?.classList.add('hidden');
 
+    modalBackdrop.classList.toggle('is-live-preview', Boolean(opts?.livePreview));
     modalBackdrop.classList.remove('hidden');
     modalBackdrop.setAttribute('aria-hidden', 'false');
     targetModal.classList.remove('hidden');
@@ -1155,7 +1191,7 @@ export function createUIController(callbacks) {
     btnIndicators?.setAttribute('aria-expanded', 'true');
   }
 
-  function openIndicatorSettingsModal(instanceKey) {
+  function openIndicatorSettingsModal(instanceKey, initialTab = 'Inputs', modalOpts = {}) {
     const activeList = callbacks.getActiveIndicators?.() || [];
     const instance =
       activeList.find((i) => (i.instanceId || i.id) === instanceKey) ||
@@ -1167,28 +1203,38 @@ export function createUIController(callbacks) {
     const sameTypeList = activeList.filter((i) => i.id === def.id);
     const instanceNum = sameTypeList.indexOf(instance) + 1;
 
-    const params = { ...def.defaultParams, ...instance.params };
+    const initialSnapshot = modalOpts?.revertSnapshot
+      ? JSON.parse(JSON.stringify(modalOpts.revertSnapshot))
+      : JSON.parse(JSON.stringify(instance.params || {}));
+    const initialVisible =
+      modalOpts?.revertVisible !== undefined ? Boolean(modalOpts.revertVisible) : instance.visible !== false;
+
+    const params = { ...def.defaultParams, ...(instance.params || {}) };
+    const styleState = { ...(instance.params?._style || {}) };
     const alertParams = instance.params?.alerts || { enabled: true, notifyOn: 'all' };
 
-    openModal(modalIndicatorSettings);
+    openModal(modalIndicatorSettings, { livePreview: true, preserveRevert: Boolean(modalOpts?.revertSnapshot) });
     indicatorSettingsTitleEl.textContent =
       sameTypeList.length > 1 ? `${def.name} (#${instanceNum})` : def.name;
     indicatorSettingsTabsEl.innerHTML = '';
+    indicatorSettingsTabsEl.classList.remove('hidden');
     indicatorSettingsBodyEl.innerHTML = '';
     indicatorSettingsFooterEl.innerHTML = '';
 
     const tabs = [
       { id: 'Inputs', label: 'Inputs' },
       { id: 'Style', label: 'Style' },
-      { id: 'Alerts', label: '🔔 Push Alerts' },
+      { id: 'Alerts', label: 'Alerts' },
     ];
 
-    let activeSettingTab = 'Inputs';
+    let activeSettingTab = tabs.some((t) => t.id === initialTab) ? initialTab : 'Inputs';
     const tabElements = {};
 
     for (const t of tabs) {
       const tabBtn = document.createElement('button');
       tabBtn.type = 'button';
+      tabBtn.setAttribute('role', 'tab');
+      tabBtn.setAttribute('aria-selected', String(activeSettingTab === t.id));
       tabBtn.className = `tv-tab-btn ${activeSettingTab === t.id ? 'active' : ''}`;
       tabBtn.textContent = t.label;
       tabBtn.addEventListener('click', () => {
@@ -1197,7 +1243,9 @@ export function createUIController(callbacks) {
           el.classList.toggle('hidden', id !== activeSettingTab);
         }
         for (const b of indicatorSettingsTabsEl.querySelectorAll('.tv-tab-btn')) {
-          b.classList.toggle('active', b === tabBtn);
+          const isAct = b === tabBtn;
+          b.classList.toggle('active', isAct);
+          b.setAttribute('aria-selected', String(isAct));
         }
       });
       indicatorSettingsTabsEl.appendChild(tabBtn);
@@ -1207,12 +1255,16 @@ export function createUIController(callbacks) {
     for (const t of tabs) {
       const pane = document.createElement('div');
       pane.className = `tv-tab-pane ${activeSettingTab === t.id ? '' : 'hidden'}`;
+      pane.setAttribute('role', 'tabpanel');
       panes[t.id] = pane;
       tabElements[t.id] = pane;
       indicatorSettingsBodyEl.appendChild(pane);
     }
 
     const indResult = callbacks.getIndicatorResult?.(resolvedKey);
+    const caps = indResult?._caps || inspectIndicatorCapabilities(def, indResult);
+
+    // Place informational banners neatly at the top of the Inputs tab
     const resultInfo = indResult?.renkoInfo;
     if (resultInfo && Number.isFinite(resultInfo.boxSize) && resultInfo.boxSize > 0) {
       const banner = document.createElement('div');
@@ -1246,7 +1298,7 @@ export function createUIController(callbacks) {
       } else {
         banner.textContent = `${syncPrefix}Renko Brick Size: ${formatPrice(resultInfo.boxSize)} (ATR ${resultInfo.atrLength})`;
       }
-      indicatorSettingsBodyEl.appendChild(banner);
+      panes['Inputs'].appendChild(banner);
     }
 
     const smoothingInfo = indResult?.smoothingInfo;
@@ -1258,7 +1310,7 @@ export function createUIController(callbacks) {
         smoothingInfo.maType === 'None'
           ? `${syncPrefix}${smoothingInfo.tfPrefix}Background Candles: None (Raw)`
           : `${syncPrefix}${smoothingInfo.tfPrefix}Background Candles: ${smoothingInfo.maType} (${smoothingInfo.length})`;
-      indicatorSettingsBodyEl.appendChild(banner);
+      panes['Inputs'].appendChild(banner);
     }
 
     const kisInfo = indResult?.kisInfo;
@@ -1276,11 +1328,93 @@ export function createUIController(callbacks) {
         parts.push('Intraday zones active on 1m–4h charts');
       }
       banner.textContent = parts.join('  ·  ');
-      indicatorSettingsBodyEl.appendChild(banner);
+      panes['Inputs'].appendChild(banner);
     }
 
+    const schema = Array.isArray(def.paramSchema) ? def.paramSchema : [];
     const inputRefs = {};
     const fieldWraps = {};
+    let hasMutatedPreview = Boolean(modalOpts?.revertSnapshot);
+
+    const alertChk = document.createElement('input');
+    alertChk.type = 'checkbox';
+    alertChk.checked = alertParams.enabled !== false;
+
+    const notifyOnSel = document.createElement('select');
+    notifyOnSel.className = 'form-select';
+    notifyOnSel.innerHTML = `
+      <option value="all">All Signals (Buy, Sell & Exit)</option>
+      <option value="entries">Entries Only (Buy & Sell)</option>
+      <option value="exits">Exits Only (Flat / Exit)</option>
+    `;
+    notifyOnSel.value = alertParams.notifyOn || 'all';
+
+    function buildPayload() {
+      const updatedParams = {};
+      for (const field of schema) {
+        const el = inputRefs[field.key];
+        if (!el) continue;
+        if (field.type === 'number') {
+          const num = Number(el.value);
+          const minVal = field.min ?? -Infinity;
+          const maxVal = field.max ?? Infinity;
+          updatedParams[field.key] = Number.isFinite(num)
+            ? Math.max(minVal, Math.min(maxVal, num))
+            : def.defaultParams[field.key];
+        } else if (
+          field.type === 'select' ||
+          field.type === 'timeframe' ||
+          field.type === 'color' ||
+          field.type === 'text'
+        ) {
+          updatedParams[field.key] = el.value;
+        } else if (field.type === 'boolean') {
+          updatedParams[field.key] = el.checked;
+        }
+      }
+      const cleanStyle = compactStyleOverrides(styleState);
+      if (Object.keys(cleanStyle).length > 0) {
+        updatedParams._style = cleanStyle;
+      }
+      updatedParams.alerts = {
+        enabled: alertChk.checked,
+        notifyOn: notifyOnSel.value,
+      };
+      return updatedParams;
+    }
+
+    function ensureRevertHook() {
+      if (pendingIndicatorRevert) return;
+      pendingIndicatorRevert = () => {
+        if (!hasMutatedPreview) return;
+        callbacks.onUpdateIndicatorParams?.(resolvedKey, initialSnapshot, {
+          replace: true,
+          keepVisibility: !initialVisible,
+        });
+      };
+    }
+
+    function scheduleLivePreview(immediate = false) {
+      hasMutatedPreview = true;
+      ensureRevertHook();
+      if (indicatorPreviewTimer) {
+        clearTimeout(indicatorPreviewTimer);
+        indicatorPreviewTimer = null;
+      }
+      const run = () => {
+        indicatorPreviewTimer = null;
+        callbacks.onUpdateIndicatorParams?.(resolvedKey, buildPayload(), {
+          replace: true,
+          preview: true,
+        });
+      };
+      if (immediate) run();
+      else indicatorPreviewTimer = setTimeout(run, 55);
+    }
+
+    if (modalOpts?.revertSnapshot) {
+      ensureRevertHook();
+    }
 
     function evalShowWhen(cond) {
       if (!cond) return true;
@@ -1306,83 +1440,314 @@ export function createUIController(callbacks) {
       }
     }
 
-    function renderFieldControl(field, targetGrid, targetExtras) {
-      if (field.type === 'number') {
-        const wrap = document.createElement('div');
-        wrap.className = 'form-field';
-        const lbl = document.createElement('label');
-        lbl.className = 'form-label';
-        lbl.textContent = field.label;
+    function makeSettingRow(title, hint = '') {
+      const row = document.createElement('div');
+      row.className = 'tv-setting-row';
+      const labelWrap = document.createElement('div');
+      labelWrap.className = 'tv-setting-row-label';
+      const titleEl = document.createElement('span');
+      titleEl.className = 'tv-setting-row-title';
+      titleEl.textContent = title;
+      labelWrap.appendChild(titleEl);
+      if (hint) {
+        const hintEl = document.createElement('span');
+        hintEl.className = 'tv-setting-row-hint';
+        hintEl.textContent = hint;
+        labelWrap.appendChild(hintEl);
+      }
+      const ctrlWrap = document.createElement('div');
+      ctrlWrap.className = 'tv-setting-row-control';
+      row.appendChild(labelWrap);
+      row.appendChild(ctrlWrap);
+      return { row, ctrlWrap };
+    }
 
+    function makeToggleSwitch(checked, ariaLabel, onChange) {
+      const chk = document.createElement('input');
+      chk.type = 'checkbox';
+      chk.checked = Boolean(checked);
+      chk.style.display = 'none';
+
+      const swBtn = document.createElement('button');
+      swBtn.type = 'button';
+      swBtn.className = `toggle-switch${chk.checked ? ' on' : ''}`;
+      swBtn.setAttribute('role', 'switch');
+      swBtn.setAttribute('aria-label', ariaLabel);
+      swBtn.setAttribute('aria-checked', String(chk.checked));
+      const knob = document.createElement('span');
+      knob.className = 'toggle-knob';
+      swBtn.appendChild(knob);
+
+      swBtn.addEventListener('click', () => {
+        chk.checked = !chk.checked;
+        swBtn.classList.toggle('on', chk.checked);
+        swBtn.setAttribute('aria-checked', String(chk.checked));
+        onChange(chk.checked);
+      });
+      return { chk, swBtn };
+    }
+
+    function makeStrokeSvg(dashArr, widthPx = 2) {
+      const ns = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(ns, 'svg');
+      svg.setAttribute('viewBox', '0 0 22 10');
+      svg.setAttribute('class', 'tv-seg-svg');
+      svg.setAttribute('aria-hidden', 'true');
+      const line = document.createElementNS(ns, 'line');
+      line.setAttribute('x1', '1');
+      line.setAttribute('y1', '5');
+      line.setAttribute('x2', '21');
+      line.setAttribute('y2', '5');
+      line.setAttribute('stroke', 'currentColor');
+      line.setAttribute('stroke-width', String(widthPx));
+      line.setAttribute('stroke-linecap', 'round');
+      if (Array.isArray(dashArr) && dashArr.length > 0) {
+        line.setAttribute('stroke-dasharray', dashArr.join(' '));
+      }
+      svg.appendChild(line);
+      return svg;
+    }
+
+    function makeSegmentedPicker({ options, value, onSelect, kind = 'text', ariaLabel = '' }) {
+      const group = document.createElement('div');
+      group.className = 'tv-seg-picker';
+      if (ariaLabel) group.setAttribute('aria-label', ariaLabel);
+      const btns = [];
+      const curStr = value === undefined || value === null ? 'auto' : String(value);
+
+      for (const opt of options) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        const optStr = String(opt.value);
+        const isActive = optStr === curStr;
+        b.className = `tv-seg-opt${isActive ? ' is-active' : ''}${kind === 'width' || kind === 'dash' ? ' is-icon' : ''}`;
+        b.setAttribute('aria-pressed', String(isActive));
+        if (opt.title || opt.label) b.title = opt.title || opt.label;
+
+        if (kind === 'width' && opt.px != null) {
+          b.appendChild(makeStrokeSvg([], Math.max(1, Math.min(4.2, opt.px))));
+        } else if (kind === 'dash' && opt.dash !== null && opt.dash !== undefined) {
+          b.appendChild(makeStrokeSvg(opt.dash, 2));
+        } else {
+          b.textContent = opt.label;
+          b.classList.remove('is-icon');
+        }
+
+        b.addEventListener('click', () => {
+          for (const entry of btns) {
+            const act = entry.btn === b;
+            entry.btn.classList.toggle('is-active', act);
+            entry.btn.setAttribute('aria-pressed', String(act));
+          }
+          onSelect(opt.value);
+        });
+        btns.push({ btn: b, value: opt.value });
+        group.appendChild(b);
+      }
+      return group;
+    }
+
+    function makeOpacitySlider({ valuePct, minPct = 0, maxPct = 80, stepPct = 1, isAuto = false, allowAuto = false, onChange }) {
+      const wrap = document.createElement('div');
+      wrap.className = 'tv-range-wrap';
+
+      const slider = document.createElement('input');
+      slider.type = 'range';
+      slider.className = 'tv-range-slider';
+      slider.min = String(minPct);
+      slider.max = String(maxPct);
+      slider.step = String(stepPct);
+      slider.value = String(Math.round(valuePct));
+
+      const readout = document.createElement('span');
+      readout.className = 'tv-range-val';
+      readout.textContent = isAuto ? 'Auto' : `${Math.round(valuePct)}%`;
+
+      let resetBtnEl = null;
+      if (allowAuto) {
+        resetBtnEl = document.createElement('button');
+        resetBtnEl.type = 'button';
+        resetBtnEl.className = `tv-range-reset${isAuto ? ' hidden' : ''}`;
+        resetBtnEl.textContent = '×';
+        resetBtnEl.title = 'Reset to default';
+        resetBtnEl.setAttribute('aria-label', 'Reset opacity to default');
+        resetBtnEl.addEventListener('click', () => {
+          readout.textContent = 'Auto';
+          resetBtnEl.classList.add('hidden');
+          onChange(null);
+        });
+      }
+
+      slider.addEventListener('input', () => {
+        const pct = Number(slider.value);
+        readout.textContent = `${Math.round(pct)}%`;
+        if (resetBtnEl) resetBtnEl.classList.remove('hidden');
+        onChange(pct);
+      });
+
+      wrap.appendChild(slider);
+      wrap.appendChild(readout);
+      if (resetBtnEl) wrap.appendChild(resetBtnEl);
+      return { wrap, slider, readout };
+    }
+
+    function normalizeHexColor(val) {
+      const raw = String(val || '').trim();
+      if (/^#[0-9a-f]{6}$/i.test(raw)) return raw;
+      if (/^#[0-9a-f]{3}$/i.test(raw)) {
+        return `#${raw[1]}${raw[1]}${raw[2]}${raw[2]}${raw[3]}${raw[3]}`;
+      }
+      if (/^#[0-9a-f]{8}$/i.test(raw)) return raw.slice(0, 7);
+      return '#38bdf8';
+    }
+
+    function buildSchemaFieldRow(field) {
+      const { row, ctrlWrap } = makeSettingRow(field.label, field.hint || '');
+
+      if (field.type === 'boolean') {
+        const { chk, swBtn } = makeToggleSwitch(Boolean(params[field.key]), field.label, () => {
+          syncConditionalFields();
+          scheduleLivePreview(true);
+        });
+        inputRefs[field.key] = chk;
+        fieldWraps[field.key] = { wrap: row, showWhen: field.showWhen };
+        ctrlWrap.appendChild(chk);
+        ctrlWrap.appendChild(swBtn);
+      } else if (isWidthField(field)) {
+        const hiddenInp = document.createElement('input');
+        hiddenInp.type = 'hidden';
+        const curNum = Math.round(Number(params[field.key] ?? def.defaultParams[field.key] ?? 2));
+        hiddenInp.value = String(curNum);
+        const minW = Math.max(1, Math.round(Number(field.min ?? 1)));
+        const maxW = Math.min(4, Math.max(minW + 1, Math.round(Number(field.max ?? 4))));
+        const wOpts = [];
+        for (let w = minW; w <= maxW; w++) {
+          wOpts.push({ value: w, label: `${w}px`, px: w, title: `${w}px width` });
+        }
+        const picker = makeSegmentedPicker({
+          options: wOpts,
+          value: Math.max(minW, Math.min(maxW, curNum)),
+          kind: 'width',
+          ariaLabel: field.label,
+          onSelect: (val) => {
+            hiddenInp.value = String(val);
+            delete styleState.lineWidth;
+            scheduleLivePreview(true);
+          },
+        });
+        inputRefs[field.key] = hiddenInp;
+        fieldWraps[field.key] = { wrap: row, showWhen: field.showWhen };
+        ctrlWrap.appendChild(hiddenInp);
+        ctrlWrap.appendChild(picker);
+      } else if (isOpacityField(field)) {
+        const isFraction = Number(field.max ?? 1) <= 1;
+        const hiddenInp = document.createElement('input');
+        hiddenInp.type = 'hidden';
+        const rawCur = Number(params[field.key] ?? def.defaultParams[field.key] ?? (isFraction ? 0.2 : 20));
+        hiddenInp.value = String(rawCur);
+        const curPct = isFraction ? rawCur * 100 : rawCur;
+        const minPct = isFraction ? Math.round(Number(field.min ?? 0) * 100) : Math.round(Number(field.min ?? 0));
+        const maxPct = isFraction ? Math.round(Number(field.max ?? 0.8) * 100) : Math.round(Number(field.max ?? 80));
+        const { wrap: sliderWrap } = makeOpacitySlider({
+          valuePct: curPct,
+          minPct,
+          maxPct,
+          stepPct: 1,
+          onChange: (pct) => {
+            hiddenInp.value = isFraction ? String(Number((pct / 100).toFixed(3))) : String(Math.round(pct));
+            delete styleState.zoneOpacity;
+            scheduleLivePreview(false);
+          },
+        });
+        inputRefs[field.key] = hiddenInp;
+        fieldWraps[field.key] = { wrap: row, showWhen: field.showWhen };
+        ctrlWrap.appendChild(hiddenInp);
+        ctrlWrap.appendChild(sliderWrap);
+      } else if (isLineStyleField(field)) {
+        const hiddenInp = document.createElement('input');
+        hiddenInp.type = 'hidden';
+        hiddenInp.value = String(params[field.key] ?? def.defaultParams[field.key] ?? 'solid');
+        const rawOpts = typeof field.options === 'function' ? field.options() : field.options || [];
+        const segOpts = rawOpts.map((o) => {
+          const code = normalizeLineStyleValue(o.value);
+          return {
+            value: o.value,
+            label: o.label,
+            title: o.label,
+            dash: code !== null ? lineStyleToDash(code) : null,
+          };
+        });
+        const picker = makeSegmentedPicker({
+          options: segOpts,
+          value: hiddenInp.value,
+          kind: 'dash',
+          ariaLabel: field.label,
+          onSelect: (val) => {
+            hiddenInp.value = String(val);
+            delete styleState.lineStyle;
+            syncConditionalFields();
+            scheduleLivePreview(true);
+          },
+        });
+        inputRefs[field.key] = hiddenInp;
+        fieldWraps[field.key] = { wrap: row, showWhen: field.showWhen };
+        ctrlWrap.appendChild(hiddenInp);
+        ctrlWrap.appendChild(picker);
+      } else if (field.type === 'number') {
         const inp = document.createElement('input');
         inp.type = 'number';
         inp.className = 'form-input';
         inp.min = String(field.min ?? 0);
         inp.max = String(field.max ?? 100000);
         inp.step = String(field.step ?? 1);
-        inp.value = String(params[field.key]);
-
-        if (field.key === 'renkoBricksPerDay') {
-          inp.addEventListener('input', () => {
+        inp.value = String(params[field.key] ?? '');
+        inp.addEventListener('input', () => {
+          if (field.key === 'renkoBricksPerDay') {
             const presetSel = inputRefs.renkoAutoPreset;
-            if (!presetSel) return;
-            const n = Number(inp.value);
-            const matched = Object.entries(RENKO_AUTO_PRESETS).find(([, v]) => v === n);
-            presetSel.value = matched ? matched[0] : 'custom';
-          });
-        }
-
+            if (presetSel) {
+              const n = Number(inp.value);
+              const matched = Object.entries(RENKO_AUTO_PRESETS).find(([, v]) => v === n);
+              presetSel.value = matched ? matched[0] : 'custom';
+            }
+          }
+          scheduleLivePreview(false);
+        });
         inputRefs[field.key] = inp;
-        fieldWraps[field.key] = { wrap, showWhen: field.showWhen };
-        wrap.appendChild(lbl);
-        wrap.appendChild(inp);
-        targetGrid.appendChild(wrap);
+        fieldWraps[field.key] = { wrap: row, showWhen: field.showWhen };
+        ctrlWrap.appendChild(inp);
       } else if (field.type === 'text') {
-        const wrap = document.createElement('div');
-        wrap.className = 'form-field';
-        const lbl = document.createElement('label');
-        lbl.className = 'form-label';
-        lbl.textContent = field.label;
-
         const inp = document.createElement('input');
         inp.type = 'text';
         inp.className = 'form-input';
         if (field.placeholder) inp.placeholder = field.placeholder;
         inp.value = String(params[field.key] ?? '');
-
+        inp.addEventListener('input', () => scheduleLivePreview(false));
         inputRefs[field.key] = inp;
-        fieldWraps[field.key] = { wrap, showWhen: field.showWhen };
-        wrap.appendChild(lbl);
-        wrap.appendChild(inp);
-        targetGrid.appendChild(wrap);
+        fieldWraps[field.key] = { wrap: row, showWhen: field.showWhen };
+        ctrlWrap.appendChild(inp);
       } else if (field.type === 'color') {
-        const wrap = document.createElement('div');
-        wrap.className = 'form-field';
-        const lbl = document.createElement('label');
-        lbl.className = 'form-label';
-        lbl.textContent = field.label;
-
+        const chip = document.createElement('label');
+        chip.className = 'tv-color-chip';
         const inp = document.createElement('input');
         inp.type = 'color';
-        inp.className = 'form-color';
-        inp.value = String(params[field.key] || '#000000');
-
+        inp.value = normalizeHexColor(params[field.key]);
+        const hexEl = document.createElement('span');
+        hexEl.className = 'tv-color-hex';
+        hexEl.textContent = inp.value.toUpperCase();
+        inp.addEventListener('input', () => {
+          hexEl.textContent = inp.value.toUpperCase();
+          scheduleLivePreview(false);
+        });
+        inp.addEventListener('change', () => scheduleLivePreview(true));
+        chip.appendChild(inp);
+        chip.appendChild(hexEl);
         inputRefs[field.key] = inp;
-        fieldWraps[field.key] = { wrap, showWhen: field.showWhen };
-        wrap.appendChild(lbl);
-        wrap.appendChild(inp);
-        targetGrid.appendChild(wrap);
+        fieldWraps[field.key] = { wrap: row, showWhen: field.showWhen };
+        ctrlWrap.appendChild(chip);
       } else if (field.type === 'select' || field.type === 'timeframe') {
-        const wrap = document.createElement('div');
-        wrap.className = 'form-field';
-        const lbl = document.createElement('label');
-        lbl.className = 'form-label';
-        lbl.textContent = field.label;
-
         const sel = document.createElement('select');
         sel.className = 'form-select';
-
-        function populateSelectOptions(selectedVal) {
+        const populateSelectOptions = (selectedVal) => {
           sel.innerHTML = '';
           const opts = typeof field.options === 'function' ? field.options() : field.options || [];
           for (const opt of opts) {
@@ -1391,9 +1756,8 @@ export function createUIController(callbacks) {
             optEl.textContent = opt.label;
             sel.appendChild(optEl);
           }
-          sel.value = String(selectedVal ?? 'chart');
-        }
-
+          sel.value = String(selectedVal ?? '');
+        };
         populateSelectOptions(params[field.key]);
         sel.addEventListener('change', () => {
           if (field.key === 'renkoAutoPreset' && inputRefs.renkoBricksPerDay) {
@@ -1403,14 +1767,15 @@ export function createUIController(callbacks) {
             }
           }
           syncConditionalFields();
+          scheduleLivePreview(true);
         });
-
         inputRefs[field.key] = sel;
-        fieldWraps[field.key] = { wrap, showWhen: field.showWhen };
-        wrap.appendChild(lbl);
-        wrap.appendChild(sel);
+        fieldWraps[field.key] = { wrap: row, showWhen: field.showWhen };
+        ctrlWrap.appendChild(sel);
 
         if (field.type === 'timeframe') {
+          ctrlWrap.style.flexDirection = 'column';
+          ctrlWrap.style.alignItems = 'flex-end';
           const toggleCustomBtn = document.createElement('button');
           toggleCustomBtn.type = 'button';
           toggleCustomBtn.className = 'inline-custom-toggle';
@@ -1420,6 +1785,7 @@ export function createUIController(callbacks) {
             populateSelectOptions(newTf);
             customPanel.classList.add('hidden');
             toggleCustomBtn.classList.remove('hidden');
+            scheduleLivePreview(true);
           });
           customPanel.classList.add('hidden');
 
@@ -1428,237 +1794,338 @@ export function createUIController(callbacks) {
             toggleCustomBtn.classList.add('hidden');
           });
 
-          wrap.appendChild(toggleCustomBtn);
-          wrap.appendChild(customPanel);
+          ctrlWrap.appendChild(toggleCustomBtn);
+          ctrlWrap.appendChild(customPanel);
         }
-
-        targetGrid.appendChild(wrap);
-      } else if (field.type === 'boolean') {
-        const lbl = document.createElement('label');
-        lbl.className = 'checkbox-row';
-        const chk = document.createElement('input');
-        chk.type = 'checkbox';
-        chk.checked = Boolean(params[field.key]);
-        chk.addEventListener('change', syncConditionalFields);
-        const span = document.createElement('span');
-        span.textContent = field.label;
-
-        inputRefs[field.key] = chk;
-        fieldWraps[field.key] = { wrap: lbl, showWhen: field.showWhen };
-        lbl.appendChild(chk);
-        lbl.appendChild(span);
-        targetExtras.push(lbl);
       }
+
+      return row;
     }
 
-    const schema = Array.isArray(def.paramSchema) ? def.paramSchema : [];
-
-    function renderSectionedPane(fields, paneEl) {
-      const container = document.createElement('div');
-      container.className = 'tv-settings-sections';
-      const sectionCards = new Map();
-
-      const getSectionCard = (sectionName) => {
-        const key = sectionName || 'GENERAL';
-        if (sectionCards.has(key)) return sectionCards.get(key);
-        const card = document.createElement('div');
-        card.className = 'tv-settings-section';
-        const titleEl = document.createElement('div');
-        titleEl.className = 'tv-settings-section-title';
-        titleEl.textContent = key;
-        card.appendChild(titleEl);
-        container.appendChild(card);
-        sectionCards.set(key, card);
-        return card;
-      };
-
+    function renderGroupedFields(fields, targetContainer, fallbackSection) {
+      if (!fields.length) return;
+      const groups = new Map();
       for (const field of fields) {
-        const card = getSectionCard(field.section);
-        const row = document.createElement('div');
-        row.className = 'tv-setting-row';
+        const sec = resolveFieldSection(field, fallbackSection);
+        if (!groups.has(sec)) groups.set(sec, []);
+        groups.get(sec).push(field);
+      }
 
-        const labelWrap = document.createElement('div');
-        labelWrap.className = 'tv-setting-row-label';
-        const titleEl = document.createElement('span');
-        titleEl.className = 'tv-setting-row-title';
-        titleEl.textContent = field.label;
-        labelWrap.appendChild(titleEl);
-        if (field.hint) {
-          const hintEl = document.createElement('span');
-          hintEl.className = 'tv-setting-row-hint';
-          hintEl.textContent = field.hint;
-          labelWrap.appendChild(hintEl);
+      const useCollapsible = groups.size >= 4;
+      let idx = 0;
+      for (const [secName, secFields] of groups.entries()) {
+        if (useCollapsible) {
+          const details = document.createElement('details');
+          details.className = 'ind-group-details';
+          if (idx < 2) details.open = true;
+          const summary = document.createElement('summary');
+          summary.className = 'ind-group-summary';
+          summary.textContent = secName;
+          const body = document.createElement('div');
+          body.className = 'ind-group-body tv-settings-section-inner';
+          for (const f of secFields) body.appendChild(buildSchemaFieldRow(f));
+          details.appendChild(summary);
+          details.appendChild(body);
+          targetContainer.appendChild(details);
+        } else {
+          const card = document.createElement('div');
+          card.className = 'tv-settings-section';
+          const titleEl = document.createElement('div');
+          titleEl.className = 'tv-settings-section-title';
+          titleEl.textContent = secName;
+          card.appendChild(titleEl);
+          for (const f of secFields) card.appendChild(buildSchemaFieldRow(f));
+          targetContainer.appendChild(card);
         }
-
-        const ctrlWrap = document.createElement('div');
-        ctrlWrap.className = 'tv-setting-row-control';
-
-        if (field.type === 'boolean') {
-          const chk = document.createElement('input');
-          chk.type = 'checkbox';
-          chk.checked = Boolean(params[field.key]);
-          chk.style.display = 'none';
-
-          const swBtn = document.createElement('button');
-          swBtn.type = 'button';
-          swBtn.className = `toggle-switch${chk.checked ? ' on' : ''}`;
-          swBtn.setAttribute('aria-label', field.label);
-          swBtn.setAttribute('aria-pressed', String(chk.checked));
-          const knob = document.createElement('span');
-          knob.className = 'toggle-knob';
-          swBtn.appendChild(knob);
-
-          swBtn.addEventListener('click', () => {
-            chk.checked = !chk.checked;
-            swBtn.classList.toggle('on', chk.checked);
-            swBtn.setAttribute('aria-pressed', String(chk.checked));
-            syncConditionalFields();
-          });
-
-          inputRefs[field.key] = chk;
-          fieldWraps[field.key] = { wrap: row, showWhen: field.showWhen };
-          ctrlWrap.appendChild(chk);
-          ctrlWrap.appendChild(swBtn);
-        } else if (field.type === 'number') {
-          const inp = document.createElement('input');
-          inp.type = 'number';
-          inp.className = 'form-input';
-          inp.min = String(field.min ?? 0);
-          inp.max = String(field.max ?? 100000);
-          inp.step = String(field.step ?? 1);
-          inp.value = String(params[field.key]);
-          inputRefs[field.key] = inp;
-          fieldWraps[field.key] = { wrap: row, showWhen: field.showWhen };
-          ctrlWrap.appendChild(inp);
-        } else if (field.type === 'text') {
-          const inp = document.createElement('input');
-          inp.type = 'text';
-          inp.className = 'form-input';
-          if (field.placeholder) inp.placeholder = field.placeholder;
-          inp.value = String(params[field.key] ?? '');
-          inputRefs[field.key] = inp;
-          fieldWraps[field.key] = { wrap: row, showWhen: field.showWhen };
-          ctrlWrap.appendChild(inp);
-        } else if (field.type === 'color') {
-          const chip = document.createElement('label');
-          chip.className = 'tv-color-chip';
-          const inp = document.createElement('input');
-          inp.type = 'color';
-          inp.value = String(params[field.key] || '#000000');
-          const hexEl = document.createElement('span');
-          hexEl.className = 'tv-color-hex';
-          hexEl.textContent = inp.value.toUpperCase();
-          inp.addEventListener('input', () => {
-            hexEl.textContent = inp.value.toUpperCase();
-          });
-          chip.appendChild(inp);
-          chip.appendChild(hexEl);
-          inputRefs[field.key] = inp;
-          fieldWraps[field.key] = { wrap: row, showWhen: field.showWhen };
-          ctrlWrap.appendChild(chip);
-        } else if (field.type === 'select' || field.type === 'timeframe') {
-          const sel = document.createElement('select');
-          sel.className = 'form-select';
-          const populateSelectOptions = (selectedVal) => {
-            sel.innerHTML = '';
-            const opts = typeof field.options === 'function' ? field.options() : field.options || [];
-            for (const opt of opts) {
-              const optEl = document.createElement('option');
-              optEl.value = opt.value;
-              optEl.textContent = opt.label;
-              sel.appendChild(optEl);
-            }
-            sel.value = String(selectedVal ?? '');
-          };
-          populateSelectOptions(params[field.key]);
-          sel.addEventListener('change', syncConditionalFields);
-          inputRefs[field.key] = sel;
-          fieldWraps[field.key] = { wrap: row, showWhen: field.showWhen };
-          ctrlWrap.appendChild(sel);
-
-          if (field.type === 'timeframe') {
-            ctrlWrap.style.flexDirection = 'column';
-            ctrlWrap.style.alignItems = 'flex-end';
-            const toggleCustomBtn = document.createElement('button');
-            toggleCustomBtn.type = 'button';
-            toggleCustomBtn.className = 'inline-custom-toggle';
-            toggleCustomBtn.textContent = '+ Add custom interval';
-
-            const customPanel = buildCustomIntervalWidget((newTf) => {
-              populateSelectOptions(newTf);
-              customPanel.classList.add('hidden');
-              toggleCustomBtn.classList.remove('hidden');
-            });
-            customPanel.classList.add('hidden');
-
-            toggleCustomBtn.addEventListener('click', () => {
-              customPanel.classList.remove('hidden');
-              toggleCustomBtn.classList.add('hidden');
-            });
-
-            ctrlWrap.appendChild(toggleCustomBtn);
-            ctrlWrap.appendChild(customPanel);
-          }
-        }
-
-        row.appendChild(labelWrap);
-        row.appendChild(ctrlWrap);
-        card.appendChild(row);
+        idx++;
       }
-
-      paneEl.appendChild(container);
     }
 
-    const inputFields = schema.filter((f) => (f.tab || 'Inputs') !== 'Style');
-    const styleFields = schema.filter((f) => f.tab === 'Style');
+    const inputFields = schema.filter((f) => resolveFieldTab(f) !== 'Style');
+    const styleFields = schema.filter((f) => resolveFieldTab(f) === 'Style');
 
-    if (inputFields.some((f) => f.section)) {
-      renderSectionedPane(inputFields, panes['Inputs']);
+    // --- 1. Inputs Tab ---
+    const inputsContainer = document.createElement('div');
+    inputsContainer.className = 'tv-settings-sections';
+    renderGroupedFields(inputFields, inputsContainer, 'Inputs');
+    if (inputsContainer.childElementCount > 0) {
+      panes['Inputs'].appendChild(inputsContainer);
     } else {
-      const inputsGrid = document.createElement('div');
-      inputsGrid.className = 'form-grid';
-      const inputsExtras = [];
-      for (const field of inputFields) {
-        renderFieldControl(field, inputsGrid, inputsExtras);
-      }
-      panes['Inputs'].appendChild(inputsGrid);
-      if (inputsExtras.length > 0) {
-        const extraBox = document.createElement('div');
-        extraBox.className = 'form-group-column';
-        for (const ex of inputsExtras) extraBox.appendChild(ex);
-        panes['Inputs'].appendChild(extraBox);
-      }
+      const emptyEl = document.createElement('div');
+      emptyEl.className = 'tv-style-empty';
+      emptyEl.textContent = 'No calculation inputs for this indicator. Customize appearance in the Style tab.';
+      panes['Inputs'].appendChild(emptyEl);
     }
 
-    if (styleFields.some((f) => f.section)) {
-      renderSectionedPane(styleFields, panes['Style']);
-    } else {
-      const styleGrid = document.createElement('div');
-      styleGrid.className = 'form-grid';
-      const styleExtras = [];
-      for (const field of styleFields) {
-        renderFieldControl(field, styleGrid, styleExtras);
+    // --- 2. Style Tab (Universal TradingView Controls + Indicator Colors & Options) ---
+    const styleContainer = document.createElement('div');
+    styleContainer.className = 'tv-settings-sections';
+    const promotedKeys = new Set();
+
+    const nativeWidthField = styleFields.find((f) => f.key === 'lineWidth' && isWidthField(f));
+    const nativeLineStyleField = styleFields.find((f) => f.key === 'lineStyle' && isLineStyleField(f));
+    const nativeOpacityFields = styleFields.filter((f) => isOpacityField(f));
+    const singleNativeOpacity = nativeOpacityFields.length === 1 ? nativeOpacityFields[0] : null;
+    const nativeShowLabelsField = styleFields.find((f) => f.key === 'showLabels' && f.type === 'boolean');
+    const nativeShowPriceLinesField = styleFields.find((f) => f.key === 'showPriceLines' && f.type === 'boolean');
+    const nativeShowMidField = styleFields.find(
+      (f) => (f.key === 'showMeanLine' || f.key === 'showZoneMidLine') && f.type === 'boolean'
+    );
+
+    // 2A. Lines & Plot Appearance Card
+    if (caps.hasLines || caps.hasZones || caps.hasFills || caps.hasPriceLines) {
+      const linesCard = document.createElement('div');
+      linesCard.className = 'tv-settings-section';
+      const linesTitle = document.createElement('div');
+      linesTitle.className = 'tv-settings-section-title';
+      linesTitle.textContent = caps.hasLines ? 'Lines & Plots' : 'Zones & Lines';
+      linesCard.appendChild(linesTitle);
+
+      // Line Width
+      if (nativeWidthField) {
+        promotedKeys.add(nativeWidthField.key);
+        linesCard.appendChild(buildSchemaFieldRow(nativeWidthField));
+      } else {
+        const { row, ctrlWrap } = makeSettingRow(
+          caps.hasLines ? 'Line Width' : 'Border Width',
+          'Override stroke thickness'
+        );
+        ctrlWrap.appendChild(
+          makeSegmentedPicker({
+            options: LINE_WIDTH_OPTIONS,
+            value: styleState.lineWidth ?? 'auto',
+            kind: 'width',
+            ariaLabel: 'Line Width',
+            onSelect: (val) => {
+              if (val === 'auto') delete styleState.lineWidth;
+              else styleState.lineWidth = Number(val);
+              scheduleLivePreview(true);
+            },
+          })
+        );
+        linesCard.appendChild(row);
       }
-      panes['Style'].appendChild(styleGrid);
-      if (styleExtras.length > 0) {
-        const extraBox = document.createElement('div');
-        extraBox.className = 'form-group-column';
-        for (const ex of styleExtras) extraBox.appendChild(ex);
-        panes['Style'].appendChild(extraBox);
+
+      // Line Style (Solid / Dashed / Dotted / Long)
+      if (nativeLineStyleField) {
+        promotedKeys.add(nativeLineStyleField.key);
+        linesCard.appendChild(buildSchemaFieldRow(nativeLineStyleField));
+      } else if (caps.hasLines || (caps.hasPriceLines && !caps.hasZones)) {
+        const { row, ctrlWrap } = makeSettingRow('Line Style', 'Solid, dashed or dotted');
+        ctrlWrap.appendChild(
+          makeSegmentedPicker({
+            options: LINE_STYLE_OPTIONS,
+            value: styleState.lineStyle ?? 'auto',
+            kind: 'dash',
+            ariaLabel: 'Line Style',
+            onSelect: (val) => {
+              if (val === 'auto') delete styleState.lineStyle;
+              else styleState.lineStyle = Number(val);
+              scheduleLivePreview(true);
+            },
+          })
+        );
+        linesCard.appendChild(row);
       }
+
+      // Plot Shape (Line / Step / Curve) for line indicators
+      if (caps.hasLines) {
+        const { row, ctrlWrap } = makeSettingRow('Line Type', 'Straight, step or curved');
+        ctrlWrap.appendChild(
+          makeSegmentedPicker({
+            options: getLineTypeOptions(),
+            value: styleState.lineType ?? 'auto',
+            kind: 'text',
+            ariaLabel: 'Line Type',
+            onSelect: (val) => {
+              if (val === 'auto') delete styleState.lineType;
+              else styleState.lineType = Number(val);
+              scheduleLivePreview(true);
+            },
+          })
+        );
+        linesCard.appendChild(row);
+      }
+
+      // Zone Border Style
+      if (caps.hasZones && (!nativeLineStyleField || caps.hasLines)) {
+        const { row, ctrlWrap } = makeSettingRow('Zone Border', 'Outline around shaded boxes');
+        ctrlWrap.appendChild(
+          makeSegmentedPicker({
+            options: ZONE_BORDER_OPTIONS,
+            value: styleState.zoneBorderStyle ?? 'auto',
+            kind: 'dash',
+            ariaLabel: 'Zone Border',
+            onSelect: (val) => {
+              if (val === 'auto') delete styleState.zoneBorderStyle;
+              else styleState.zoneBorderStyle = val === 'none' ? 'none' : Number(val);
+              scheduleLivePreview(true);
+            },
+          })
+        );
+        linesCard.appendChild(row);
+      }
+
+      // Zone / Fill Opacity Slider
+      if (singleNativeOpacity) {
+        promotedKeys.add(singleNativeOpacity.key);
+        linesCard.appendChild(buildSchemaFieldRow(singleNativeOpacity));
+      } else if (caps.hasZones || caps.hasFills) {
+        const isAuto = styleState.zoneOpacity === undefined || styleState.zoneOpacity === null;
+        const { row, ctrlWrap } = makeSettingRow('Fill Opacity', 'Zone & cloud shading strength');
+        const { wrap: sliderWrap } = makeOpacitySlider({
+          valuePct: isAuto ? 20 : Math.round(Number(styleState.zoneOpacity) * 100),
+          minPct: 0,
+          maxPct: 80,
+          stepPct: 1,
+          isAuto,
+          allowAuto: true,
+          onChange: (pct) => {
+            if (pct === null) delete styleState.zoneOpacity;
+            else styleState.zoneOpacity = Number((pct / 100).toFixed(3));
+            scheduleLivePreview(false);
+          },
+        });
+        ctrlWrap.appendChild(sliderWrap);
+        linesCard.appendChild(row);
+      }
+
+      // Line Opacity Slider
+      if (caps.hasLines) {
+        const isAuto = styleState.lineOpacity === undefined || styleState.lineOpacity === null;
+        const { row, ctrlWrap } = makeSettingRow('Line Opacity', 'Soften indicator lines');
+        const { wrap: sliderWrap } = makeOpacitySlider({
+          valuePct: isAuto ? 100 : Math.round(Number(styleState.lineOpacity) * 100),
+          minPct: 20,
+          maxPct: 100,
+          stepPct: 5,
+          isAuto,
+          allowAuto: true,
+          onChange: (pct) => {
+            if (pct === null) delete styleState.lineOpacity;
+            else styleState.lineOpacity = Number((pct / 100).toFixed(3));
+            scheduleLivePreview(false);
+          },
+        });
+        ctrlWrap.appendChild(sliderWrap);
+        linesCard.appendChild(row);
+      }
+
+      styleContainer.appendChild(linesCard);
     }
 
-    // Build Push Alerts tab pane
+    // 2B. Labels & Chart Cleanliness Card
+    const cleanCard = document.createElement('div');
+    cleanCard.className = 'tv-settings-section';
+    const cleanTitle = document.createElement('div');
+    cleanTitle.className = 'tv-settings-section-title';
+    cleanTitle.textContent = 'Labels & Visibility';
+    cleanCard.appendChild(cleanTitle);
+
+    if (nativeShowLabelsField) {
+      promotedKeys.add(nativeShowLabelsField.key);
+      cleanCard.appendChild(buildSchemaFieldRow(nativeShowLabelsField));
+    } else if (caps.hasLabels && !caps.isOscillator) {
+      const curShow = getEffectiveCleanFlag('showLabels', params, def, true);
+      const { row, ctrlWrap } = makeSettingRow(
+        'On-Chart Labels',
+        'Zone captions, level titles & floating text'
+      );
+      const { swBtn } = makeToggleSwitch(curShow, 'On-Chart Labels', (val) => {
+        styleState.showLabels = val;
+        scheduleLivePreview(true);
+      });
+      ctrlWrap.appendChild(swBtn);
+      cleanCard.appendChild(row);
+    }
+
+    if (nativeShowMidField) {
+      promotedKeys.add(nativeShowMidField.key);
+      cleanCard.appendChild(buildSchemaFieldRow(nativeShowMidField));
+    } else if (caps.hasZoneMid && !caps.schemaHasShowMid) {
+      const curMid = getEffectiveCleanFlag('showZoneMid', params, def, true);
+      const { row, ctrlWrap } = makeSettingRow(
+        'Zone Midpoint (50%) Line',
+        'Center line inside shaded zones'
+      );
+      const { swBtn } = makeToggleSwitch(curMid, 'Zone Midpoint Line', (val) => {
+        styleState.showZoneMid = val;
+        scheduleLivePreview(true);
+      });
+      ctrlWrap.appendChild(swBtn);
+      cleanCard.appendChild(row);
+    }
+
+    if (nativeShowPriceLinesField) {
+      promotedKeys.add(nativeShowPriceLinesField.key);
+      cleanCard.appendChild(buildSchemaFieldRow(nativeShowPriceLinesField));
+    } else if (caps.hasPriceLines) {
+      const curPl = getEffectiveCleanFlag('showPriceLines', params, def, true);
+      const { row, ctrlWrap } = makeSettingRow(
+        caps.isOscillator ? 'Reference Levels' : 'Full-Width Price Lines',
+        caps.isOscillator ? 'Horizontal threshold lines' : 'Horizontal lines across full chart'
+      );
+      const { swBtn } = makeToggleSwitch(curPl, 'Full-Width Price Lines', (val) => {
+        styleState.showPriceLines = val;
+        scheduleLivePreview(true);
+      });
+      ctrlWrap.appendChild(swBtn);
+      cleanCard.appendChild(row);
+    }
+
+    if (caps.hasMarkers && !caps.schemaHasShowMarkers) {
+      const curMk = styleState.showMarkers !== false;
+      const { row, ctrlWrap } = makeSettingRow('Signals & Markers', 'Arrows and entry badges on bars');
+      const { swBtn } = makeToggleSwitch(curMk, 'Signals & Markers', (val) => {
+        styleState.showMarkers = val;
+        scheduleLivePreview(true);
+      });
+      ctrlWrap.appendChild(swBtn);
+      cleanCard.appendChild(row);
+    }
+
+    if (caps.hasLines || caps.hasPriceLines) {
+      const defaultAxis = Boolean(caps.isOscillator);
+      const curAxis =
+        typeof styleState.showAxisLabels === 'boolean' ? styleState.showAxisLabels : defaultAxis;
+      const { row, ctrlWrap } = makeSettingRow(
+        'Price-Axis Values',
+        'Show latest numeric tag on right scale'
+      );
+      const { swBtn } = makeToggleSwitch(curAxis, 'Price-Axis Values', (val) => {
+        if (val === defaultAxis) delete styleState.showAxisLabels;
+        else styleState.showAxisLabels = val;
+        scheduleLivePreview(true);
+      });
+      ctrlWrap.appendChild(swBtn);
+      cleanCard.appendChild(row);
+    }
+
+    if (cleanCard.childElementCount > 1) {
+      styleContainer.appendChild(cleanCard);
+    }
+
+    // 2C. Indicator-Specific Colors & Element Controls
+    const remainingStyleFields = styleFields.filter((f) => !promotedKeys.has(f.key));
+    renderGroupedFields(remainingStyleFields, styleContainer, 'Colors & Elements');
+
+    panes['Style'].appendChild(styleContainer);
+
+    // --- 3. Push Alerts Tab ---
     const alertsPane = panes['Alerts'];
     const alertCard = document.createElement('div');
     alertCard.className = 'setting-card';
     alertCard.style.cssText = 'display: flex; flex-direction: column; gap: 14px;';
 
     const alertHeader = document.createElement('div');
-    alertHeader.innerHTML = `
-      <div style="font-weight: 700; font-size: 14px; color: var(--tv-text); margin-bottom: 4px;">Mobile Push Notifications for ${def.name}</div>
-      <div style="font-size: 12px; color: var(--tv-text-muted); line-height: 1.4;">Get instant device push alerts and audio chimes whenever this indicator triggers a BUY, SELL, or EXIT signal.</div>
-    `;
+    const alertHeadTitle = document.createElement('div');
+    alertHeadTitle.style.cssText = 'font-weight: 700; font-size: 14px; color: var(--tv-text); margin-bottom: 4px;';
+    alertHeadTitle.textContent = `Mobile Push Notifications for ${def.name}`;
+    const alertHeadSub = document.createElement('div');
+    alertHeadSub.style.cssText = 'font-size: 12px; color: var(--tv-text-muted); line-height: 1.4;';
+    alertHeadSub.textContent = 'Get instant device push alerts and audio chimes whenever this indicator triggers a BUY, SELL, or EXIT signal.';
+    alertHeader.appendChild(alertHeadTitle);
+    alertHeader.appendChild(alertHeadSub);
     alertCard.appendChild(alertHeader);
 
     const permBtn = document.createElement('button');
@@ -1691,7 +2158,7 @@ export function createUIController(callbacks) {
         permBtn.textContent = '⚠ In-App & Audio Alerts Only (Browser Push Unsupported)';
         standaloneLink.classList.add('hidden');
       } else {
-        permBtn.textContent = '🔔 Enable Background Mobile / Desktop Push';
+        permBtn.textContent = 'Enable Background Mobile / Desktop Push';
         standaloneLink.classList.add('hidden');
       }
     };
@@ -1709,9 +2176,6 @@ export function createUIController(callbacks) {
 
     const alertChkRow = document.createElement('label');
     alertChkRow.className = 'checkbox-row';
-    const alertChk = document.createElement('input');
-    alertChk.type = 'checkbox';
-    alertChk.checked = alertParams.enabled !== false;
     const alertChkSpan = document.createElement('span');
     alertChkSpan.textContent = `Enable Active Alerts for ${def.name}`;
     alertChkRow.appendChild(alertChk);
@@ -1723,14 +2187,6 @@ export function createUIController(callbacks) {
     const notifyOnLbl = document.createElement('label');
     notifyOnLbl.className = 'form-label';
     notifyOnLbl.textContent = 'Trigger On Signal Type';
-    const notifyOnSel = document.createElement('select');
-    notifyOnSel.className = 'form-select';
-    notifyOnSel.innerHTML = `
-      <option value="all">All Signals (Buy, Sell & Exit)</option>
-      <option value="entries">Entries Only (Buy & Sell)</option>
-      <option value="exits">Exits Only (Flat / Exit)</option>
-    `;
-    notifyOnSel.value = alertParams.notifyOn || 'all';
     notifyOnField.appendChild(notifyOnLbl);
     notifyOnField.appendChild(notifyOnSel);
     alertCard.appendChild(notifyOnField);
@@ -1739,7 +2195,7 @@ export function createUIController(callbacks) {
     testAlertBtn.type = 'button';
     testAlertBtn.className = 'secondary-btn';
     testAlertBtn.style.cssText = 'width: 100%; justify-content: center; gap: 8px; font-weight: 600;';
-    testAlertBtn.textContent = '🔊 Send Test Push & Sound Alert';
+    testAlertBtn.textContent = 'Send Test Push & Sound Alert';
     testAlertBtn.addEventListener('click', () => {
       sendTestPushNotification(def.name);
     });
@@ -1753,9 +2209,18 @@ export function createUIController(callbacks) {
     resetBtn.type = 'button';
     resetBtn.className = 'secondary-btn';
     resetBtn.textContent = 'Defaults';
-    resetBtn.addEventListener('click', () => {
-      callbacks.onUpdateIndicatorParams(resolvedKey, { ...def.defaultParams });
-      closeAllModals();
+    resetBtn.addEventListener('click', async () => {
+      if (indicatorPreviewTimer) {
+        clearTimeout(indicatorPreviewTimer);
+        indicatorPreviewTimer = null;
+      }
+      hasMutatedPreview = true;
+      ensureRevertHook();
+      await callbacks.onUpdateIndicatorParams?.(resolvedKey, { ...def.defaultParams }, { replace: true });
+      openIndicatorSettingsModal(resolvedKey, activeSettingTab, {
+        revertSnapshot: initialSnapshot,
+        revertVisible: initialVisible,
+      });
     });
 
     const rightGroup = document.createElement('div');
@@ -1765,43 +2230,19 @@ export function createUIController(callbacks) {
     cancelBtn.type = 'button';
     cancelBtn.className = 'secondary-btn';
     cancelBtn.textContent = 'Cancel';
-    cancelBtn.addEventListener('click', closeAllModals);
+    cancelBtn.addEventListener('click', () => closeAllModals());
 
     const okBtn = document.createElement('button');
     okBtn.type = 'button';
     okBtn.className = 'primary-btn';
     okBtn.textContent = 'Ok';
     okBtn.addEventListener('click', () => {
-      const updatedParams = {};
-      for (const field of schema) {
-        const el = inputRefs[field.key];
-        if (!el) continue;
-        if (field.type === 'number') {
-          const num = Number(el.value);
-          const minVal = field.min ?? -Infinity;
-          const maxVal = field.max ?? Infinity;
-          updatedParams[field.key] = Number.isFinite(num)
-            ? Math.max(minVal, Math.min(maxVal, num))
-            : def.defaultParams[field.key];
-        } else if (
-          field.type === 'select' ||
-          field.type === 'timeframe' ||
-          field.type === 'color' ||
-          field.type === 'text'
-        ) {
-          updatedParams[field.key] = el.value;
-        } else if (field.type === 'boolean') {
-          updatedParams[field.key] = el.checked;
-        }
+      if (indicatorPreviewTimer) {
+        clearTimeout(indicatorPreviewTimer);
+        indicatorPreviewTimer = null;
       }
-      callbacks.onUpdateIndicatorParams(resolvedKey, {
-        ...updatedParams,
-        alerts: {
-          enabled: alertChk.checked,
-          notifyOn: notifyOnSel.value,
-        },
-      });
-      closeAllModals();
+      callbacks.onUpdateIndicatorParams?.(resolvedKey, buildPayload(), { replace: true });
+      closeAllModals({ commitPreview: true });
     });
 
     rightGroup.appendChild(cancelBtn);

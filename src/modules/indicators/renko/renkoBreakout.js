@@ -76,7 +76,7 @@ export const renkoBreakoutIndicator = {
     showLiveLevels: true,
     showBreakoutLines: true,
     showBreakoutSignals: true,
-    showPriceLines: true,
+    showPriceLines: false,
     showStructureLabels: false,
     showLiveChannel: false,
     colorBreakoutBricks: false,

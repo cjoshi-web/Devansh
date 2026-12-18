@@ -58,9 +58,12 @@ export const redBarIndicator = {
     deviationPct: 6,
     lowerRatio: 0.44,
     upperRatio: 0.56,
-    showMeanLine: true,
-    showMarkers: true,
+    showMeanLine: false,
+    showMarkers: false,
+    showPriceLines: false,
+    showLabels: false,
     zoneColor: '#e11d48',
+    lineWidth: 1,
     fillAlpha: 0.22,
   },
   paramSchema: [
@@ -68,6 +71,7 @@ export const redBarIndicator = {
       key: 'timeframe',
       label: 'Base Timeframe (Default 5m)',
       type: 'timeframe',
+      section: 'Session & Zone',
       tab: 'Inputs',
       options: getIndicatorTimeframeOptions,
     },
@@ -75,51 +79,48 @@ export const redBarIndicator = {
       key: 'ignoreFirstCandle',
       label: 'Ignore 1st Candle of Session',
       type: 'boolean',
+      section: 'Session & Zone',
       tab: 'Inputs',
     },
     {
       key: 'deviationPct',
-      label: 'Midpoint Deviation (±%) [6% = 0.44 - 0.56]',
+      label: 'Midpoint Deviation (±%)',
+      hint: '6% maps to 0.44 – 0.56 of the first red candle range',
       type: 'number',
       min: 0.5,
       max: 45,
       step: 0.5,
+      section: 'Session & Zone',
       tab: 'Inputs',
     },
     {
       key: 'lowerRatio',
-      label: 'Lower Ratio (Default 0.44)',
+      label: 'Lower Ratio',
       type: 'number',
       min: 0.01,
       max: 0.50,
       step: 0.01,
+      section: 'Session & Zone',
       tab: 'Inputs',
     },
     {
       key: 'upperRatio',
-      label: 'Upper Ratio (Default 0.56)',
+      label: 'Upper Ratio',
       type: 'number',
       min: 0.50,
       max: 1.0,
       step: 0.01,
+      section: 'Session & Zone',
       tab: 'Inputs',
     },
     {
-      key: 'showMeanLine',
-      label: 'Show Candle Midpoint (50%) Line',
-      type: 'boolean',
-      tab: 'Style',
-    },
-    {
-      key: 'showMarkers',
-      label: 'Show "Red Bar" Marker',
-      type: 'boolean',
-      tab: 'Style',
-    },
-    {
-      key: 'zoneColor',
-      label: 'Zone Highlight Color',
-      type: 'color',
+      key: 'lineWidth',
+      label: 'Border Width',
+      type: 'number',
+      min: 1,
+      max: 4,
+      step: 1,
+      section: 'Colors & Appearance',
       tab: 'Style',
     },
     {
@@ -129,6 +130,46 @@ export const redBarIndicator = {
       min: 0.05,
       max: 0.8,
       step: 0.02,
+      section: 'Colors & Appearance',
+      tab: 'Style',
+    },
+    {
+      key: 'showLabels',
+      label: 'Show Zone & Line Labels',
+      hint: 'Display ratios and tags on the chart',
+      type: 'boolean',
+      section: 'Labels & Visibility',
+      tab: 'Style',
+    },
+    {
+      key: 'showMeanLine',
+      label: 'Show 50% Midpoint Line',
+      hint: 'Center line halfway between red candle high & low',
+      type: 'boolean',
+      section: 'Labels & Visibility',
+      tab: 'Style',
+    },
+    {
+      key: 'showPriceLines',
+      label: 'Full-Width Session Price Lines',
+      hint: 'Extend latest zone top, bottom, and midpoint across the chart',
+      type: 'boolean',
+      section: 'Labels & Visibility',
+      tab: 'Style',
+    },
+    {
+      key: 'showMarkers',
+      label: 'Show Session Marker',
+      hint: 'Arrow above the first red candle of each session',
+      type: 'boolean',
+      section: 'Colors & Appearance',
+      tab: 'Style',
+    },
+    {
+      key: 'zoneColor',
+      label: 'Zone Highlight Color',
+      type: 'color',
+      section: 'Colors & Appearance',
       tab: 'Style',
     },
   ],
@@ -145,9 +186,12 @@ export const redBarIndicator = {
 
     const tf = params.timeframe || '5m';
     const ignoreFirst = params.ignoreFirstCandle !== false;
-    const showMeanLine = params.showMeanLine !== false;
-    const showMarkers = params.showMarkers !== false;
+    const showMeanLine = params.showMeanLine === true;
+    const showMarkers = params.showMarkers === true;
+    const showPriceLines = params.showPriceLines === true;
+    const showLabels = params.showLabels === true;
     const zoneColor = params.zoneColor || '#e11d48';
+    const lineWidth = Math.max(0.8, Math.min(4, Number(params.lineWidth ?? 1)));
     const fillAlpha = Math.max(0.05, Math.min(0.8, Number(params.fillAlpha ?? 0.22)));
     const gmtOffset = Number(context.gmtOffsetSeconds ?? 0);
 
@@ -236,17 +280,17 @@ export const redBarIndicator = {
         extendToRightEdge: isCurrentSession,
         pTop: upLevel,
         pBot: lowLevel,
-        pMid: showMeanLine ? mid : undefined,
+        pMid: mid,
         fillColor: hexToRgba(zoneColor, fillAlpha),
         lineColor: hexToRgba(zoneColor, 0.85),
-        lineWidth: 1.2,
+        lineWidth,
         dashed: true,
         showBorder: true,
         showTop: true,
         showBot: true,
         showMid: showMeanLine,
-        label: `Red Bar Zone (${effLowRatio.toFixed(2)} - ${effUpRatio.toFixed(2)})`,
-        labelPos: 'above',
+        label: showLabels ? `Red Bar (${effLowRatio.toFixed(2)}–${effUpRatio.toFixed(2)})` : '',
+        labelPos: showLabels ? 'above' : 'none',
         labelColor: zoneColor,
       });
 
@@ -256,7 +300,7 @@ export const redBarIndicator = {
           position: 'aboveBar',
           color: zoneColor,
           shape: 'arrowDown',
-          text: 'Red Bar',
+          text: showLabels ? 'RB' : '',
           size: 1,
         });
       }
@@ -291,32 +335,32 @@ export const redBarIndicator = {
       }
     }
 
-    if (latestRedBarInfo) {
+    if (latestRedBarInfo && showPriceLines) {
       if (showMeanLine) {
         priceLines.push({
           price: latestRedBarInfo.mid,
           color: hexToRgba(zoneColor, 0.85),
-          lineWidth: 1,
+          lineWidth: Math.max(1, Math.min(4, Math.round(lineWidth))),
           lineStyle: 3, // LargeDashed
           axisLabelVisible: true,
-          title: 'Red Bar Mid (50%)',
+          title: showLabels ? 'RB Mid' : '',
         });
       }
       priceLines.push({
         price: latestRedBarInfo.upLevel,
         color: zoneColor,
-        lineWidth: 1,
+        lineWidth: Math.max(1, Math.min(4, Math.round(lineWidth))),
         lineStyle: 1, // Dotted
         axisLabelVisible: true,
-        title: `Red Zone ${latestRedBarInfo.effUpRatio.toFixed(2)}`,
+        title: showLabels ? `RB ${latestRedBarInfo.effUpRatio.toFixed(2)}` : '',
       });
       priceLines.push({
         price: latestRedBarInfo.lowLevel,
         color: zoneColor,
-        lineWidth: 1,
+        lineWidth: Math.max(1, Math.min(4, Math.round(lineWidth))),
         lineStyle: 1, // Dotted
         axisLabelVisible: true,
-        title: `Red Zone ${latestRedBarInfo.effLowRatio.toFixed(2)}`,
+        title: showLabels ? `RB ${latestRedBarInfo.effLowRatio.toFixed(2)}` : '',
       });
     }
 

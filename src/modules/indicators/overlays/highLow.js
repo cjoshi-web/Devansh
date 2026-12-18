@@ -192,7 +192,7 @@ export const highLowIndicator = {
     lookbackCandles: 80,
     extendCurrentToRight: true,
     showZoneFill: true,
-    showLabels: true,
+    showLabels: false,
     highColor: '#10b981',
     lowColor: '#ef4444',
     lineWidth: 2,

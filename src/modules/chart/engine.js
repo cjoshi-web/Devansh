@@ -1046,13 +1046,15 @@ const ui = createUIController({
     await Promise.all(getVisiblePanes().map((p) => applyActiveIndicatorsForPane(p)));
     refreshPrimaryLegend();
   },
-  async onUpdateIndicatorParams(instanceKey, params) {
+  async onUpdateIndicatorParams(instanceKey, params, opts = {}) {
     const item = state.activeIndicators.find(
       (i) => (i.instanceId || i.id) === instanceKey
     );
     if (!item) return;
-    item.params = { ...item.params, ...params };
-    item.visible = true;
+    item.params = opts?.replace ? { ...(params || {}) } : { ...item.params, ...(params || {}) };
+    if (!opts?.keepVisibility) {
+      item.visible = true;
+    }
     await Promise.all(getVisiblePanes().map((p) => applyActiveIndicatorsForPane(p)));
     refreshPrimaryLegend();
   },

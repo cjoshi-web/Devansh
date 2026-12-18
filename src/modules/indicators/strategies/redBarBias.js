@@ -426,7 +426,7 @@ export const redBarBiasIndicator = {
           lineWidth: 1,
           lineStyle: 2, // Dashed
           axisLabelVisible: true,
-          title: `RB ${slot.label} ${lineTag}`,
+          title: `${slot.label} ${lineTag}`,
         });
       }
     }
