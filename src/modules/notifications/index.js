@@ -7,7 +7,7 @@
  *   3. In-app toast banners & synthesized Web Audio chimes
  */
 
-const STORAGE_NOTIF_PREFS_KEY = 'devansh_notif_prefs_v1';
+const STORAGE_NOTIF_PREFS_KEY = 'devansh_notif_prefs_v2';
 const STORAGE_DEVICE_ID_KEY = 'devansh_push_device_id_v1';
 const lastSignalByInstance = new Map(); // `${symbol}::${instanceKey}` -> { barTime, signalType }
 const permListeners = new Set();
@@ -33,14 +33,14 @@ function getOrCreateDeviceId() {
 }
 
 function loadNotificationPrefs() {
-  const defaults = { globalEnabled: true, soundEnabled: true };
+  const defaults = { globalEnabled: false, soundEnabled: false };
   try {
     const raw = localStorage.getItem(STORAGE_NOTIF_PREFS_KEY);
     if (!raw) return defaults;
     const parsed = JSON.parse(raw);
     return {
-      globalEnabled: parsed?.globalEnabled !== false,
-      soundEnabled: parsed?.soundEnabled !== false,
+      globalEnabled: parsed?.globalEnabled === true,
+      soundEnabled: parsed?.soundEnabled === true,
     };
   } catch {
     return defaults;
@@ -235,7 +235,7 @@ function scheduleBackgroundSync() {
           id: getOrCreateDeviceId(),
           config: {
             ...(latestAlertConfig || {}),
-            globalEnabled: prefs.globalEnabled !== false,
+            globalEnabled: prefs.globalEnabled === true,
           },
         }),
       });
@@ -250,7 +250,7 @@ export function syncBackgroundAlertsConfig(config) {
   const prefs = loadNotificationPrefs();
   latestAlertConfig = {
     ...config,
-    globalEnabled: prefs.globalEnabled !== false,
+    globalEnabled: prefs.globalEnabled === true,
   };
   scheduleBackgroundSync();
 }
@@ -272,7 +272,8 @@ export function initNotificationsManager() {
       .catch(() => {});
   }
 
-  if ('Notification' in window && Notification.permission === 'granted') {
+  const prefs = loadNotificationPrefs();
+  if (prefs.globalEnabled === true && 'Notification' in window && Notification.permission === 'granted') {
     ensureBackgroundPushSubscribed(false);
   }
 }
@@ -426,8 +427,8 @@ export function checkAndSendIndicatorAlerts(activeIndicators, indicatorManager, 
     const valInfo = indicatorManager?.getLegendValue(instanceKey, bar.time);
     if (!valInfo) continue;
 
-    const alertSettings = instance.params?.alerts || { enabled: true, notifyOn: 'all' };
-    if (alertSettings.enabled === false) continue;
+    const alertSettings = instance.params?.alerts || { enabled: false, notifyOn: 'all' };
+    if (alertSettings.enabled !== true) continue;
 
     const signalType = classifySignal(valInfo);
     const stateKey = `${symbolName}::${instanceKey}`;

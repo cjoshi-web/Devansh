@@ -133,7 +133,7 @@ function sanitizeConfig(raw: any): SubscriberConfig {
     renko: raw?.renko && typeof raw.renko === 'object' ? raw.renko : {},
     chartSettings: raw?.chartSettings && typeof raw.chartSettings === 'object' ? raw.chartSettings : {},
     activeIndicators: Array.isArray(raw?.activeIndicators) ? raw.activeIndicators : [],
-    globalEnabled: raw?.globalEnabled !== false,
+    globalEnabled: raw?.globalEnabled === true,
   };
 }
 
@@ -292,8 +292,8 @@ async function evaluateSubscriber(
     const def: any = getIndicatorDefinition(instance.id);
     if (!def) continue;
 
-    const alertSettings = instance.params?.alerts || { enabled: true, notifyOn: 'all' };
-    if (alertSettings.enabled === false) continue;
+    const alertSettings = instance.params?.alerts || { enabled: false, notifyOn: 'all' };
+    if (alertSettings.enabled !== true) continue;
 
     const instanceKey = instance.instanceId || instance.id;
     const output = def.calculate(bars, instance.params || {}, {

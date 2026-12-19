@@ -870,7 +870,223 @@
 }
 
 #modal-indicator-settings {
-  max-width: 540px;
+  max-width: 560px;
+}
+
+#modal-indicator-settings .sheet-body {
+  padding: 14px;
+  gap: 12px;
+}
+
+#modal-indicator-settings .tv-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  padding: 0 12px;
+}
+
+#modal-indicator-settings .tv-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 42px;
+  padding: 0 8px;
+}
+
+#modal-indicator-settings .tv-tab-btn.active::after {
+  left: 16%;
+  right: 16%;
+}
+
+#modal-indicator-settings .tv-settings-sections {
+  gap: 10px;
+}
+
+#modal-indicator-settings .tv-settings-section,
+#modal-indicator-settings .ind-group-details {
+  padding: 0;
+  gap: 0;
+  border: 1px solid var(--tv-border);
+  border-radius: 12px;
+  background-color: var(--tv-surface);
+  overflow: hidden;
+}
+
+#modal-indicator-settings .tv-settings-section-title,
+#modal-indicator-settings .ind-group-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 36px;
+  padding: 0 14px;
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--tv-text-muted);
+  background-color: var(--tv-surface-hover);
+  border-bottom: 1px solid var(--tv-border);
+}
+
+#modal-indicator-settings .ind-group-details:not([open]) .ind-group-summary {
+  border-bottom: none;
+}
+
+#modal-indicator-settings .tv-settings-section-inner,
+#modal-indicator-settings .ind-group-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0 14px;
+  background-color: var(--tv-surface);
+}
+
+#modal-indicator-settings .tv-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 46px;
+  padding: 7px 0;
+  border-top: 1px solid color-mix(in srgb, var(--tv-border) 55%, transparent);
+}
+
+#modal-indicator-settings .tv-setting-row:first-child,
+#modal-indicator-settings .tv-setting-row:first-of-type {
+  border-top: none;
+}
+
+#modal-indicator-settings .tv-setting-row-label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+#modal-indicator-settings .tv-setting-row-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--tv-text);
+  line-height: 1.3;
+  overflow-wrap: break-word;
+}
+
+#modal-indicator-settings .tv-setting-row-hint {
+  font-size: 11px;
+  color: var(--tv-text-muted);
+  line-height: 1.3;
+}
+
+#modal-indicator-settings .tv-setting-row-control {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+#modal-indicator-settings .tv-setting-row.is-timeframe .tv-setting-row-control {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+#modal-indicator-settings .tv-setting-row.is-number .form-input {
+  width: 96px;
+  height: 34px;
+  padding: 0 10px;
+  text-align: right;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 8px;
+}
+
+#modal-indicator-settings .tv-setting-row.is-text .form-input {
+  width: 204px;
+  height: 34px;
+  padding: 0 10px;
+  text-align: left;
+  font-size: 12.5px;
+  font-weight: 500;
+  border-radius: 8px;
+}
+
+#modal-indicator-settings .tv-setting-row .form-select {
+  width: 204px;
+  min-width: 204px;
+  max-width: 204px;
+  height: 34px;
+  padding: 0 28px 0 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  border-radius: 8px;
+  text-overflow: ellipsis;
+}
+
+#modal-indicator-settings .tv-color-chip {
+  width: 106px;
+  height: 34px;
+  padding: 0 8px 0 5px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  gap: 7px;
+  justify-content: flex-start;
+}
+
+#modal-indicator-settings .tv-color-chip input[type="color"] {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+#modal-indicator-settings .tv-color-hex {
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+#modal-indicator-settings .toggle-switch {
+  width: 42px;
+  height: 24px;
+  flex-shrink: 0;
+}
+
+#modal-indicator-settings .toggle-switch.on .toggle-knob {
+  transform: translateX(18px);
+}
+
+#modal-indicator-settings .info-banner {
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+#modal-indicator-settings .tv-alert-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px 14px;
+  background-color: var(--tv-surface);
+}
+
+#modal-indicator-settings .tv-alert-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 14px;
+  text-decoration: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  box-sizing: border-box;
+}
+
+#modal-indicator-settings .tv-alert-btn.hidden {
+  display: none;
 }
 
 .tv-settings-section-inner {
@@ -885,7 +1101,9 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
+  height: 34px;
   padding: 2px;
+  box-sizing: border-box;
   border: 1px solid var(--tv-border);
   border-radius: 8px;
   background-color: var(--tv-bg);
@@ -896,14 +1114,14 @@
   align-items: center;
   justify-content: center;
   min-width: 34px;
-  height: 26px;
-  padding: 0 8px;
+  height: 28px;
+  padding: 0 9px;
   border: none;
   border-radius: 6px;
   background: transparent;
   color: var(--tv-text-muted);
   font-family: inherit;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
@@ -911,8 +1129,8 @@
 }
 
 .tv-seg-opt.is-icon {
-  min-width: 32px;
-  padding: 0 5px;
+  min-width: 34px;
+  padding: 0 6px;
 }
 
 .tv-seg-opt:hover {
@@ -934,18 +1152,22 @@
 .tv-range-wrap {
   display: inline-flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
+  width: 204px;
+  height: 34px;
 }
 
 .tv-range-slider {
-  width: 108px;
+  flex: 1;
+  min-width: 80px;
   height: 4px;
   accent-color: var(--tv-accent);
   cursor: pointer;
 }
 
 .tv-range-val {
-  min-width: 34px;
+  min-width: 36px;
   text-align: right;
   font-family: var(--tv-mono);
   font-size: 11.5px;
@@ -958,16 +1180,17 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   padding: 0;
   border: 1px solid var(--tv-border);
-  border-radius: 5px;
+  border-radius: 6px;
   background: transparent;
   color: var(--tv-text-muted);
   font-size: 13px;
   line-height: 1;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .tv-range-reset:hover {
@@ -994,22 +1217,126 @@
 }
 
 @media (max-width: 560px) {
-  .tv-seg-picker {
+  #modal-indicator-settings .sheet-header {
+    padding: 12px 14px;
+  }
+
+  #modal-indicator-settings .sheet-body {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  #modal-indicator-settings .tv-settings-section-title,
+  #modal-indicator-settings .ind-group-summary {
+    min-height: 36px;
+    padding: 0 12px;
+  }
+
+  #modal-indicator-settings .tv-settings-section-inner,
+  #modal-indicator-settings .ind-group-body {
+    padding: 0 12px;
+  }
+
+  /* Compact inline rows stay neatly single-line on mobile */
+  #modal-indicator-settings .tv-setting-row.is-toggle,
+  #modal-indicator-settings .tv-setting-row.is-number,
+  #modal-indicator-settings .tv-setting-row.is-color {
+    flex-direction: row;
     flex-wrap: nowrap;
+    align-items: center;
+    min-height: 48px;
+    padding: 7px 0;
+  }
+
+  #modal-indicator-settings .tv-setting-row.is-toggle .tv-setting-row-label,
+  #modal-indicator-settings .tv-setting-row.is-number .tv-setting-row-label,
+  #modal-indicator-settings .tv-setting-row.is-color .tv-setting-row-label {
+    min-width: 0;
+    flex: 1;
+  }
+
+  #modal-indicator-settings .tv-setting-row.is-number .form-input {
+    width: 96px;
+    height: 36px;
+  }
+
+  #modal-indicator-settings .tv-color-chip {
+    width: 106px;
+    height: 36px;
+  }
+
+  /* Wide controls stack cleanly at full uniform 100% width */
+  #modal-indicator-settings .tv-setting-row.is-select,
+  #modal-indicator-settings .tv-setting-row.is-text,
+  #modal-indicator-settings .tv-setting-row.is-seg,
+  #modal-indicator-settings .tv-setting-row.is-range,
+  #modal-indicator-settings .tv-setting-row.is-timeframe {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    min-height: 0;
+    padding: 10px 0;
+  }
+
+  #modal-indicator-settings .tv-setting-row.is-select .tv-setting-row-label,
+  #modal-indicator-settings .tv-setting-row.is-text .tv-setting-row-label,
+  #modal-indicator-settings .tv-setting-row.is-seg .tv-setting-row-label,
+  #modal-indicator-settings .tv-setting-row.is-range .tv-setting-row-label,
+  #modal-indicator-settings .tv-setting-row.is-timeframe .tv-setting-row-label {
+    min-width: 0;
+    width: 100%;
+  }
+
+  #modal-indicator-settings .tv-setting-row.is-select .tv-setting-row-control,
+  #modal-indicator-settings .tv-setting-row.is-text .tv-setting-row-control,
+  #modal-indicator-settings .tv-setting-row.is-seg .tv-setting-row-control,
+  #modal-indicator-settings .tv-setting-row.is-range .tv-setting-row-control,
+  #modal-indicator-settings .tv-setting-row.is-timeframe .tv-setting-row-control {
+    width: 100%;
     max-width: 100%;
-    overflow-x: auto;
-    scrollbar-width: none;
+    justify-content: stretch;
+    align-items: stretch;
   }
-  .tv-seg-picker::-webkit-scrollbar {
-    display: none;
+
+  #modal-indicator-settings .tv-setting-row.is-select .form-select,
+  #modal-indicator-settings .tv-setting-row.is-timeframe .form-select,
+  #modal-indicator-settings .tv-setting-row.is-text .form-input {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    height: 38px;
+    font-size: 13px;
   }
-  .tv-seg-opt {
-    min-width: 30px;
+
+  #modal-indicator-settings .tv-seg-picker {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    width: 100%;
+    height: 38px;
+  }
+
+  #modal-indicator-settings .tv-seg-opt {
+    min-width: 0;
+    width: 100%;
+    height: 32px;
     padding: 0 6px;
-    font-size: 10.5px;
+    font-size: 11.5px;
   }
-  .tv-range-slider {
-    width: 92px;
+
+  #modal-indicator-settings .tv-range-wrap {
+    width: 100%;
+    height: 38px;
+  }
+
+  #modal-indicator-settings .tv-settings-footer {
+    padding: 10px 12px;
+  }
+
+  #modal-indicator-settings .tv-settings-footer .secondary-btn,
+  #modal-indicator-settings .tv-settings-footer .primary-btn {
+    min-height: 40px;
+    padding: 8px 14px;
   }
 }
 
@@ -1029,4 +1356,3 @@
   align-items: center;
   gap: 8px;
 }
-

@@ -1007,7 +1007,10 @@ const ui = createUIController({
       instanceId: createIndicatorInstanceId(defId),
       id: defId,
       visible: true,
-      params: { ...def.defaultParams },
+      params: {
+        ...def.defaultParams,
+        alerts: { enabled: false, notifyOn: 'all' },
+      },
     });
     await Promise.all(getVisiblePanes().map((p) => applyActiveIndicatorsForPane(p)));
     refreshPrimaryLegend();

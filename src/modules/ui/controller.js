@@ -1211,7 +1211,7 @@ export function createUIController(callbacks) {
 
     const params = { ...def.defaultParams, ...(instance.params || {}) };
     const styleState = { ...(instance.params?._style || {}) };
-    const alertParams = instance.params?.alerts || { enabled: true, notifyOn: 'all' };
+    const alertParams = instance.params?.alerts || { enabled: false, notifyOn: 'all' };
 
     openModal(modalIndicatorSettings, { livePreview: true, preserveRevert: Boolean(modalOpts?.revertSnapshot) });
     indicatorSettingsTitleEl.textContent =
@@ -1338,7 +1338,7 @@ export function createUIController(callbacks) {
 
     const alertChk = document.createElement('input');
     alertChk.type = 'checkbox';
-    alertChk.checked = alertParams.enabled !== false;
+    alertChk.checked = alertParams.enabled === true;
 
     const notifyOnSel = document.createElement('select');
     notifyOnSel.className = 'form-select';
@@ -1440,9 +1440,9 @@ export function createUIController(callbacks) {
       }
     }
 
-    function makeSettingRow(title, hint = '') {
+    function makeSettingRow(title, hint = '', kind = '') {
       const row = document.createElement('div');
-      row.className = 'tv-setting-row';
+      row.className = kind ? `tv-setting-row is-${kind}` : 'tv-setting-row';
       const labelWrap = document.createElement('div');
       labelWrap.className = 'tv-setting-row-label';
       const titleEl = document.createElement('span');
@@ -1602,7 +1602,16 @@ export function createUIController(callbacks) {
     }
 
     function buildSchemaFieldRow(field) {
-      const { row, ctrlWrap } = makeSettingRow(field.label, field.hint || '');
+      let rowKind = 'text';
+      if (field.type === 'boolean') rowKind = 'toggle';
+      else if (isWidthField(field) || isLineStyleField(field)) rowKind = 'seg';
+      else if (isOpacityField(field)) rowKind = 'range';
+      else if (field.type === 'number') rowKind = 'number';
+      else if (field.type === 'color') rowKind = 'color';
+      else if (field.type === 'timeframe') rowKind = 'timeframe';
+      else if (field.type === 'select') rowKind = 'select';
+
+      const { row, ctrlWrap } = makeSettingRow(field.label, field.hint || '', rowKind);
 
       if (field.type === 'boolean') {
         const { chk, swBtn } = makeToggleSwitch(Boolean(params[field.key]), field.label, () => {
@@ -1774,8 +1783,6 @@ export function createUIController(callbacks) {
         ctrlWrap.appendChild(sel);
 
         if (field.type === 'timeframe') {
-          ctrlWrap.style.flexDirection = 'column';
-          ctrlWrap.style.alignItems = 'flex-end';
           const toggleCustomBtn = document.createElement('button');
           toggleCustomBtn.type = 'button';
           toggleCustomBtn.className = 'inline-custom-toggle';
@@ -1833,8 +1840,11 @@ export function createUIController(callbacks) {
           const titleEl = document.createElement('div');
           titleEl.className = 'tv-settings-section-title';
           titleEl.textContent = secName;
+          const body = document.createElement('div');
+          body.className = 'tv-settings-section-inner';
+          for (const f of secFields) body.appendChild(buildSchemaFieldRow(f));
           card.appendChild(titleEl);
-          for (const f of secFields) card.appendChild(buildSchemaFieldRow(f));
+          card.appendChild(body);
           targetContainer.appendChild(card);
         }
         idx++;
@@ -1879,16 +1889,20 @@ export function createUIController(callbacks) {
       const linesTitle = document.createElement('div');
       linesTitle.className = 'tv-settings-section-title';
       linesTitle.textContent = caps.hasLines ? 'Lines & Plots' : 'Zones & Lines';
+      const linesBody = document.createElement('div');
+      linesBody.className = 'tv-settings-section-inner';
       linesCard.appendChild(linesTitle);
+      linesCard.appendChild(linesBody);
 
       // Line Width
       if (nativeWidthField) {
         promotedKeys.add(nativeWidthField.key);
-        linesCard.appendChild(buildSchemaFieldRow(nativeWidthField));
+        linesBody.appendChild(buildSchemaFieldRow(nativeWidthField));
       } else {
         const { row, ctrlWrap } = makeSettingRow(
           caps.hasLines ? 'Line Width' : 'Border Width',
-          'Override stroke thickness'
+          'Override stroke thickness',
+          'seg'
         );
         ctrlWrap.appendChild(
           makeSegmentedPicker({
@@ -1903,15 +1917,15 @@ export function createUIController(callbacks) {
             },
           })
         );
-        linesCard.appendChild(row);
+        linesBody.appendChild(row);
       }
 
       // Line Style (Solid / Dashed / Dotted / Long)
       if (nativeLineStyleField) {
         promotedKeys.add(nativeLineStyleField.key);
-        linesCard.appendChild(buildSchemaFieldRow(nativeLineStyleField));
+        linesBody.appendChild(buildSchemaFieldRow(nativeLineStyleField));
       } else if (caps.hasLines || (caps.hasPriceLines && !caps.hasZones)) {
-        const { row, ctrlWrap } = makeSettingRow('Line Style', 'Solid, dashed or dotted');
+        const { row, ctrlWrap } = makeSettingRow('Line Style', 'Solid, dashed or dotted', 'seg');
         ctrlWrap.appendChild(
           makeSegmentedPicker({
             options: LINE_STYLE_OPTIONS,
@@ -1925,12 +1939,12 @@ export function createUIController(callbacks) {
             },
           })
         );
-        linesCard.appendChild(row);
+        linesBody.appendChild(row);
       }
 
       // Plot Shape (Line / Step / Curve) for line indicators
       if (caps.hasLines) {
-        const { row, ctrlWrap } = makeSettingRow('Line Type', 'Straight, step or curved');
+        const { row, ctrlWrap } = makeSettingRow('Line Type', 'Straight, step or curved', 'seg');
         ctrlWrap.appendChild(
           makeSegmentedPicker({
             options: getLineTypeOptions(),
@@ -1944,12 +1958,12 @@ export function createUIController(callbacks) {
             },
           })
         );
-        linesCard.appendChild(row);
+        linesBody.appendChild(row);
       }
 
       // Zone Border Style
       if (caps.hasZones && (!nativeLineStyleField || caps.hasLines)) {
-        const { row, ctrlWrap } = makeSettingRow('Zone Border', 'Outline around shaded boxes');
+        const { row, ctrlWrap } = makeSettingRow('Zone Border', 'Outline around shaded boxes', 'seg');
         ctrlWrap.appendChild(
           makeSegmentedPicker({
             options: ZONE_BORDER_OPTIONS,
@@ -1963,16 +1977,16 @@ export function createUIController(callbacks) {
             },
           })
         );
-        linesCard.appendChild(row);
+        linesBody.appendChild(row);
       }
 
       // Zone / Fill Opacity Slider
       if (singleNativeOpacity) {
         promotedKeys.add(singleNativeOpacity.key);
-        linesCard.appendChild(buildSchemaFieldRow(singleNativeOpacity));
+        linesBody.appendChild(buildSchemaFieldRow(singleNativeOpacity));
       } else if (caps.hasZones || caps.hasFills) {
         const isAuto = styleState.zoneOpacity === undefined || styleState.zoneOpacity === null;
-        const { row, ctrlWrap } = makeSettingRow('Fill Opacity', 'Zone & cloud shading strength');
+        const { row, ctrlWrap } = makeSettingRow('Fill Opacity', 'Zone & cloud shading strength', 'range');
         const { wrap: sliderWrap } = makeOpacitySlider({
           valuePct: isAuto ? 20 : Math.round(Number(styleState.zoneOpacity) * 100),
           minPct: 0,
@@ -1987,13 +2001,13 @@ export function createUIController(callbacks) {
           },
         });
         ctrlWrap.appendChild(sliderWrap);
-        linesCard.appendChild(row);
+        linesBody.appendChild(row);
       }
 
       // Line Opacity Slider
       if (caps.hasLines) {
         const isAuto = styleState.lineOpacity === undefined || styleState.lineOpacity === null;
-        const { row, ctrlWrap } = makeSettingRow('Line Opacity', 'Soften indicator lines');
+        const { row, ctrlWrap } = makeSettingRow('Line Opacity', 'Soften indicator lines', 'range');
         const { wrap: sliderWrap } = makeOpacitySlider({
           valuePct: isAuto ? 100 : Math.round(Number(styleState.lineOpacity) * 100),
           minPct: 20,
@@ -2008,7 +2022,7 @@ export function createUIController(callbacks) {
           },
         });
         ctrlWrap.appendChild(sliderWrap);
-        linesCard.appendChild(row);
+        linesBody.appendChild(row);
       }
 
       styleContainer.appendChild(linesCard);
@@ -2020,68 +2034,74 @@ export function createUIController(callbacks) {
     const cleanTitle = document.createElement('div');
     cleanTitle.className = 'tv-settings-section-title';
     cleanTitle.textContent = 'Labels & Visibility';
+    const cleanBody = document.createElement('div');
+    cleanBody.className = 'tv-settings-section-inner';
     cleanCard.appendChild(cleanTitle);
+    cleanCard.appendChild(cleanBody);
 
     if (nativeShowLabelsField) {
       promotedKeys.add(nativeShowLabelsField.key);
-      cleanCard.appendChild(buildSchemaFieldRow(nativeShowLabelsField));
+      cleanBody.appendChild(buildSchemaFieldRow(nativeShowLabelsField));
     } else if (caps.hasLabels && !caps.isOscillator) {
       const curShow = getEffectiveCleanFlag('showLabels', params, def, true);
       const { row, ctrlWrap } = makeSettingRow(
         'On-Chart Labels',
-        'Zone captions, level titles & floating text'
+        'Zone captions, level titles & floating text',
+        'toggle'
       );
       const { swBtn } = makeToggleSwitch(curShow, 'On-Chart Labels', (val) => {
         styleState.showLabels = val;
         scheduleLivePreview(true);
       });
       ctrlWrap.appendChild(swBtn);
-      cleanCard.appendChild(row);
+      cleanBody.appendChild(row);
     }
 
     if (nativeShowMidField) {
       promotedKeys.add(nativeShowMidField.key);
-      cleanCard.appendChild(buildSchemaFieldRow(nativeShowMidField));
+      cleanBody.appendChild(buildSchemaFieldRow(nativeShowMidField));
     } else if (caps.hasZoneMid && !caps.schemaHasShowMid) {
       const curMid = getEffectiveCleanFlag('showZoneMid', params, def, true);
       const { row, ctrlWrap } = makeSettingRow(
         'Zone Midpoint (50%) Line',
-        'Center line inside shaded zones'
+        'Center line inside shaded zones',
+        'toggle'
       );
       const { swBtn } = makeToggleSwitch(curMid, 'Zone Midpoint Line', (val) => {
         styleState.showZoneMid = val;
         scheduleLivePreview(true);
       });
       ctrlWrap.appendChild(swBtn);
-      cleanCard.appendChild(row);
+      cleanBody.appendChild(row);
     }
 
     if (nativeShowPriceLinesField) {
       promotedKeys.add(nativeShowPriceLinesField.key);
-      cleanCard.appendChild(buildSchemaFieldRow(nativeShowPriceLinesField));
+      cleanBody.appendChild(buildSchemaFieldRow(nativeShowPriceLinesField));
     } else if (caps.hasPriceLines) {
       const curPl = getEffectiveCleanFlag('showPriceLines', params, def, true);
       const { row, ctrlWrap } = makeSettingRow(
         caps.isOscillator ? 'Reference Levels' : 'Full-Width Price Lines',
-        caps.isOscillator ? 'Horizontal threshold lines' : 'Horizontal lines across full chart'
+        caps.isOscillator ? 'Horizontal threshold lines' : 'Horizontal lines across full chart',
+        'toggle'
       );
       const { swBtn } = makeToggleSwitch(curPl, 'Full-Width Price Lines', (val) => {
         styleState.showPriceLines = val;
         scheduleLivePreview(true);
       });
       ctrlWrap.appendChild(swBtn);
-      cleanCard.appendChild(row);
+      cleanBody.appendChild(row);
     }
 
     if (caps.hasMarkers && !caps.schemaHasShowMarkers) {
       const curMk = styleState.showMarkers !== false;
-      const { row, ctrlWrap } = makeSettingRow('Signals & Markers', 'Arrows and entry badges on bars');
+      const { row, ctrlWrap } = makeSettingRow('Signals & Markers', 'Arrows and entry badges on bars', 'toggle');
       const { swBtn } = makeToggleSwitch(curMk, 'Signals & Markers', (val) => {
         styleState.showMarkers = val;
         scheduleLivePreview(true);
       });
       ctrlWrap.appendChild(swBtn);
-      cleanCard.appendChild(row);
+      cleanBody.appendChild(row);
     }
 
     if (caps.hasLines || caps.hasPriceLines) {
@@ -2090,7 +2110,8 @@ export function createUIController(callbacks) {
         typeof styleState.showAxisLabels === 'boolean' ? styleState.showAxisLabels : defaultAxis;
       const { row, ctrlWrap } = makeSettingRow(
         'Price-Axis Values',
-        'Show latest numeric tag on right scale'
+        'Show latest numeric tag on right scale',
+        'toggle'
       );
       const { swBtn } = makeToggleSwitch(curAxis, 'Price-Axis Values', (val) => {
         if (val === defaultAxis) delete styleState.showAxisLabels;
@@ -2098,10 +2119,10 @@ export function createUIController(callbacks) {
         scheduleLivePreview(true);
       });
       ctrlWrap.appendChild(swBtn);
-      cleanCard.appendChild(row);
+      cleanBody.appendChild(row);
     }
 
-    if (cleanCard.childElementCount > 1) {
+    if (cleanBody.childElementCount > 0) {
       styleContainer.appendChild(cleanCard);
     }
 
@@ -2111,54 +2132,95 @@ export function createUIController(callbacks) {
 
     panes['Style'].appendChild(styleContainer);
 
-    // --- 3. Push Alerts Tab ---
+    // --- 3. Alerts Tab (Uniform Card Design, OFF by Default) ---
     const alertsPane = panes['Alerts'];
-    const alertCard = document.createElement('div');
-    alertCard.className = 'setting-card';
-    alertCard.style.cssText = 'display: flex; flex-direction: column; gap: 14px;';
+    const alertsWrap = document.createElement('div');
+    alertsWrap.className = 'tv-settings-sections';
 
-    const alertHeader = document.createElement('div');
-    const alertHeadTitle = document.createElement('div');
-    alertHeadTitle.style.cssText = 'font-weight: 700; font-size: 14px; color: var(--tv-text); margin-bottom: 4px;';
-    alertHeadTitle.textContent = `Mobile Push Notifications for ${def.name}`;
+    const alertRuleCard = document.createElement('div');
+    alertRuleCard.className = 'tv-settings-section';
+    const alertRuleTitle = document.createElement('div');
+    alertRuleTitle.className = 'tv-settings-section-title';
+    alertRuleTitle.textContent = 'Indicator Alert Rule';
+    const alertRuleBody = document.createElement('div');
+    alertRuleBody.className = 'tv-settings-section-inner';
+
+    const { row: enableRow, ctrlWrap: enableCtrl } = makeSettingRow(
+      'Enable Signal Alerts',
+      'Off by default — turn on to receive alerts',
+      'toggle'
+    );
+    const alertToggleBtn = document.createElement('button');
+    alertToggleBtn.type = 'button';
+    alertToggleBtn.className = `toggle-switch${alertChk.checked ? ' on' : ''}`;
+    alertToggleBtn.setAttribute('role', 'switch');
+    alertToggleBtn.setAttribute('aria-label', `Enable alerts for ${def.name}`);
+    alertToggleBtn.setAttribute('aria-checked', String(alertChk.checked));
+    alertToggleBtn.innerHTML = '<span class="toggle-knob"></span>';
+    alertChk.style.display = 'none';
+    alertToggleBtn.addEventListener('click', () => {
+      alertChk.checked = !alertChk.checked;
+      alertToggleBtn.classList.toggle('on', alertChk.checked);
+      alertToggleBtn.setAttribute('aria-checked', String(alertChk.checked));
+      scheduleLivePreview(true);
+    });
+    enableCtrl.append(alertChk, alertToggleBtn);
+    alertRuleBody.appendChild(enableRow);
+
+    const { row: triggerRow, ctrlWrap: triggerCtrl } = makeSettingRow(
+      'Trigger On',
+      'Which signals send notifications',
+      'select'
+    );
+    notifyOnSel.addEventListener('change', () => scheduleLivePreview(true));
+    triggerCtrl.appendChild(notifyOnSel);
+    alertRuleBody.appendChild(triggerRow);
+
+    alertRuleCard.append(alertRuleTitle, alertRuleBody);
+    alertsWrap.appendChild(alertRuleCard);
+
+    const deviceCard = document.createElement('div');
+    deviceCard.className = 'tv-settings-section';
+    const deviceTitle = document.createElement('div');
+    deviceTitle.className = 'tv-settings-section-title';
+    deviceTitle.textContent = 'Device Push Notifications';
+    const deviceBody = document.createElement('div');
+    deviceBody.className = 'tv-alert-actions';
+
     const alertHeadSub = document.createElement('div');
-    alertHeadSub.style.cssText = 'font-size: 12px; color: var(--tv-text-muted); line-height: 1.4;';
-    alertHeadSub.textContent = 'Get instant device push alerts and audio chimes whenever this indicator triggers a BUY, SELL, or EXIT signal.';
-    alertHeader.appendChild(alertHeadTitle);
-    alertHeader.appendChild(alertHeadSub);
-    alertCard.appendChild(alertHeader);
+    alertHeadSub.className = 'tv-setting-row-hint';
+    alertHeadSub.textContent = 'Push notifications and sounds stay off until you enable them on this device.';
+    deviceBody.appendChild(alertHeadSub);
 
     const permBtn = document.createElement('button');
     permBtn.type = 'button';
-    permBtn.className = 'secondary-btn';
-    permBtn.style.cssText = 'width: 100%; justify-content: center; gap: 8px; font-weight: 600;';
+    permBtn.className = 'secondary-btn tv-alert-btn';
 
     const standaloneLink = document.createElement('a');
     standaloneLink.href = typeof window !== 'undefined' ? window.location.href : '/';
     standaloneLink.target = '_blank';
     standaloneLink.rel = 'noopener noreferrer';
-    standaloneLink.className = 'primary-btn hidden';
-    standaloneLink.style.cssText = 'width: 100%; justify-content: center; text-decoration: none; gap: 8px; font-weight: 600;';
-    standaloneLink.textContent = '↗ Open Standalone App for Lock-Screen Push';
+    standaloneLink.className = 'primary-btn tv-alert-btn hidden';
+    standaloneLink.textContent = 'Open Standalone App for Push';
 
     const refreshPermBtnLabel = async () => {
       const diag = await getPushDiagnostics();
       if (diag.perm === 'granted') {
         permBtn.textContent = diag.webPushActive
-          ? '✓ Background Push Active (Works Even When Closed)'
-          : '✓ Push Notifications Enabled';
+          ? 'Background Push Active'
+          : 'Push Notifications Enabled';
         standaloneLink.classList.add('hidden');
       } else if (diag.perm === 'iframe_restricted') {
-        permBtn.textContent = '⚠ Preview Frame Blocks Browser Push — Tap Link Below';
+        permBtn.textContent = 'Preview Blocks Push — Open Standalone';
         standaloneLink.classList.remove('hidden');
       } else if (diag.perm === 'denied') {
-        permBtn.textContent = '⚠ Blocked in Browser — Allow Site Notifications & Tap to Re-check';
+        permBtn.textContent = 'Blocked in Browser — Tap to Re-check';
         standaloneLink.classList.add('hidden');
       } else if (diag.perm === 'unsupported') {
-        permBtn.textContent = '⚠ In-App & Audio Alerts Only (Browser Push Unsupported)';
+        permBtn.textContent = 'Browser Push Unsupported';
         standaloneLink.classList.add('hidden');
       } else {
-        permBtn.textContent = 'Enable Background Mobile / Desktop Push';
+        permBtn.textContent = 'Enable Mobile / Desktop Push';
         standaloneLink.classList.add('hidden');
       }
     };
@@ -2170,38 +2232,21 @@ export function createUIController(callbacks) {
       await requestNotificationPermission();
       await refreshPermBtnLabel();
     });
-    alertCard.appendChild(permBtn);
-    alertCard.appendChild(standaloneLink);
     void unsubPerm;
-
-    const alertChkRow = document.createElement('label');
-    alertChkRow.className = 'checkbox-row';
-    const alertChkSpan = document.createElement('span');
-    alertChkSpan.textContent = `Enable Active Alerts for ${def.name}`;
-    alertChkRow.appendChild(alertChk);
-    alertChkRow.appendChild(alertChkSpan);
-    alertCard.appendChild(alertChkRow);
-
-    const notifyOnField = document.createElement('div');
-    notifyOnField.className = 'form-field';
-    const notifyOnLbl = document.createElement('label');
-    notifyOnLbl.className = 'form-label';
-    notifyOnLbl.textContent = 'Trigger On Signal Type';
-    notifyOnField.appendChild(notifyOnLbl);
-    notifyOnField.appendChild(notifyOnSel);
-    alertCard.appendChild(notifyOnField);
 
     const testAlertBtn = document.createElement('button');
     testAlertBtn.type = 'button';
-    testAlertBtn.className = 'secondary-btn';
-    testAlertBtn.style.cssText = 'width: 100%; justify-content: center; gap: 8px; font-weight: 600;';
-    testAlertBtn.textContent = 'Send Test Push & Sound Alert';
+    testAlertBtn.className = 'secondary-btn tv-alert-btn';
+    testAlertBtn.textContent = 'Send Test Alert & Chime';
     testAlertBtn.addEventListener('click', () => {
       sendTestPushNotification(def.name);
     });
-    alertCard.appendChild(testAlertBtn);
 
-    alertsPane.appendChild(alertCard);
+    deviceBody.append(permBtn, standaloneLink, testAlertBtn);
+    deviceCard.append(deviceTitle, deviceBody);
+    alertsWrap.appendChild(deviceCard);
+
+    alertsPane.appendChild(alertsWrap);
 
     syncConditionalFields();
 
@@ -2216,7 +2261,11 @@ export function createUIController(callbacks) {
       }
       hasMutatedPreview = true;
       ensureRevertHook();
-      await callbacks.onUpdateIndicatorParams?.(resolvedKey, { ...def.defaultParams }, { replace: true });
+      await callbacks.onUpdateIndicatorParams?.(
+        resolvedKey,
+        { ...def.defaultParams, alerts: { enabled: false, notifyOn: 'all' } },
+        { replace: true }
+      );
       openIndicatorSettingsModal(resolvedKey, activeSettingTab, {
         revertSnapshot: initialSnapshot,
         revertVisible: initialVisible,
@@ -2632,13 +2681,13 @@ export function createUIController(callbacks) {
           createCompactIconToggleRow(
             ICONS.bell,
             'Signal Alerts',
-            prefs.globalEnabled !== false,
+            prefs.globalEnabled === true,
             (v) => saveNotificationPrefs({ globalEnabled: v })
           ),
           createCompactIconToggleRow(
             ICONS.play,
             'Audio Chime',
-            prefs.soundEnabled !== false,
+            prefs.soundEnabled === true,
             (v) => saveNotificationPrefs({ soundEnabled: v })
           )
         );
@@ -2670,7 +2719,7 @@ export function createUIController(callbacks) {
             const def = getIndicatorDefinition(inst.id);
             if (!def) continue;
             const resolvedKey = inst.instanceId || inst.id;
-            const alertCfg = inst.params?.alerts || { enabled: true, notifyOn: 'all' };
+            const alertCfg = inst.params?.alerts || { enabled: false, notifyOn: 'all' };
 
             const ruleRow = document.createElement('div');
             ruleRow.className = 'studio-alert-row';
@@ -2679,7 +2728,7 @@ export function createUIController(callbacks) {
             left.className = 'studio-row-left';
             const sw = document.createElement('button');
             sw.type = 'button';
-            let isOn = alertCfg.enabled !== false;
+            let isOn = alertCfg.enabled === true;
             sw.className = `toggle-switch ${isOn ? 'on' : ''}`;
             sw.setAttribute('aria-pressed', String(isOn));
             sw.innerHTML = '<span class="toggle-knob"></span>';
