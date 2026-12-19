@@ -6,7 +6,7 @@
  * (Glossy 3D, Gradient, Neon Glow, Classic), Indicator Gloss/Gradient mode, and 7 palettes.
  */
 
-export const STORAGE_APPEARANCE_KEY = 'devansh_appearance_v4';
+export const STORAGE_APPEARANCE_KEY = 'devansh_appearance_v5';
 
 export const THEME_OPTIONS = [
   {
@@ -448,9 +448,9 @@ export const DEFAULT_APPEARANCE = {
   iconPack: 'precision_pro',
   candleStyle: 'classic',
   indicatorStyle: 'classic',
-  candlePreset: 'cyan_orange',
-  upColor: '#06b6d4',
-  downColor: '#ea580c',
+  candlePreset: 'ocean_amber',
+  upColor: '#0ea5e9',
+  downColor: '#f97316',
   hollowUp: false,
   showWicks: true,
   showBorders: true,

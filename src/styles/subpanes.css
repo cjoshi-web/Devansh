@@ -15,6 +15,9 @@
 
 .osc-subpane {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
   width: 100%;
   height: 124px;
   min-height: 56px;
@@ -86,9 +89,12 @@ body.is-resizing-osc * {
 }
 
 .osc-subpane-canvas {
+  flex: 1 1 0;
+  min-height: 0;
   width: 100%;
   height: 100%;
   overflow: hidden;
+  touch-action: none;
 }
 
 .osc-subpane-canvas a[href*="tradingview"],
@@ -103,7 +109,7 @@ body.is-resizing-osc * {
   z-index: 8;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   padding: 2px 8px;
   border-radius: 6px;
   background: color-mix(in srgb, var(--tv-panel) 84%, transparent);
@@ -112,8 +118,24 @@ body.is-resizing-osc * {
   font-size: 11px;
   line-height: 1.2;
   pointer-events: auto;
-  max-width: calc(100% - 86px);
+  max-width: calc(100% - 82px);
   overflow: hidden;
+}
+
+.osc-subpane.is-compact .osc-subpane-header {
+  top: 2px;
+  left: 6px;
+  gap: 4px;
+  padding: 1px 5px;
+  font-size: 9.5px;
+}
+
+.osc-subpane.is-tall .osc-subpane-header {
+  top: 6px;
+  left: 10px;
+  gap: 8px;
+  padding: 3px 9px;
+  font-size: 12px;
 }
 
 .osc-subpane-title {
@@ -121,6 +143,7 @@ body.is-resizing-osc * {
   color: var(--tv-text);
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .osc-subpane-title:hover {
@@ -131,6 +154,7 @@ body.is-resizing-osc * {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
   font-family: "JetBrains Mono", monospace;
   font-size: 10.5px;
   font-weight: 600;
@@ -139,11 +163,22 @@ body.is-resizing-osc * {
   text-overflow: ellipsis;
 }
 
+.osc-subpane.is-compact .osc-subpane-vals {
+  gap: 5px;
+  font-size: 9px;
+}
+
+.osc-subpane.is-tall .osc-subpane-vals {
+  gap: 9px;
+  font-size: 11.5px;
+}
+
 .osc-subpane-actions {
   display: inline-flex;
   align-items: center;
   gap: 2px;
   margin-left: 2px;
+  flex-shrink: 0;
 }
 
 .osc-subpane-btn {
@@ -160,6 +195,11 @@ body.is-resizing-osc * {
   cursor: pointer;
 }
 
+.osc-subpane.is-compact .osc-subpane-btn {
+  width: 15px;
+  height: 15px;
+}
+
 .osc-subpane-btn:hover {
   color: var(--tv-text);
   background: color-mix(in srgb, var(--tv-border) 45%, transparent);
@@ -168,6 +208,122 @@ body.is-resizing-osc * {
 .osc-subpane-btn svg {
   width: 12px;
   height: 12px;
+}
+
+.osc-subpane.is-compact .osc-subpane-btn svg {
+  width: 10px;
+  height: 10px;
+}
+
+/* Compact inner Y-value zoom pill (− / Auto / +) */
+.osc-subpane-yzoom {
+  position: absolute;
+  right: 8px;
+  bottom: 4px;
+  z-index: 9;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 1px 2px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--tv-panel) 84%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tv-border) 75%, transparent);
+  backdrop-filter: blur(6px);
+  opacity: 0.72;
+  transition: opacity 140ms ease, border-color 140ms ease;
+}
+
+.osc-subpane-yzoom.has-scale {
+  right: 74px;
+}
+
+.osc-subpane-yzoom.is-bottom {
+  bottom: 29px;
+}
+
+.osc-subpane-yzoom:hover,
+.osc-subpane-yzoom.is-zoomed,
+.osc-subpane-yzoom.is-active {
+  opacity: 1;
+}
+
+.osc-subpane-yzoom.is-zoomed {
+  border-color: var(--tv-accent);
+}
+
+.osc-yz-btn,
+.osc-yz-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 17px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--tv-text-muted);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.osc-yz-btn {
+  width: 17px;
+  font-size: 12px;
+}
+
+.osc-yz-badge {
+  min-width: 28px;
+  padding: 0 3px;
+  font-size: 9px;
+}
+
+.osc-subpane-yzoom.is-zoomed .osc-yz-badge {
+  color: var(--tv-accent);
+}
+
+.osc-yz-btn:hover,
+.osc-yz-badge:hover {
+  color: var(--tv-text);
+  background: color-mix(in srgb, var(--tv-border) 50%, transparent);
+}
+
+.osc-subpane.is-compact .osc-yz-btn,
+.osc-subpane.is-compact .osc-yz-badge {
+  height: 15px;
+}
+
+.osc-subpane.is-compact .osc-yz-btn {
+  width: 15px;
+  font-size: 11px;
+}
+
+.osc-subpane.is-compact .osc-yz-badge {
+  min-width: 24px;
+  font-size: 8.5px;
+}
+
+/* Invisible right-edge drag rail for vertical scaling when price scale is hidden */
+.osc-subpane-yrail {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 26px;
+  z-index: 7;
+  cursor: ns-resize;
+  touch-action: none;
+  background: transparent;
+}
+
+.osc-subpane-yrail.hidden {
+  display: none;
+}
+
+.osc-subpane-yrail.is-dragging {
+  background: color-mix(in srgb, var(--tv-accent) 12%, transparent);
 }
 
 @media (max-width: 767px) {
@@ -187,15 +343,36 @@ body.is-resizing-osc * {
     background: color-mix(in srgb, var(--tv-text-muted) 62%, transparent);
   }
   .osc-subpane-header {
-    top: 8px;
+    top: 7px;
     left: 6px;
     gap: 5px;
     padding: 1px 6px;
     font-size: 10px;
+    max-width: calc(100% - 76px);
+  }
+  .osc-subpane.is-compact .osc-subpane-header {
+    top: 5px;
+    font-size: 9px;
   }
   .osc-subpane-vals {
     font-size: 9.5px;
     gap: 5px;
+  }
+  .osc-subpane-yzoom {
+    opacity: 0.9;
+  }
+  .osc-subpane-yzoom.has-scale {
+    right: 72px;
+  }
+  .osc-yz-btn {
+    width: 20px;
+    height: 19px;
+    font-size: 13px;
+  }
+  .osc-yz-badge {
+    min-width: 30px;
+    height: 19px;
+    font-size: 9.5px;
   }
 }
 

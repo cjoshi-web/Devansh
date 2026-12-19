@@ -91,7 +91,7 @@ export function createUIController(callbacks) {
 
   let searchDebounce = null;
   let searchSeq = 0;
-  let activeTimeframe = '30m';
+  let activeTimeframe = '5m';
   let activeIndicatorCategory = 'All';
   let lastSettingsSnapshot = null;
 
@@ -382,7 +382,7 @@ export function createUIController(callbacks) {
           toggleFavoriteTimeframe(value);
         }
         if (activeTimeframe === value) {
-          callbacks.onChangeTimeframe('30m');
+          callbacks.onChangeTimeframe('5m');
         } else {
           updateTimeframeUI(activeTimeframe);
         }
