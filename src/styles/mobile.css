@@ -30,6 +30,7 @@
 
   /* Collapse topbar actions into the three-dot overflow menu */
   .topbar-scroll-tools > #btn-replay,
+  .topbar-scroll-tools > #btn-view-3d,
   .topbar-actions > .tv-btn:not(#btn-mobile-more),
   .topbar-actions > #btn-pwa-install {
     display: none !important;

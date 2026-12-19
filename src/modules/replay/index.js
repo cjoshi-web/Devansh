@@ -16,6 +16,8 @@ const SPEED_OPTIONS = [
   { label: '10x', ms: 48 },
 ];
 
+const REPLAY_POS_STORAGE_KEY = 'devansh_replay_bar_pos_v1';
+
 function formatReplayDate(unixSec) {
   if (!Number.isFinite(unixSec)) return '—';
   const d = new Date(unixSec * 1000);
@@ -23,6 +25,18 @@ function formatReplayDate(unixSec) {
     day: '2-digit',
     month: 'short',
     year: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+}
+
+function formatReplayCompactDate(unixSec) {
+  if (!Number.isFinite(unixSec)) return '—';
+  const d = new Date(unixSec * 1000);
+  return d.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
     hour: '2-digit',
     minute: '2-digit',
     hour12: false,
@@ -121,6 +135,8 @@ export function createReplayController({
   replayBtnEl,
   getActivePane,
   onApplyReplayIndex,
+  onFindNextBrickIndex,
+  isUserInteracting,
   onRestoreLive,
 }) {
   const cutPrimitive = new ReplayCutPrimitive();
@@ -154,15 +170,151 @@ export function createReplayController({
     });
   }
 
+  // Dragging & saved position helpers
+  function loadSavedBarPos() {
+    try {
+      const raw = localStorage.getItem(REPLAY_POS_STORAGE_KEY);
+      if (!raw) return null;
+      const p = JSON.parse(raw);
+      return Number.isFinite(p?.left) && Number.isFinite(p?.top) ? p : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function saveBarPos(left, top) {
+    try {
+      localStorage.setItem(REPLAY_POS_STORAGE_KEY, JSON.stringify({ left: Math.round(left), top: Math.round(top) }));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function clearSavedBarPos() {
+    try {
+      localStorage.removeItem(REPLAY_POS_STORAGE_KEY);
+    } catch {
+      // Ignore
+    }
+    if (replayBarEl) {
+      replayBarEl.classList.remove('is-positioned');
+      replayBarEl.style.left = '';
+      replayBarEl.style.top = '';
+    }
+  }
+
+  function applyClampedBarPos(left, top, persist = false) {
+    if (!replayBarEl) return;
+    const parent = replayBarEl.offsetParent || replayBarEl.parentElement;
+    if (!parent) return;
+    const pRect = parent.getBoundingClientRect();
+    const bW = replayBarEl.offsetWidth || 240;
+    const bH = replayBarEl.offsetHeight || 34;
+    const pad = 4;
+    const maxL = Math.max(pad, pRect.width - bW - pad);
+    const maxT = Math.max(pad, pRect.height - bH - pad);
+    const clL = Math.max(pad, Math.min(maxL, left));
+    const clT = Math.max(pad, Math.min(maxT, top));
+    replayBarEl.classList.add('is-positioned');
+    replayBarEl.style.left = `${Math.round(clL)}px`;
+    replayBarEl.style.top = `${Math.round(clT)}px`;
+    if (persist) saveBarPos(clL, clT);
+  }
+
+  function restoreBarPosIfSaved() {
+    if (!replayBarEl || replayBarEl.classList.contains('hidden')) return;
+    const saved = loadSavedBarPos();
+    if (saved) applyClampedBarPos(saved.left, saved.top, false);
+  }
+
+  let barDragState = null;
+
+  function initBarDragging() {
+    if (!replayBarEl) return;
+    replayBarEl.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      // Allow normal clicks on buttons and scrubber slider
+      if (e.target.closest('button, input, select, textarea, a')) return;
+      const parent = replayBarEl.offsetParent || replayBarEl.parentElement;
+      if (!parent) return;
+      const pRect = parent.getBoundingClientRect();
+      const bRect = replayBarEl.getBoundingClientRect();
+      const startLeft = bRect.left - pRect.left;
+      const startTop = bRect.top - pRect.top;
+      barDragState = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        startLeft,
+        startTop,
+      };
+      replayBarEl.classList.add('is-dragging');
+      applyClampedBarPos(startLeft, startTop, false);
+      try {
+        replayBarEl.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore
+      }
+      e.preventDefault();
+      e.stopPropagation();
+    });
+
+    replayBarEl.addEventListener('pointermove', (e) => {
+      if (!barDragState || e.pointerId !== barDragState.pointerId) return;
+      const dx = e.clientX - barDragState.startX;
+      const dy = e.clientY - barDragState.startY;
+      applyClampedBarPos(barDragState.startLeft + dx, barDragState.startTop + dy, false);
+      e.preventDefault();
+    });
+
+    const endBarDrag = (e) => {
+      if (!barDragState || (e && e.pointerId !== barDragState.pointerId)) return;
+      const finalLeft = parseFloat(replayBarEl.style.left) || 0;
+      const finalTop = parseFloat(replayBarEl.style.top) || 0;
+      barDragState = null;
+      replayBarEl.classList.remove('is-dragging');
+      try {
+        if (e) replayBarEl.releasePointerCapture(e.pointerId);
+      } catch {
+        // Ignore
+      }
+      applyClampedBarPos(finalLeft, finalTop, true);
+    };
+
+    replayBarEl.addEventListener('pointerup', endBarDrag);
+    replayBarEl.addEventListener('pointercancel', endBarDrag);
+    replayBarEl.addEventListener('lostpointercapture', endBarDrag);
+
+    window.addEventListener('resize', () => {
+      if (replayBarEl.classList.contains('is-positioned') && !replayBarEl.classList.contains('hidden')) {
+        const curL = parseFloat(replayBarEl.style.left) || 0;
+        const curT = parseFloat(replayBarEl.style.top) || 0;
+        applyClampedBarPos(curL, curT, false);
+      }
+    });
+  }
+
   // Cache DOM refs inside #replay-bar
   function buildReplayBarDOM() {
     if (!replayBarEl) return;
     replayBarEl.innerHTML = '';
 
+    const dragHandle = document.createElement('div');
+    dragHandle.className = 'replay-drag-handle';
+    dragHandle.title = 'Drag to move · Double-click to reset';
+    dragHandle.setAttribute('aria-label', 'Move Replay Toolbar');
+    dragHandle.innerHTML =
+      '<svg viewBox="0 0 12 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="3" r="1.25"/><circle cx="8.5" cy="3" r="1.25"/><circle cx="3.5" cy="8" r="1.25"/><circle cx="8.5" cy="8" r="1.25"/><circle cx="3.5" cy="13" r="1.25"/><circle cx="8.5" cy="13" r="1.25"/></svg>';
+    dragHandle.addEventListener('dblclick', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      clearSavedBarPos();
+    });
+
     const jumpBtn = document.createElement('button');
     jumpBtn.type = 'button';
     jumpBtn.className = 'replay-btn replay-jump-btn';
-    jumpBtn.title = 'Jump to Bar (Select cut point on chart)';
+    jumpBtn.title = 'Select Cut Bar on Chart';
     jumpBtn.innerHTML = `${ICONS.scissors}<span>Select Bar</span>`;
     jumpBtn.addEventListener('click', () => enterCutSelection());
 
@@ -199,7 +351,7 @@ export function createReplayController({
       speedBtn.textContent = SPEED_OPTIONS[speedIdx].label;
       if (isPlaying) {
         stopTimer();
-        startTimer();
+        scheduleNextTick();
       }
     });
 
@@ -223,7 +375,8 @@ export function createReplayController({
     const infoSpan = document.createElement('span');
     infoSpan.id = 'replay-info-label';
     infoSpan.className = 'replay-info-label';
-    infoSpan.textContent = 'Select a bar to begin';
+    infoSpan.title = 'Drag to move toolbar';
+    infoSpan.textContent = 'Tap bar';
 
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
@@ -232,6 +385,7 @@ export function createReplayController({
     closeBtn.innerHTML = ICONS.close;
     closeBtn.addEventListener('click', () => exitReplay());
 
+    replayBarEl.appendChild(dragHandle);
     replayBarEl.appendChild(jumpBtn);
     replayBarEl.appendChild(backBtn);
     replayBarEl.appendChild(playBtn);
@@ -240,6 +394,8 @@ export function createReplayController({
     replayBarEl.appendChild(scrubber);
     replayBarEl.appendChild(infoSpan);
     replayBarEl.appendChild(closeBtn);
+
+    initBarDragging();
   }
 
   function updateBarUI() {
@@ -250,7 +406,11 @@ export function createReplayController({
       replayBarEl.classList.add('hidden');
       return;
     }
+    const wasHidden = replayBarEl.classList.contains('hidden');
     replayBarEl.classList.remove('hidden');
+    if (wasHidden) {
+      requestAnimationFrame(() => restoreBarPosIfSaved());
+    }
 
     const playBtn = document.getElementById('replay-play-btn');
     if (playBtn) {
@@ -266,7 +426,7 @@ export function createReplayController({
     jumpBtn?.classList.toggle('active', isSelectingCut);
 
     if (isSelectingCut) {
-      if (infoEl) infoEl.textContent = 'Tap or click any bar to cut';
+      if (infoEl) infoEl.textContent = window.innerWidth <= 600 ? 'Tap bar' : 'Click bar to cut';
       if (scrubber && total > 15) {
         scrubber.min = '12';
         scrubber.max = String(total - 1);
@@ -282,9 +442,13 @@ export function createReplayController({
     }
 
     const curCandle = pane?.fullRawCandles?.[replayIndex];
-    const dateStr = curCandle ? formatReplayDate(curCandle.time) : '—';
     if (infoEl) {
-      infoEl.textContent = `${dateStr} · ${replayIndex + 1}/${total}`;
+      if (window.innerWidth <= 600) {
+        infoEl.textContent = `${replayIndex + 1}/${total}`;
+      } else {
+        const dateStr = curCandle ? formatReplayCompactDate(curCandle.time) : '—';
+        infoEl.textContent = `${dateStr} · ${replayIndex + 1}/${total}`;
+      }
     }
   }
 
@@ -424,14 +588,14 @@ export function createReplayController({
     updateBarUI();
   }
 
-  function applyCurrentCut() {
+  async function applyCurrentCut() {
     const pane = getActivePane?.();
     if (!pane?.fullRawCandles?.length) return;
-    onApplyReplayIndex?.(pane, replayIndex);
+    await onApplyReplayIndex?.(pane, replayIndex);
     updateBarUI();
   }
 
-  function stepForward() {
+  async function stepForward() {
     const pane = getActivePane?.();
     const full = pane?.fullRawCandles;
     if (!full || !isActive || isSelectingCut) return;
@@ -445,31 +609,19 @@ export function createReplayController({
       pane.chartType === 'point_and_figure' ||
       pane.chartType === 'line_break' ||
       pane.chartType === 'kagi';
-    if (!isBox) {
-      replayIndex = Math.min(full.length - 1, replayIndex + 1);
-      applyCurrentCut();
-      return;
-    }
 
-    // On Renko / P&F / Line Break / Kagi, step raw candles until a new brick forms (max 20 candles per tick)
-    const prevLast = pane.renderedBars.at(-1);
-    const prevCount = pane.renderedBars.length;
-    const prevKey = prevLast ? `${prevLast.time}:${prevLast.close}:${prevLast.high}:${prevLast.low}` : '';
-    let steps = 0;
-    while (replayIndex < full.length - 1 && steps < 20) {
-      replayIndex++;
-      steps++;
-      onApplyReplayIndex?.(pane, replayIndex);
-      const nextLast = pane.renderedBars.at(-1);
-      const nextKey = nextLast ? `${nextLast.time}:${nextLast.close}:${nextLast.high}:${nextLast.low}` : '';
-      if (pane.renderedBars.length !== prevCount || nextKey !== prevKey) {
-        break;
-      }
+    if (isBox && typeof onFindNextBrickIndex === 'function') {
+      // Pure in-memory brick search — renders chart EXACTLY ONCE per tick
+      const nextIdx = onFindNextBrickIndex(pane, replayIndex, 1);
+      replayIndex = Math.max(replayIndex + 1, Math.min(full.length - 1, nextIdx));
+    } else {
+      replayIndex = Math.min(full.length - 1, replayIndex + 1);
     }
+    await onApplyReplayIndex?.(pane, replayIndex);
     updateBarUI();
   }
 
-  function stepBack() {
+  async function stepBack() {
     const pane = getActivePane?.();
     const full = pane?.fullRawCandles;
     if (!full || !isActive || isSelectingCut) return;
@@ -480,45 +632,53 @@ export function createReplayController({
       pane.chartType === 'point_and_figure' ||
       pane.chartType === 'line_break' ||
       pane.chartType === 'kagi';
-    if (!isBox) {
-      replayIndex = Math.max(12, replayIndex - 1);
-      applyCurrentCut();
-      return;
-    }
 
-    const prevLast = pane.renderedBars.at(-1);
-    const prevCount = pane.renderedBars.length;
-    const prevKey = prevLast ? `${prevLast.time}:${prevLast.close}:${prevLast.high}:${prevLast.low}` : '';
-    let steps = 0;
-    while (replayIndex > 12 && steps < 20) {
-      replayIndex--;
-      steps++;
-      onApplyReplayIndex?.(pane, replayIndex);
-      const nextLast = pane.renderedBars.at(-1);
-      const nextKey = nextLast ? `${nextLast.time}:${nextLast.close}:${nextLast.high}:${nextLast.low}` : '';
-      if (pane.renderedBars.length !== prevCount || nextKey !== prevKey) {
-        break;
-      }
+    if (isBox && typeof onFindNextBrickIndex === 'function') {
+      const prevIdx = onFindNextBrickIndex(pane, replayIndex, -1);
+      replayIndex = Math.max(12, Math.min(replayIndex - 1, prevIdx));
+    } else {
+      replayIndex = Math.max(12, replayIndex - 1);
     }
+    await onApplyReplayIndex?.(pane, replayIndex);
     updateBarUI();
   }
 
-  function startTimer() {
+  let tickInFlight = false;
+
+  function scheduleNextTick() {
     stopTimer();
+    if (!isPlaying) return;
     const delay = SPEED_OPTIONS[speedIdx]?.ms || 460;
-    playTimer = setInterval(() => {
+    playTimer = setTimeout(async () => {
+      playTimer = null;
+      if (!isPlaying) return;
+      // Pause rendering momentarily while user is actively zooming/pinching/panning
+      if (isUserInteracting?.()) {
+        playTimer = setTimeout(() => scheduleNextTick(), 90);
+        return;
+      }
       const pane = getActivePane?.();
       if (!pane || replayIndex >= (pane.fullRawCandles?.length || 0) - 1) {
         pause();
         return;
       }
-      stepForward();
+      if (tickInFlight) {
+        scheduleNextTick();
+        return;
+      }
+      tickInFlight = true;
+      try {
+        await stepForward();
+      } finally {
+        tickInFlight = false;
+      }
+      if (isPlaying) scheduleNextTick();
     }, delay);
   }
 
   function stopTimer() {
     if (playTimer) {
-      clearInterval(playTimer);
+      clearTimeout(playTimer);
       playTimer = null;
     }
   }
@@ -528,7 +688,7 @@ export function createReplayController({
     const pane = getActivePane?.();
     if (!pane || replayIndex >= (pane.fullRawCandles?.length || 0) - 1) return;
     isPlaying = true;
-    startTimer();
+    scheduleNextTick();
     updateBarUI();
   }
 

@@ -40,6 +40,9 @@ import { atrIndicator } from './oscillators/atr.js';
 import { obvIndicator } from './oscillators/obv.js';
 import { resolveRenderProfile } from '../appearance/index.js';
 import { applyUniversalStyle, lineStyleToDash } from './shared/styleEngine.js';
+import { renkoBrickTrailIndicator } from './renko/renkoBrickTrail.js';
+import { renkoDonchianIndicator } from './renko/renkoDonchian.js';
+import { renkoBoxBreakoutIndicator } from './renko/renkoBoxBreakout.js';
 
 export const AVAILABLE_INDICATORS = [
   cprIndicator,
@@ -67,6 +70,9 @@ export const AVAILABLE_INDICATORS = [
   supertrendIndicator,
   renkoSmcIndicator,
   renkoBreakoutIndicator,
+  renkoBrickTrailIndicator,
+  renkoDonchianIndicator,
+  renkoBoxBreakoutIndicator,
   renkoReversalIndicator,
   renkoReversalLineIndicator,
   renkoShadowBrickIndicator,

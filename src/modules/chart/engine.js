@@ -67,7 +67,7 @@ function isAutoZoomChartActive(pane) {
 }
 
 const state = {
-  theme: initialAppearance.theme || 'dark',
+  theme: initialAppearance.theme || 'light',
   appearance: initialAppearance,
   isFullscreen: false,
   layout: '1x1', // '1x1' | '2x1' | '1x2' | '2x2'
@@ -366,6 +366,64 @@ function destroySubPaneState(sp) {
   }
 }
 
+const OSC_HEIGHTS_STORAGE_KEY = 'devansh_osc_heights_v1';
+const OSC_MIN_HEIGHT = 56;
+
+function getDefaultOscHeight() {
+  return window.innerWidth <= 767 ? 96 : 124;
+}
+
+function getMaxOscHeight(pane) {
+  const paneH = pane?.el?.clientHeight || window.innerHeight || 600;
+  return Math.max(180, Math.round(paneH * 0.65));
+}
+
+function clampOscHeight(h, pane) {
+  const num = Number(h);
+  if (!Number.isFinite(num)) return getDefaultOscHeight();
+  return Math.max(OSC_MIN_HEIGHT, Math.min(getMaxOscHeight(pane), Math.round(num)));
+}
+
+function loadSavedOscHeights() {
+  try {
+    const raw = localStorage.getItem(OSC_HEIGHTS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function getSavedOscHeight(instanceKey, defId, pane) {
+  const map = loadSavedOscHeights();
+  const saved = map[instanceKey] ?? map[defId];
+  return Number.isFinite(Number(saved)) ? clampOscHeight(saved, pane) : getDefaultOscHeight();
+}
+
+function saveOscHeight(instanceKey, defId, heightPx) {
+  try {
+    const map = loadSavedOscHeights();
+    const rounded = Math.round(heightPx);
+    map[instanceKey] = rounded;
+    if (defId) map[defId] = rounded;
+    localStorage.setItem(OSC_HEIGHTS_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function clearSavedOscHeight(instanceKey, defId) {
+  try {
+    const map = loadSavedOscHeights();
+    delete map[instanceKey];
+    if (defId) delete map[defId];
+    localStorage.setItem(OSC_HEIGHTS_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore
+  }
+}
+
 function syncSubPanesForPane(pane) {
   if (!pane?.el || !pane?.chart) return;
   if (!pane.subPanesWrapEl) {
@@ -414,9 +472,92 @@ function syncSubPanesForPane(pane) {
     let sp = pane.subPanes.get(instanceKey);
 
     if (!sp) {
+      const initialHeight = getSavedOscHeight(instanceKey, def.id, pane);
       const rootEl = document.createElement('div');
       rootEl.className = 'osc-subpane';
       rootEl.dataset.instanceKey = instanceKey;
+      rootEl.style.height = `${initialHeight}px`;
+
+      // Top drag-to-resize handle (mouse + touch)
+      const resizerEl = document.createElement('div');
+      resizerEl.className = 'osc-subpane-resizer';
+      resizerEl.setAttribute('role', 'separator');
+      resizerEl.setAttribute('aria-orientation', 'horizontal');
+      resizerEl.setAttribute('aria-label', `Resize ${def.name} panel`);
+      resizerEl.title = 'Drag to resize · Double-click to reset';
+
+      const resizerGrip = document.createElement('span');
+      resizerGrip.className = 'osc-subpane-resizer-grip';
+      resizerGrip.setAttribute('aria-hidden', 'true');
+      resizerEl.appendChild(resizerGrip);
+
+      let activeDrag = null;
+      const applySubPaneHeight = (nextH, persist = false) => {
+        const paneH = pane?.el?.clientHeight || window.innerHeight || 600;
+        let siblingH = 0;
+        for (const [k, otherSp] of pane.subPanes.entries()) {
+          if (k !== instanceKey && otherSp?.rootEl) {
+            siblingH += otherSp.rootEl.getBoundingClientRect().height || 0;
+          }
+        }
+        const availMax = Math.max(OSC_MIN_HEIGHT, Math.min(getMaxOscHeight(pane), Math.round(paneH - 120 - siblingH)));
+        const clamped = Math.max(OSC_MIN_HEIGHT, Math.min(availMax, Math.round(Number(nextH) || getDefaultOscHeight())));
+        rootEl.style.height = `${clamped}px`;
+        if (persist) {
+          saveOscHeight(instanceKey, def.id, clamped);
+        }
+        if (pane.index === 0) {
+          requestAnimationFrame(() => syncChartNavLiveHud(pane));
+        }
+        return clamped;
+      };
+
+      resizerEl.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 && e.pointerType === 'mouse') return;
+        e.preventDefault();
+        e.stopPropagation();
+        const startY = e.clientY;
+        const startH = rootEl.getBoundingClientRect().height || initialHeight;
+        activeDrag = { pointerId: e.pointerId, startY, startH };
+        rootEl.classList.add('is-resizing');
+        document.body.classList.add('is-resizing-osc');
+        try {
+          resizerEl.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore
+        }
+      });
+
+      resizerEl.addEventListener('pointermove', (e) => {
+        if (!activeDrag || e.pointerId !== activeDrag.pointerId) return;
+        e.preventDefault();
+        const deltaY = activeDrag.startY - e.clientY; // Drag up = taller
+        applySubPaneHeight(activeDrag.startH + deltaY, false);
+      });
+
+      const endDrag = (e) => {
+        if (!activeDrag || (e && e.pointerId !== activeDrag.pointerId)) return;
+        const finalH = rootEl.getBoundingClientRect().height;
+        activeDrag = null;
+        rootEl.classList.remove('is-resizing');
+        document.body.classList.remove('is-resizing-osc');
+        try {
+          if (e) resizerEl.releasePointerCapture(e.pointerId);
+        } catch {
+          // Ignore
+        }
+        applySubPaneHeight(finalH, true);
+      };
+
+      resizerEl.addEventListener('pointerup', endDrag);
+      resizerEl.addEventListener('pointercancel', endDrag);
+      resizerEl.addEventListener('lostpointercapture', endDrag);
+      resizerEl.addEventListener('dblclick', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        clearSavedOscHeight(instanceKey, def.id);
+        applySubPaneHeight(getDefaultOscHeight(), false);
+      });
 
       const headerEl = document.createElement('div');
       headerEl.className = 'osc-subpane-header';
@@ -434,6 +575,24 @@ function syncSubPanesForPane(pane) {
 
       const actionsEl = document.createElement('span');
       actionsEl.className = 'osc-subpane-actions';
+
+      const sizeBtn = document.createElement('button');
+      sizeBtn.type = 'button';
+      sizeBtn.className = 'osc-subpane-btn osc-subpane-size-btn';
+      sizeBtn.title = 'Toggle panel height (Small / Normal / Large)';
+      sizeBtn.setAttribute('aria-label', `Resize ${def.name} panel`);
+      sizeBtn.innerHTML =
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="m8 7 4-4 4 4"/><path d="m8 17 4 4 4-4"/></svg>';
+      sizeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const curH = rootEl.getBoundingClientRect().height || getDefaultOscHeight();
+        const defH = getDefaultOscHeight();
+        const largeH = clampOscHeight(Math.round(Math.max(defH * 1.9, getMaxOscHeight(pane) * 0.62)), pane);
+        const smallH = OSC_MIN_HEIGHT + 12;
+        const nextH =
+          curH < defH - 12 ? defH : curH < largeH - 24 ? largeH : smallH;
+        applySubPaneHeight(nextH, true);
+      });
 
       const gearBtn = document.createElement('button');
       gearBtn.type = 'button';
@@ -464,18 +623,18 @@ function syncSubPanesForPane(pane) {
         }
       });
 
-      actionsEl.append(gearBtn, closeBtn);
+      actionsEl.append(sizeBtn, gearBtn, closeBtn);
       headerEl.append(titleEl, valsEl, actionsEl);
 
       const canvasEl = document.createElement('div');
       canvasEl.className = 'osc-subpane-canvas';
 
-      rootEl.append(canvasEl, headerEl);
+      rootEl.append(resizerEl, canvasEl, headerEl);
       pane.subPanesWrapEl.appendChild(rootEl);
 
       const subChart = window.LightweightCharts.createChart(canvasEl, {
         width: canvasEl.clientWidth || pane.containerEl?.clientWidth || 400,
-        height: canvasEl.clientHeight || 118,
+        height: canvasEl.clientHeight || initialHeight,
         ...themeOpts,
         watermark: { visible: false },
         rightPriceScale: {
@@ -767,10 +926,14 @@ function syncChartNavLiveHud(pane = panes[0], range = null) {
   }
 
   const replayBar = document.getElementById('replay-bar');
-  if (replayBar && !replayBar.classList.contains('hidden')) {
+  if (
+    replayBar &&
+    !replayBar.classList.contains('hidden') &&
+    !replayBar.classList.contains('is-positioned')
+  ) {
     const replayH = replayBar.offsetHeight || 0;
     if (replayH > 0) {
-      bottomPx = Math.max(bottomPx, replayH + 28);
+      bottomPx = Math.max(bottomPx, replayH + 22);
     }
   }
   hud.style.bottom = `${bottomPx}px`;
@@ -2355,9 +2518,11 @@ function applyBarColorsToPaneSeries(pane, barColors, forceReset = false) {
   pane.mainSeries.setData(buildSeriesDataForPane(pane, barColors));
 }
 
-async function applyActiveIndicatorsForPane(pane) {
+async function applyActiveIndicatorsForPane(pane, opts = {}) {
   if (!pane?.chart || !pane?.mainSeries) return;
-  await ensureMtfCandlesLoaded(pane);
+  if (!opts.skipMtfFetch) {
+    await ensureMtfCandlesLoaded(pane);
+  }
 
   const isReplay = replayController?.isReplayActive() && pane.index === activePaneIndex;
   const cutoffTime = isReplay && pane.rawCandles.length > 0 ? pane.rawCandles.at(-1).time : Infinity;
@@ -2680,52 +2845,169 @@ async function renderPaneChartSeries(pane) {
   emitChart3DSnapshot(pane);
 }
 
-// Fast flicker-free replay update path
+// Track user zoom/pan interaction so Replay never fights gestures
+let replayUserInteractUntil = 0;
+let replayInteractBoundEl = null;
+
+function bindReplayInteractionTracker(pane) {
+  const el = pane?.containerEl;
+  if (!el || replayInteractBoundEl === el) return;
+  const markInteracting = (ms = 420) => {
+    replayUserInteractUntil = Math.max(replayUserInteractUntil, Date.now() + ms);
+  };
+  el.addEventListener('wheel', () => markInteracting(380), { passive: true, capture: true });
+  el.addEventListener('pointerdown', () => markInteracting(500), { passive: true, capture: true });
+  el.addEventListener(
+    'pointermove',
+    (e) => {
+      if (e.buttons > 0 || e.pointerType === 'touch') markInteracting(320);
+    },
+    { passive: true, capture: true }
+  );
+  el.addEventListener('touchmove', () => markInteracting(380), { passive: true, capture: true });
+  replayInteractBoundEl = el;
+}
+
+function isReplayUserInteracting() {
+  return Date.now() < replayUserInteractUntil;
+}
+
+// Pure in-memory brick search for Renko / P&F / Line Break / Kagi (zero chart redraws)
+function findReplayBrickStepIndex(pane, currentIdx, direction) {
+  const full = pane?.fullRawCandles;
+  if (!full?.length) return currentIdx;
+  const minIdx = 12;
+  const maxIdx = full.length - 1;
+  const baseLast = pane.renderedBars?.at(-1);
+  const baseCount = pane.renderedBars?.length || 0;
+  const baseKey = baseLast ? `${baseLast.time}:${baseLast.close}:${baseLast.high}:${baseLast.low}` : '';
+
+  const renkoBuildOpts = {
+    ...state.renko,
+    dailyCandles: getCachedDailyCandlesForPane(pane),
+    sixHourCandles: getCachedSixHourCandlesForPane(pane),
+    gmtOffsetSeconds: pane.meta.gmtOffsetSeconds,
+    stepSeconds: getStepSeconds(pane.interval),
+  };
+
+  let idx = currentIdx;
+  let steps = 0;
+  while (steps < 25) {
+    const nextIdx = direction > 0 ? idx + 1 : idx - 1;
+    if (nextIdx < minIdx || nextIdx > maxIdx) break;
+    idx = nextIdx;
+    steps++;
+    try {
+      const sliced = full.slice(0, idx + 1);
+      const result =
+        pane.chartType === 'renko'
+          ? buildRenko(sliced, renkoBuildOpts)
+          : transformChartData(sliced, pane.chartType, {
+              ...renkoBuildOpts,
+              ...state.chartSettings,
+            });
+      const bars = result?.bars || [];
+      const last = bars.at(-1);
+      const key = last ? `${last.time}:${last.close}:${last.high}:${last.low}` : '';
+      if (bars.length !== baseCount || key !== baseKey) {
+        return idx;
+      }
+    } catch {
+      return idx;
+    }
+  }
+  return idx;
+}
+
+let replayFrameInFlight = false;
+let pendingReplayRequest = null;
+
+// Fast flicker-free replay update path that preserves user zoom & pan position
 async function updatePaneReplayFrame(pane, replayIdx) {
   if (!pane?.chart || !pane?.mainSeries || !pane?.fullRawCandles?.length) return;
-  pane.rawCandles = pane.fullRawCandles.slice(0, replayIdx + 1);
-  computeTransformedDataForPane(pane);
+  bindReplayInteractionTracker(pane);
 
-  pane.hasCustomBarColors = false;
-  pane.lastBarColors = null;
-  pane.mainSeries.setData(buildSeriesDataForPane(pane, null));
-  syncCandleStylePrimitiveForPane(pane);
-  syncSessionOverlayPrimitiveForPane(pane);
-  syncPaneLtpPriceLine(pane);
-
-  if (pane.volumeSeries) {
-    const appCfg = state.appearance || DEFAULT_APPEARANCE;
-    const upCol = appCfg.upColor || '#06b6d4';
-    const downCol = appCfg.downColor || '#ea580c';
-    pane.volumeSeries.setData(
-      pane.renderedBars.map((b) => ({
-        time: b.time,
-        value: b.volume || 0,
-        color: b.close >= b.open ? hexToRgba(upCol, 0.25) : hexToRgba(downCol, 0.25),
-      }))
-    );
+  if (replayFrameInFlight) {
+    pendingReplayRequest = { pane, replayIdx };
+    return;
   }
+  replayFrameInFlight = true;
 
-  if (state.activeIndicators.length > 0) {
-    await applyActiveIndicatorsForPane(pane);
-  }
-  pane.hoveredBar = null;
-  if (pane.index === 0) refreshPrimaryLegend();
-  else updatePaneBadge(pane);
-  emitChart3DSnapshot(pane);
+  try {
+    const prevLen = pane.renderedBars?.length || 0;
+    const prevVr = pane.chart.timeScale().getVisibleLogicalRange();
+    // Follow live replay edge ONLY if user was already sitting near it and not gesturing
+    const wasFollowingEdge =
+      Boolean(prevVr) &&
+      !isReplayUserInteracting() &&
+      prevLen > 0 &&
+      prevVr.to >= prevLen - 3 &&
+      prevVr.to <= prevLen + 18;
 
-  // Keep latest replay bar comfortably visible on right side
-  const len = pane.renderedBars.length;
-  if (len > 0) {
-    const vr = pane.chart.timeScale().getVisibleLogicalRange();
-    if (vr) {
-      const span = Math.max(20, vr.to - vr.from);
-      if (len > vr.to - 2 || vr.to > len + span * 0.75) {
-        pane.chart.timeScale().setVisibleLogicalRange({
-          from: Math.max(0, len - span + 6),
-          to: len + 6,
-        });
+    pane.rawCandles = pane.fullRawCandles.slice(0, replayIdx + 1);
+    computeTransformedDataForPane(pane);
+
+    const hasActiveIndicators = state.activeIndicators.length > 0;
+    if (hasActiveIndicators) {
+      await applyActiveIndicatorsForPane(pane, { skipMtfFetch: true });
+      // Apply mainSeries data once if indicator barColors did not already set it
+      if (!pane.hasCustomBarColors) {
+        pane.mainSeries.setData(buildSeriesDataForPane(pane, null));
       }
+    } else {
+      pane.hasCustomBarColors = false;
+      pane.lastBarColors = null;
+      pane.mainSeries.setData(buildSeriesDataForPane(pane, null));
+    }
+
+    syncCandleStylePrimitiveForPane(pane);
+    syncSessionOverlayPrimitiveForPane(pane);
+    syncPaneLtpPriceLine(pane);
+
+    if (pane.volumeSeries) {
+      const appCfg = state.appearance || DEFAULT_APPEARANCE;
+      const upCol = appCfg.upColor || '#06b6d4';
+      const downCol = appCfg.downColor || '#ea580c';
+      pane.volumeSeries.setData(
+        pane.renderedBars.map((b) => ({
+          time: b.time,
+          value: b.volume || 0,
+          color: b.close >= b.open ? hexToRgba(upCol, 0.25) : hexToRgba(downCol, 0.25),
+        }))
+      );
+    }
+
+    pane.hoveredBar = null;
+    if (pane.index === 0) refreshPrimaryLegend();
+    else updatePaneBadge(pane);
+    emitChart3DSnapshot(pane);
+
+    // Keep user's EXACT zoom span & pan position steady — NEVER snap to last bar!
+    const nextLen = pane.renderedBars.length;
+    if (prevVr && nextLen > 0) {
+      const delta = nextLen - prevLen;
+      if (wasFollowingEdge && delta !== 0) {
+        pane.chart.timeScale().setVisibleLogicalRange({
+          from: prevVr.from + delta,
+          to: prevVr.to + delta,
+        });
+      } else {
+        const curVr = pane.chart.timeScale().getVisibleLogicalRange();
+        if (
+          !curVr ||
+          Math.abs(curVr.from - prevVr.from) > 0.05 ||
+          Math.abs(curVr.to - prevVr.to) > 0.05
+        ) {
+          pane.chart.timeScale().setVisibleLogicalRange(prevVr);
+        }
+      }
+    }
+  } finally {
+    replayFrameInFlight = false;
+    if (pendingReplayRequest) {
+      const next = pendingReplayRequest;
+      pendingReplayRequest = null;
+      await updatePaneReplayFrame(next.pane, next.replayIdx);
     }
   }
 }
@@ -3091,7 +3373,13 @@ function initReplay() {
     replayBtnEl: document.getElementById('btn-replay'),
     getActivePane,
     onApplyReplayIndex(pane, idx) {
-      updatePaneReplayFrame(pane, idx);
+      return updatePaneReplayFrame(pane, idx);
+    },
+    onFindNextBrickIndex(pane, idx, dir) {
+      return findReplayBrickStepIndex(pane, idx, dir);
+    },
+    isUserInteracting() {
+      return isReplayUserInteracting();
     },
     onRestoreLive(pane) {
       if (!pane) return;

@@ -16,15 +16,79 @@
 .osc-subpane {
   position: relative;
   width: 100%;
-  height: 118px;
+  height: 124px;
+  min-height: 56px;
+  flex-shrink: 0;
   border-top: 1px solid var(--tv-border);
   background-color: var(--tv-bg);
-  overflow: hidden;
+  overflow: visible;
+}
+
+.osc-subpane.is-resizing {
+  border-top-color: var(--tv-accent);
+  z-index: 20;
+}
+
+.osc-subpane.is-resizing .osc-subpane-canvas {
+  pointer-events: none;
+}
+
+body.is-resizing-osc,
+body.is-resizing-osc * {
+  cursor: ns-resize !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+.osc-subpane-resizer {
+  position: absolute;
+  top: -5px;
+  left: 0;
+  right: 0;
+  height: 11px;
+  z-index: 12;
+  cursor: ns-resize;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.osc-subpane-resizer::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 4px;
+  height: 2px;
+  background: transparent;
+  transition: background-color 120ms ease;
+}
+
+.osc-subpane-resizer:hover::before,
+.osc-subpane.is-resizing .osc-subpane-resizer::before {
+  background: var(--tv-accent);
+}
+
+.osc-subpane-resizer-grip {
+  position: relative;
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tv-text-muted) 45%, transparent);
+  transition: background-color 120ms ease, width 120ms ease, transform 120ms ease;
+}
+
+.osc-subpane-resizer:hover .osc-subpane-resizer-grip,
+.osc-subpane.is-resizing .osc-subpane-resizer-grip {
+  width: 52px;
+  background: var(--tv-accent);
 }
 
 .osc-subpane-canvas {
   width: 100%;
   height: 100%;
+  overflow: hidden;
 }
 
 .osc-subpane-canvas a[href*="tradingview"],
@@ -108,10 +172,22 @@
 
 @media (max-width: 767px) {
   .osc-subpane {
-    height: 86px;
+    height: 96px;
+  }
+  .osc-subpane-resizer {
+    top: -8px;
+    height: 18px;
+  }
+  .osc-subpane-resizer::before {
+    top: 8px;
+  }
+  .osc-subpane-resizer-grip {
+    width: 44px;
+    height: 4px;
+    background: color-mix(in srgb, var(--tv-text-muted) 62%, transparent);
   }
   .osc-subpane-header {
-    top: 3px;
+    top: 8px;
     left: 6px;
     gap: 5px;
     padding: 1px 6px;

@@ -6,7 +6,7 @@
  * (Glossy 3D, Gradient, Neon Glow, Classic), Indicator Gloss/Gradient mode, and 7 palettes.
  */
 
-export const STORAGE_APPEARANCE_KEY = 'devansh_appearance_v3';
+export const STORAGE_APPEARANCE_KEY = 'devansh_appearance_v4';
 
 export const THEME_OPTIONS = [
   {
@@ -443,7 +443,7 @@ export function resolveRenderProfile(appCfg = {}) {
 
 export const DEFAULT_APPEARANCE = {
   renderMode: 'lightweight',       // 'lightweight' | 'hybrid' | 'hd_crisp' | 'canvas' | 'neon_studio'
-  theme: 'dark',
+  theme: 'light',
   uiStyle: 'aurora_mesh',
   iconPack: 'precision_pro',
   candleStyle: 'classic',
@@ -454,7 +454,7 @@ export const DEFAULT_APPEARANCE = {
   hollowUp: false,
   showWicks: true,
   showBorders: true,
-  gridMode: 'both',                // 'both' | 'horz' | 'vert' | 'none'
+  gridMode: 'none',                // 'both' | 'horz' | 'vert' | 'none'
   gridStyle: 'dotted',             // 'solid' | 'dashed' | 'dotted'
   crosshairStyle: 'dashed',        // 'dashed' | 'dotted' | 'solid' | 'none'
   crosshairMagnet: false,
@@ -490,7 +490,11 @@ export function saveAppearance(appearance) {
 }
 
 export function getThemeMeta(themeId) {
-  return THEME_OPTIONS.find((t) => t.id === themeId) || THEME_OPTIONS[0];
+  return (
+    THEME_OPTIONS.find((t) => t.id === themeId) ||
+    THEME_OPTIONS.find((t) => t.id === 'light') ||
+    THEME_OPTIONS[0]
+  );
 }
 
 export function hexToRgba(hex, alpha = 0.25) {
