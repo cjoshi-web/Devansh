@@ -89,10 +89,32 @@ export const ema10SmartCloudIndicator = {
 
     const fastEma = kernelRegression(fastLen, fastMa, closes, volumes, haClose);
 
+    const parseIntervalMins = (iv) => {
+      if (!iv || iv === 'chart') return null;
+      const m = /^(\d+)(m|h|d|wk|mo)$/i.exec(String(iv).trim());
+      if (!m) return null;
+      const count = Number(m[1]);
+      const unit = m[2].toLowerCase();
+      if (unit === 'm') return count;
+      if (unit === 'h') return count * 60;
+      if (unit === 'd') return count * 1440;
+      if (unit === 'wk') return count * 10080;
+      if (unit === 'mo') return count * 43200;
+      return null;
+    };
     const intervalMins =
-      (context.interval && context.interval !== 'chart'
-        ? parseInt(context.interval, 10)
-        : null) || 5;
+      parseIntervalMins(context.interval) ??
+      (displayBars.length >= 2
+        ? Math.max(
+            1,
+            Math.round(
+              Math.abs(
+                (displayBars[displayBars.length - 1].realTime ?? displayBars[displayBars.length - 1].time) -
+                  (displayBars[displayBars.length - 2].realTime ?? displayBars[displayBars.length - 2].time)
+              ) / 60
+            )
+          )
+        : 5);
 
     let slowLen = slowNorm;
     if (enableSmart && intervalMins <= 30) {

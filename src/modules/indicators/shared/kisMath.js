@@ -163,9 +163,6 @@ export function ema(src, len) {
       if (seedCount === p) {
         prev = seedSum / p;
         out[i] = prev;
-      } else if (i === 0 && p === 1) {
-        prev = v;
-        out[i] = v;
       }
     } else {
       prev = k * v + (1 - k) * prev;
@@ -227,7 +224,7 @@ export function wma(src, len) {
 export function hma(src, len) {
   const p = Math.max(1, Math.floor(len));
   const half = Math.max(1, Math.floor(p / 2));
-  const sqrtLen = Math.max(1, Math.round(Math.sqrt(p)));
+  const sqrtLen = Math.max(1, Math.floor(Math.sqrt(p)));
   const w1 = wma(src, half);
   const w2 = wma(src, p);
   const diff = src.map((_, i) =>
@@ -390,6 +387,8 @@ export function kama(src, len) {
   const n = src.length;
   const out = new Array(n).fill(NaN);
   const p = Math.max(1, Math.floor(len));
+  const fastSC = 2.0 / 3.0;
+  const slowSC = 2.0 / 31.0;
   let result = NaN;
 
   for (let i = 0; i < n; i++) {
@@ -402,11 +401,23 @@ export function kama(src, len) {
     }
     const chg = Math.abs(v - src[i - p]);
     let vol = 0;
+    let validVol = true;
     for (let j = 0; j < p; j++) {
-      vol += Math.abs(src[i - j] - src[i - j - 1]);
+      const a = src[i - j];
+      const b = src[i - j - 1];
+      if (!Number.isFinite(a) || !Number.isFinite(b)) {
+        validVol = false;
+        break;
+      }
+      vol += Math.abs(a - b);
+    }
+    if (!validVol) {
+      result = Number.isFinite(result) ? result : v;
+      out[i] = result;
+      continue;
     }
     const er = vol === 0 ? 0 : chg / vol;
-    const sc = Math.pow(er * (2.0 / 3.0 - 2.0 / 31.0) + 2.0 / 31.0, 2);
+    const sc = Math.pow(er * (fastSC - slowSC) + slowSC, 2);
     const prev = Number.isFinite(result) ? result : v;
     result = prev + sc * (v - prev);
     out[i] = result;
@@ -422,12 +433,12 @@ export function mcGinley(src, len) {
   for (let i = 0; i < n; i++) {
     const v = src[i];
     if (!Number.isFinite(v)) continue;
-    if (!Number.isFinite(md) || md === 0) {
+    if (!Number.isFinite(md) || md <= 0 || v <= 0) {
       md = v;
     } else {
-      const ratio = v / md;
-      const denom = 0.6 * p * Math.pow(ratio, 4);
-      md = denom !== 0 ? md + (v - md) / denom : v;
+      const ratio = Math.max(0.01, v / md);
+      const denom = Math.max(1, 0.6 * p * Math.pow(ratio, 4));
+      md = md + (v - md) / denom;
     }
     out[i] = md;
   }
@@ -438,23 +449,31 @@ export function superSmoother(src, len) {
   const n = src.length;
   const out = new Array(n).fill(NaN);
   const p = Math.max(1, Math.floor(len));
-  const a1 = Math.exp((-1.414 * Math.PI) / p);
-  const b1 = 2 * a1 * Math.cos((1.414 * Math.PI) / p);
+  const a1 = Math.exp((-Math.SQRT2 * Math.PI) / p);
+  const b1 = 2 * a1 * Math.cos((Math.SQRT2 * Math.PI) / p);
   const c2 = b1;
   const c3 = -a1 * a1;
   const c1 = 1 - c2 - c3;
 
+  let prevSrc = NaN;
+  let ss1 = NaN;
+  let ss2 = NaN;
+
   for (let i = 0; i < n; i++) {
     const v = src[i];
     if (!Number.isFinite(v)) continue;
-    if (i === 0 || !Number.isFinite(out[i - 1])) {
-      out[i] = v;
+    let cur;
+    if (!Number.isFinite(ss1)) {
+      cur = v;
     } else {
-      const prevSrc = Number.isFinite(src[i - 1]) ? src[i - 1] : v;
-      const ss1 = Number.isFinite(out[i - 1]) ? out[i - 1] : v;
-      const ss2 = i >= 2 && Number.isFinite(out[i - 2]) ? out[i - 2] : ss1;
-      out[i] = c1 * ((v + prevSrc) / 2) + c2 * ss1 + c3 * ss2;
+      const sPrev = Number.isFinite(prevSrc) ? prevSrc : v;
+      const y2 = Number.isFinite(ss2) ? ss2 : ss1;
+      cur = c1 * ((v + sPrev) / 2) + c2 * ss1 + c3 * y2;
     }
+    out[i] = cur;
+    prevSrc = v;
+    ss2 = ss1;
+    ss1 = cur;
   }
   return out;
 }
@@ -496,43 +515,52 @@ export function frama(src, len) {
   const out = new Array(n).fill(NaN);
   const p = Math.max(2, Math.floor(len));
   const n1 = Math.max(1, Math.floor(p / 2));
+  const effP = 2 * n1;
   let fr = NaN;
 
   for (let i = 0; i < n; i++) {
     const v = src[i];
     if (!Number.isFinite(v)) continue;
-    if (i < p - 1) {
+    if (i < effP - 1) {
       fr = Number.isFinite(fr) ? fr : v;
       out[i] = fr;
       continue;
     }
     let hh1 = -Infinity;
     let ll1 = Infinity;
+    let c1 = 0;
     for (let j = 0; j < n1; j++) {
       const val = src[i - j];
+      if (!Number.isFinite(val)) continue;
       if (val > hh1) hh1 = val;
       if (val < ll1) ll1 = val;
+      c1++;
     }
     let hh2 = -Infinity;
     let ll2 = Infinity;
-    for (let j = n1; j < Math.min(2 * n1, p); j++) {
+    let c2 = 0;
+    for (let j = n1; j < effP; j++) {
       const val = src[i - j];
+      if (!Number.isFinite(val)) continue;
       if (val > hh2) hh2 = val;
       if (val < ll2) ll2 = val;
+      c2++;
     }
-    let hh3 = -Infinity;
-    let ll3 = Infinity;
-    for (let j = 0; j < p; j++) {
-      const val = src[i - j];
-      if (val > hh3) hh3 = val;
-      if (val < ll3) ll3 = val;
+    if (c1 === 0 || c2 === 0) {
+      fr = Number.isFinite(fr) ? fr : v;
+      out[i] = fr;
+      continue;
     }
+    const hh3 = Math.max(hh1, hh2);
+    const ll3 = Math.min(ll1, ll2);
     const N1 = (hh1 - ll1) / n1;
     const N2 = (hh2 - ll2) / n1;
-    const N3 = (hh3 - ll3) / p;
-    const D = N1 + N2 > 0 && N3 > 0 ? (Math.log(N1 + N2) - Math.log(N3)) / Math.log(2) : 0;
+    const N3 = (hh3 - ll3) / effP;
+    const rawD =
+      N1 + N2 > 0 && N3 > 0 ? (Math.log(N1 + N2) - Math.log(N3)) / Math.LN2 : 1;
+    const D = Math.max(1, Math.min(2, rawD));
     let alpha = Math.exp(-4.6 * (D - 1));
-    alpha = Math.max(Math.min(alpha, 1.0), 0.01);
+    alpha = Math.max(0.01, Math.min(1.0, alpha));
     fr = !Number.isFinite(fr) ? v : alpha * v + (1 - alpha) * fr;
     out[i] = fr;
   }
@@ -549,15 +577,27 @@ export function vidya(src, len) {
   for (let i = 0; i < n; i++) {
     const v = src[i];
     if (!Number.isFinite(v)) continue;
-    if (i < p) {
+    if (i < p || !Number.isFinite(src[i - p])) {
       vd = Number.isFinite(vd) ? vd : v;
       out[i] = vd;
       continue;
     }
     const mom = Math.abs(v - src[i - p]);
     let vol = 0;
+    let validVol = true;
     for (let j = 0; j < p; j++) {
-      vol += Math.abs(src[i - j] - src[i - j - 1]);
+      const a = src[i - j];
+      const b = src[i - j - 1];
+      if (!Number.isFinite(a) || !Number.isFinite(b)) {
+        validVol = false;
+        break;
+      }
+      vol += Math.abs(a - b);
+    }
+    if (!validVol) {
+      vd = Number.isFinite(vd) ? vd : v;
+      out[i] = vd;
+      continue;
     }
     const cmo = vol !== 0 ? (100 * mom) / vol : 0;
     const alpha = (k * cmo) / 100;
@@ -613,10 +653,10 @@ function kernelWeight(x, b, style) {
       return Math.abs(r) <= 1 ? 1 - sq : 0;
     case 'Exponential':
       return (1 / b) * Math.exp(-Math.abs(r));
-    case 'Silverman':
-      return Math.abs(r) <= 0.5
-        ? 0.5 * Math.exp(-r / 2) * Math.sin(r / 2 + Math.PI / 4)
-        : 0;
+    case 'Silverman': {
+      const ar = Math.abs(r) / Math.SQRT2;
+      return Math.abs(r) <= 1 ? 0.5 * Math.exp(-ar) * Math.sin(ar + Math.PI / 4) : 0;
+    }
     case 'Cauchy':
       return 1 / (Math.PI * b * (1 + sq));
     case 'Wave':
@@ -712,21 +752,23 @@ export function kernelRegression(bw, style, src, volumes = null, haSrc = null) {
     }
     default: {
       const weights = new Array(len);
-      let sumW = 0;
       for (let i = 0; i < len; i++) {
-        const w = kernelWeight(i / len, 1.0, style);
-        weights[i] = w;
-        sumW += w;
+        weights[i] = kernelWeight(i / len, 1.0, style);
       }
       const n = src.length;
       const out = new Array(n).fill(NaN);
       for (let i = 0; i < n; i++) {
+        if (!Number.isFinite(src[i])) continue;
         let acc = 0;
-        for (let j = 0; j < len; j++) {
-          const val = i - j >= 0 && Number.isFinite(src[i - j]) ? src[i - j] : 0;
-          acc += val * weights[j];
+        let usedW = 0;
+        for (let j = 0; j < len && i - j >= 0; j++) {
+          const val = src[i - j];
+          if (!Number.isFinite(val)) continue;
+          const w = weights[j];
+          acc += val * w;
+          usedW += w;
         }
-        out[i] = sumW !== 0 ? acc / sumW : src[i];
+        out[i] = usedW !== 0 ? acc / usedW : src[i];
       }
       return out;
     }
@@ -807,10 +849,13 @@ export function rsi(src, len = 14) {
   const n = src.length;
   const out = new Array(n).fill(NaN);
   const p = Math.max(1, Math.floor(len));
-  const gains = new Array(n).fill(0);
-  const losses = new Array(n).fill(0);
+  const gains = new Array(n).fill(NaN);
+  const losses = new Array(n).fill(NaN);
   for (let i = 1; i < n; i++) {
-    const diff = src[i] - src[i - 1];
+    const cur = src[i];
+    const prev = src[i - 1];
+    if (!Number.isFinite(cur) || !Number.isFinite(prev)) continue;
+    const diff = cur - prev;
     gains[i] = diff > 0 ? diff : 0;
     losses[i] = diff < 0 ? -diff : 0;
   }
@@ -818,8 +863,12 @@ export function rsi(src, len = 14) {
   const avgLoss = rma(losses, p);
   for (let i = 0; i < n; i++) {
     if (!Number.isFinite(avgGain[i]) || !Number.isFinite(avgLoss[i])) continue;
-    if (avgLoss[i] === 0) {
+    if (avgGain[i] === 0 && avgLoss[i] === 0) {
+      out[i] = 50;
+    } else if (avgLoss[i] === 0) {
       out[i] = 100;
+    } else if (avgGain[i] === 0) {
+      out[i] = 0;
     } else {
       const rs = avgGain[i] / avgLoss[i];
       out[i] = 100 - 100 / (1 + rs);
