@@ -43,7 +43,6 @@ export const MA_TYPE_OPTIONS = [
   'RMA',
   'VWMA',
   'LSMA',
-  'Linear Regression',
   'ALMA',
   'DEMA',
   'TEMA',
@@ -57,8 +56,6 @@ export const MA_TYPE_OPTIONS = [
   'FRAMA',
   'VIDYA',
   'Median',
-  'Triangular',
-  'Kernel Regression',
   'Gaussian',
   'Epanechnikov',
   'Logistic',
@@ -67,11 +64,8 @@ export const MA_TYPE_OPTIONS = [
   'Sinc',
   'Laplace',
   'Quartic',
-  'Parabolic',
-  'Exponential',
   'Silverman',
   'Cauchy',
-  'Tent',
   'Wave',
   'Power',
   'Morters',
@@ -79,6 +73,59 @@ export const MA_TYPE_OPTIONS = [
   'Linear Regression Heikin Ashi',
   'Smoothed Heikin Ashi',
 ];
+
+const MA_SHORT_CODES = {
+  None: 'RAW',
+  'Real Price': 'RAW',
+  EMA: 'EMA',
+  SMA: 'SMA',
+  WMA: 'WMA',
+  HMA: 'HMA',
+  RMA: 'RMA',
+  VWMA: 'VWM',
+  LSMA: 'LSM',
+  'Linear Regression': 'LSM',
+  ALMA: 'ALM',
+  DEMA: 'DEM',
+  TEMA: 'TEM',
+  ZLEMA: 'ZLE',
+  T3: 'T3',
+  KAMA: 'KAM',
+  McGinley: 'MCG',
+  'McGinley Dynamic': 'MCG',
+  TMA: 'TMA',
+  SuperSmoother: 'SSM',
+  JMA: 'JMA',
+  FRAMA: 'FRA',
+  VIDYA: 'VID',
+  Median: 'MED',
+  Triangular: 'TRI',
+  Tent: 'TRI',
+  Gaussian: 'GAU',
+  'Kernel Regression': 'GAU',
+  Epanechnikov: 'EPA',
+  Parabolic: 'EPA',
+  Logistic: 'LGS',
+  'Log Logistic': 'LLG',
+  Cosine: 'COS',
+  Sinc: 'SNC',
+  Laplace: 'LAP',
+  Exponential: 'LAP',
+  Quartic: 'QRT',
+  Silverman: 'SLV',
+  Cauchy: 'CCH',
+  Wave: 'WAV',
+  Power: 'PWR',
+  Morters: 'MRT',
+  'Heikin Ashi': 'HA',
+  'Linear Regression Heikin Ashi': 'LHA',
+  'Smoothed Heikin Ashi': 'SHA',
+};
+
+export function formatMaShortCode(name) {
+  if (!name) return 'EMA';
+  return MA_SHORT_CODES[name] || String(name).slice(0, 3).toUpperCase();
+}
 
 export function computeTrueRange(bars) {
   const n = bars.length;
@@ -510,12 +557,17 @@ export function jma(src, len) {
   return out;
 }
 
-export function frama(src, len) {
+export function frama(src, len, highs = null, lows = null) {
   const n = src.length;
   const out = new Array(n).fill(NaN);
   const p = Math.max(2, Math.floor(len));
   const n1 = Math.max(1, Math.floor(p / 2));
   const effP = 2 * n1;
+  const hasHL =
+    Array.isArray(highs) &&
+    Array.isArray(lows) &&
+    highs.length === n &&
+    lows.length === n;
   let fr = NaN;
 
   for (let i = 0; i < n; i++) {
@@ -530,20 +582,24 @@ export function frama(src, len) {
     let ll1 = Infinity;
     let c1 = 0;
     for (let j = 0; j < n1; j++) {
-      const val = src[i - j];
-      if (!Number.isFinite(val)) continue;
-      if (val > hh1) hh1 = val;
-      if (val < ll1) ll1 = val;
+      const idx = i - j;
+      const hi = hasHL && Number.isFinite(highs[idx]) ? highs[idx] : src[idx];
+      const lo = hasHL && Number.isFinite(lows[idx]) ? lows[idx] : src[idx];
+      if (!Number.isFinite(hi) || !Number.isFinite(lo)) continue;
+      if (hi > hh1) hh1 = hi;
+      if (lo < ll1) ll1 = lo;
       c1++;
     }
     let hh2 = -Infinity;
     let ll2 = Infinity;
     let c2 = 0;
     for (let j = n1; j < effP; j++) {
-      const val = src[i - j];
-      if (!Number.isFinite(val)) continue;
-      if (val > hh2) hh2 = val;
-      if (val < ll2) ll2 = val;
+      const idx = i - j;
+      const hi = hasHL && Number.isFinite(highs[idx]) ? highs[idx] : src[idx];
+      const lo = hasHL && Number.isFinite(lows[idx]) ? lows[idx] : src[idx];
+      if (!Number.isFinite(hi) || !Number.isFinite(lo)) continue;
+      if (hi > hh2) hh2 = hi;
+      if (lo < ll2) ll2 = lo;
       c2++;
     }
     if (c1 === 0 || c2 === 0) {
@@ -628,46 +684,56 @@ export function medianSeries(src, len) {
   return out;
 }
 
-function kernelWeight(x, b, style) {
-  const r = x / b;
-  const sq = r * r;
+function kernelWeight(u, style) {
+  // u = i / len in [0, 1); each kernel scales u to its natural effective bandwidth
+  // so tails decay faithfully instead of flattening into an SMA.
   switch (style) {
+    case 'Gaussian': {
+      const r = 3.0 * u; // sigma = len / 3 -> tail ~0.011
+      return Math.exp(-0.5 * r * r);
+    }
+    case 'Epanechnikov':
+    case 'Parabolic':
+      return u <= 1 ? 1 - u * u : 0;
+    case 'Logistic': {
+      const r = 3.0 * u;
+      return 1 / (Math.exp(r) + 2 + Math.exp(-r));
+    }
+    case 'Log Logistic': {
+      const r = 2.5 * u;
+      return 1 / Math.pow(1 + r, 2);
+    }
+    case 'Cosine':
+      return u <= 1 ? Math.cos((Math.PI / 2) * u) : 0;
+    case 'Sinc':
+      return u === 0 ? 1.0 : Math.sin(Math.PI * u) / (Math.PI * u);
+    case 'Quartic':
+      return u <= 1 ? Math.pow(1 - u * u, 2) : 0;
+    case 'Laplace':
+    case 'Exponential': {
+      const r = 2.5 * u;
+      return Math.exp(-r);
+    }
+    case 'Silverman': {
+      const r = (2.5 * u) / Math.SQRT2;
+      return 0.5 * Math.exp(-r) * Math.sin(r + Math.PI / 4);
+    }
+    case 'Cauchy': {
+      const r = 2.5 * u;
+      return 1 / (1 + r * r);
+    }
+    case 'Wave':
+      return u <= 1 ? (1 - u) * Math.cos(Math.PI * u) : 0;
+    case 'Power':
+      return u <= 1 ? Math.pow(1 - Math.pow(u, 3), 3) : 0;
+    case 'Morters': {
+      const r = Math.PI * u; // Full raised-cosine (Hann) bell on [0, pi]
+      return r <= Math.PI ? 1 + Math.cos(r) : 0;
+    }
     case 'Triangular':
     case 'Tent':
-      return Math.abs(r) <= 1 ? 1 - Math.abs(r) : 0;
-    case 'Gaussian':
-      return Math.exp(-sq / 2) / Math.sqrt(2 * Math.PI);
-    case 'Epanechnikov':
-      return Math.abs(r) <= 1 ? 0.75 * (1 - sq) : 0;
-    case 'Logistic':
-      return 1 / (Math.exp(r) + 2 + Math.exp(-r));
-    case 'Log Logistic':
-      return 1 / Math.pow(1 + Math.abs(r), 2);
-    case 'Cosine':
-      return Math.abs(r) <= 1 ? (Math.PI / 4) * Math.cos((Math.PI / 2) * r) : 0;
-    case 'Sinc':
-      return x === 0 ? 1.0 : Math.sin((Math.PI * x) / b) / ((Math.PI * x) / b);
-    case 'Quartic':
-      return Math.abs(r) <= 1 ? (15 / 16) * Math.pow(1 - sq, 2) : 0;
-    case 'Parabolic':
-      return Math.abs(r) <= 1 ? 1 - sq : 0;
-    case 'Exponential':
-      return (1 / b) * Math.exp(-Math.abs(r));
-    case 'Silverman': {
-      const ar = Math.abs(r) / Math.SQRT2;
-      return Math.abs(r) <= 1 ? 0.5 * Math.exp(-ar) * Math.sin(ar + Math.PI / 4) : 0;
-    }
-    case 'Cauchy':
-      return 1 / (Math.PI * b * (1 + sq));
-    case 'Wave':
-      return Math.abs(r) <= 1 ? (1 - Math.abs(r)) * Math.cos(Math.PI * r) : 0;
-    case 'Power':
-      return Math.abs(r) <= 1 ? Math.pow(1 - Math.pow(Math.abs(r), 3), 3) : 0;
-    case 'Morters':
-      return Math.abs(r) <= Math.PI ? (1 + Math.cos(r)) / (2 * Math.PI * b) : 0;
-    case 'Laplace':
     default:
-      return (1 / (2 * b)) * Math.exp(-Math.abs(r));
+      return u <= 1 ? 1 - u : 0;
   }
 }
 
@@ -688,7 +754,7 @@ function synthesizeHaFromSeries(src) {
   return haClose;
 }
 
-export function kernelRegression(bw, style, src, volumes = null, haSrc = null) {
+export function kernelRegression(bw, style, src, volumes = null, haSrc = null, highs = null, lows = null) {
   const len = Math.max(1, Math.floor(bw));
   switch (style) {
     case 'None':
@@ -731,13 +797,13 @@ export function kernelRegression(bw, style, src, volumes = null, haSrc = null) {
     case 'JMA':
       return jma(src, len);
     case 'FRAMA':
-      return frama(src, len);
+      return frama(src, len, highs, lows);
     case 'VIDYA':
       return vidya(src, len);
     case 'Median':
       return medianSeries(src, len);
     case 'Kernel Regression':
-      return kernelRegression(len, 'Gaussian', src, volumes, haSrc);
+      return kernelRegression(len, 'Gaussian', src, volumes, haSrc, highs, lows);
     case 'Heikin Ashi': {
       const ha = Array.isArray(haSrc) && haSrc.length === src.length ? haSrc : synthesizeHaFromSeries(src);
       return ha.slice();
@@ -752,8 +818,18 @@ export function kernelRegression(bw, style, src, volumes = null, haSrc = null) {
     }
     default: {
       const weights = new Array(len);
-      for (let i = 0; i < len; i++) {
-        weights[i] = kernelWeight(i / len, 1.0, style);
+      if (style === 'Triangular' || style === 'Tent') {
+        // True symmetric causal triangular window centered at (len - 1) / 2
+        // (distinct from linearly decaying WMA and double-smoothed TMA)
+        const mid = (len - 1) / 2;
+        const halfSpan = (len + 1) / 2;
+        for (let i = 0; i < len; i++) {
+          weights[i] = Math.max(0, 1 - Math.abs(i - mid) / halfSpan);
+        }
+      } else {
+        for (let i = 0; i < len; i++) {
+          weights[i] = kernelWeight(i / len, style);
+        }
       }
       const n = src.length;
       const out = new Array(n).fill(NaN);

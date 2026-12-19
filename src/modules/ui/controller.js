@@ -10,7 +10,7 @@
 import { ICONS } from '../../core/icons.js';
 import { QUICK_SYMBOLS, searchSymbols, getFriendlySymbolName } from '../../core/api.js';
 import { RENKO_AUTO_PRESETS } from '../chart/chartTypes.js';
-import { MA_TYPE_OPTIONS } from '../indicators/shared/kisMath.js';
+import { MA_TYPE_OPTIONS, formatMaShortCode } from '../indicators/shared/kisMath.js';
 import { AVAILABLE_INDICATORS, getIndicatorDefinition } from '../indicators/index.js';
 import {
   LINE_WIDTH_OPTIONS,
@@ -2841,11 +2841,13 @@ export function createUIController(callbacks) {
           labelText: 'Source MA Type',
           options: [
             { value: 'None', label: 'None (Raw)', code: 'RAW' },
-            ...MA_TYPE_OPTIONS.map((v) => ({ value: v, label: v, code: v.slice(0, 3) })),
+            ...MA_TYPE_OPTIONS.map((v) => ({ value: v, label: v, code: formatMaShortCode(v) })),
           ],
           activeValue: renkoCfg.sourceMaType || 'None',
           renderPreview: (opt) => buildPresetBadgePreview(opt.code),
-          menuWidth: 270,
+          menuWidth: 360,
+          maxMenuHeight: 340,
+          searchable: true,
           onSelect: () => syncVisibility(),
         });
         renkoMaLenRow = createCleanControlRow(ICONS.sliders, 'Smoothing Length', renkoMaLenInput);
@@ -2858,7 +2860,8 @@ export function createUIController(callbacks) {
           atrRow.classList.toggle('hidden', mode !== 'atr');
           fixedRow.classList.toggle('hidden', mode !== 'fixed');
           pctRow.classList.toggle('hidden', mode !== 'pct_ltp' && mode !== 'pct_compounding');
-          renkoMaLenRow.classList.toggle('hidden', renkoMaTypeRow.getValue() === 'None');
+          const smMa = renkoMaTypeRow.getValue();
+          renkoMaLenRow.classList.toggle('hidden', smMa === 'None' || smMa === 'Heikin Ashi');
         };
         syncVisibility();
 
@@ -2905,12 +2908,17 @@ export function createUIController(callbacks) {
         );
       } else if (activeTab === 'smoothed_chart') {
         const cfg = allSettings.smoothed_chart || { length: 10, maType: 'EMA' };
-        mainEl.appendChild(
-          makeStudioHeader(
-            'Smoothing Chart',
-            cfg.maType === 'None' ? 'Raw OHLC candles' : `OHLC smoothed via ${cfg.maType || 'EMA'} (${cfg.length ?? 10})`
-          )
+        const formatSmoothSubtitle = (ma, len) => {
+          if (ma === 'None') return 'Raw OHLC candles';
+          if (ma === 'Heikin Ashi') return 'OHLC transformed via Heikin Ashi';
+          return `OHLC smoothed via ${ma || 'EMA'} (${len})`;
+        };
+        const headerEl = makeStudioHeader(
+          'Smoothing Chart',
+          formatSmoothSubtitle(cfg.maType || 'EMA', cfg.length ?? 10)
         );
+        mainEl.appendChild(headerEl);
+        const headerSubEl = headerEl.querySelector('.settings-pane-subtitle');
 
         const sec = makeStudioCard('OHLC Smoothing');
         const stack = document.createElement('div');
@@ -2918,21 +2926,49 @@ export function createUIController(callbacks) {
 
         const lenInp = buildCleanNumberInput(cfg.length ?? 10, { min: 1, max: 200, step: 1 });
         const lenRow = createCleanControlRow(ICONS.sliders, 'Smoothing Length', lenInp);
+        let liveTimer = null;
+        const getDraft = () => ({
+          length: Math.max(1, Math.min(200, Math.round(Number(lenInp.value) || 10))),
+          maType: maRow.getValue() || 'EMA',
+        });
+        const applyLive = () => {
+          const draft = getDraft();
+          callbacks.onUpdateChartSettings?.('smoothed_chart', draft);
+        };
         const maRow = createVisualPickerRow({
           iconSvg: ICONS.smoothedChart,
           labelText: 'MA Type',
           options: [
             { value: 'None', label: 'None (Raw)', code: 'RAW' },
-            ...MA_TYPE_OPTIONS.map((v) => ({ value: v, label: v, code: v.slice(0, 3) })),
+            ...MA_TYPE_OPTIONS.map((v) => ({ value: v, label: v, code: formatMaShortCode(v) })),
           ],
           activeValue: cfg.maType || 'EMA',
           renderPreview: (opt) => buildPresetBadgePreview(opt.code),
-          menuWidth: 270,
-          onSelect: () => syncSmoothedVis(),
+          menuWidth: 360,
+          maxMenuHeight: 340,
+          searchable: true,
+          onSelect: () => {
+            syncSmoothedVis();
+            applyLive();
+          },
         });
         const syncSmoothedVis = () => {
-          lenRow.classList.toggle('hidden', maRow.getValue() === 'None');
+          const draft = getDraft();
+          lenRow.classList.toggle('hidden', draft.maType === 'None' || draft.maType === 'Heikin Ashi');
+          if (headerSubEl) {
+            headerSubEl.textContent = formatSmoothSubtitle(draft.maType, draft.length);
+          }
         };
+        lenInp.addEventListener('input', () => {
+          syncSmoothedVis();
+          clearTimeout(liveTimer);
+          liveTimer = setTimeout(applyLive, 120);
+        });
+        lenInp.addEventListener('change', () => {
+          clearTimeout(liveTimer);
+          syncSmoothedVis();
+          applyLive();
+        });
         syncSmoothedVis();
 
         stack.append(maRow, lenRow);
@@ -2942,14 +2978,13 @@ export function createUIController(callbacks) {
         mainEl.appendChild(
           makeStudioFooter({
             onReset: () => {
+              clearTimeout(liveTimer);
               callbacks.onUpdateChartSettings?.('smoothed_chart', null, { reset: true });
               closeAllModals();
             },
             onApply: () => {
-              callbacks.onUpdateChartSettings?.('smoothed_chart', {
-                length: Math.max(1, Math.min(200, Math.round(Number(lenInp.value) || 10))),
-                maType: maRow.getValue() || 'EMA',
-              });
+              clearTimeout(liveTimer);
+              callbacks.onUpdateChartSettings?.('smoothed_chart', getDraft());
               closeAllModals();
             },
           })
@@ -4076,10 +4111,13 @@ export function createUIController(callbacks) {
     } else if (chartType === 'smoothed_chart') {
       chartInfoEl.classList.remove('hidden');
       const sc = chartSettings?.smoothed_chart;
+      const scMa = sc?.maType || 'EMA';
       chartInfoEl.textContent =
-        sc?.maType === 'None'
+        scMa === 'None'
           ? 'Smoothing Chart (None · Raw)'
-          : `Smoothing Chart (${sc?.maType || 'EMA'} ${sc?.length ?? 10})`;
+          : scMa === 'Heikin Ashi'
+            ? 'Smoothing Chart (Heikin Ashi)'
+            : `Smoothing Chart (${scMa} ${sc?.length ?? 10})`;
     } else if (chartType === 'ohlc_bars') {
       chartInfoEl.classList.remove('hidden');
       chartInfoEl.textContent = 'OHLC Bars';
@@ -4802,6 +4840,8 @@ export function createUIController(callbacks) {
     extraEl = null,
     columns = 2,
     menuWidth = 320,
+    maxMenuHeight = 260,
+    searchable = false,
   }) {
     const row = document.createElement('div');
     row.className = 'studio-row-clean';
@@ -4864,13 +4904,47 @@ export function createUIController(callbacks) {
       if (wasSame) return;
 
       const menu = document.createElement('div');
-      menu.className = `vpick-menu ${columns === 1 ? 'vpick-cols-1' : 'vpick-cols-2'}`;
+      menu.className = searchable
+        ? 'vpick-menu vpick-menu-has-search'
+        : `vpick-menu ${columns === 1 ? 'vpick-cols-1' : 'vpick-cols-2'}`;
       menu.setAttribute('role', 'listbox');
       menu.setAttribute('aria-label', labelText);
 
       const themeAttr = document.documentElement.getAttribute('data-theme');
       if (themeAttr) menu.setAttribute('data-theme', themeAttr);
 
+      const listHost = searchable ? document.createElement('div') : menu;
+      if (searchable) {
+        listHost.className = `vpick-list ${columns === 1 ? 'vpick-cols-1' : 'vpick-cols-2'}`;
+        const searchInp = document.createElement('input');
+        searchInp.type = 'search';
+        searchInp.className = 'vpick-search';
+        searchInp.placeholder = `Search ${labelText.toLowerCase()}...`;
+        searchInp.setAttribute('aria-label', `Search ${labelText}`);
+        searchInp.addEventListener('click', (ev) => ev.stopPropagation());
+        menu.append(searchInp, listHost);
+
+        const emptyEl = document.createElement('div');
+        emptyEl.className = 'vpick-empty hidden';
+        emptyEl.textContent = 'No matching MA type';
+
+        const filterList = () => {
+          const q = searchInp.value.trim().toLowerCase();
+          let visibleCount = 0;
+          for (const child of listHost.children) {
+            if (!child.classList.contains('vpick-option')) continue;
+            const hay = child.dataset.search || '';
+            const show = !q || hay.includes(q);
+            child.classList.toggle('hidden', !show);
+            if (show) visibleCount++;
+          }
+          emptyEl.classList.toggle('hidden', visibleCount > 0);
+        };
+        searchInp.addEventListener('input', filterList);
+        listHost.appendChild(emptyEl);
+      }
+
+      let activeOptBtn = null;
       for (const opt of options) {
         const isSel = opt.value === currentVal;
         const optBtn = document.createElement('button');
@@ -4878,6 +4952,7 @@ export function createUIController(callbacks) {
         optBtn.className = `vpick-option ${isSel ? 'active' : ''}`;
         optBtn.setAttribute('role', 'option');
         optBtn.setAttribute('aria-selected', String(isSel));
+        optBtn.dataset.search = `${opt.label || ''} ${opt.value || ''} ${opt.code || ''}`.toLowerCase();
 
         if (renderPreview) {
           const optPrev = document.createElement('span');
@@ -4889,6 +4964,7 @@ export function createUIController(callbacks) {
         const optLbl = document.createElement('span');
         optLbl.className = 'vpick-opt-label';
         optLbl.textContent = opt.label;
+        optBtn.title = opt.label;
         optBtn.appendChild(optLbl);
 
         if (isSel) {
@@ -4896,6 +4972,7 @@ export function createUIController(callbacks) {
           chk.className = 'vpick-opt-check';
           chk.innerHTML = ICONS.check;
           optBtn.appendChild(chk);
+          activeOptBtn = optBtn;
         }
 
         optBtn.addEventListener('click', (ev) => {
@@ -4904,7 +4981,7 @@ export function createUIController(callbacks) {
           closeVisualPickerMenu();
           onSelect?.(opt.value, opt);
         });
-        menu.appendChild(optBtn);
+        listHost.appendChild(optBtn);
       }
 
       document.body.appendChild(menu);
@@ -4915,10 +4992,10 @@ export function createUIController(callbacks) {
       const targetW = Math.min(menuWidth, vw - 20);
       menu.style.width = `${targetW}px`;
 
-      const menuH = Math.min(menu.scrollHeight || 240, 260);
+      const menuH = Math.min(menu.scrollHeight || maxMenuHeight, maxMenuHeight);
       const spaceBelow = vh - rect.bottom - 10;
       const spaceAbove = rect.top - 10;
-      const openUp = spaceBelow < Math.min(180, menuH) && spaceAbove > spaceBelow;
+      const openUp = spaceBelow < Math.min(220, menuH) && spaceAbove > spaceBelow;
 
       const leftPos = Math.max(10, Math.min(rect.right - targetW, vw - targetW - 10));
       menu.style.left = `${leftPos}px`;
@@ -4926,11 +5003,19 @@ export function createUIController(callbacks) {
       if (openUp) {
         menu.style.top = 'auto';
         menu.style.bottom = `${vh - rect.top + 6}px`;
-        menu.style.maxHeight = `${Math.max(140, Math.min(260, spaceAbove))}px`;
+        menu.style.maxHeight = `${Math.max(160, Math.min(maxMenuHeight, spaceAbove))}px`;
       } else {
         menu.style.bottom = 'auto';
         menu.style.top = `${rect.bottom + 6}px`;
-        menu.style.maxHeight = `${Math.max(140, Math.min(260, spaceBelow))}px`;
+        menu.style.maxHeight = `${Math.max(160, Math.min(maxMenuHeight, spaceBelow))}px`;
+      }
+
+      if (activeOptBtn) {
+        activeOptBtn.scrollIntoView({ block: 'nearest' });
+      }
+      if (searchable) {
+        const searchInp = menu.querySelector('.vpick-search');
+        searchInp?.focus({ preventScroll: true });
       }
 
       trigger.classList.add('is-open');

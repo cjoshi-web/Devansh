@@ -19,6 +19,7 @@
 
 import { getIndicatorTimeframeOptions, getStepSeconds } from '../../../core/timeframes.js';
 import {
+  MA_TYPE_OPTIONS,
   computeHeikinAshiArrays,
   computeTrueRange,
   frama,
@@ -82,16 +83,9 @@ const ES_BRICK_SIZE_MODES = [
   'Copper',
 ];
 
-const ES_KERNEL_OPTIONS = [
-  'EMA', 'SMA', 'WMA', 'HMA', 'RMA', 'VWMA', 'LSMA', 'ALMA',
-  'DEMA', 'TEMA', 'ZLEMA', 'T3', 'KAMA', 'McGinley', 'TMA',
-  'SuperSmoother', 'JMA', 'FRAMA', 'VIDYA', 'Median',
-  'Triangular', 'Gaussian', 'Epanechnikov', 'Logistic', 'Log Logistic',
-  'Cosine', 'Sinc', 'Laplace', 'Quartic', 'Parabolic', 'Exponential',
-  'Silverman', 'Cauchy', 'Tent', 'Wave', 'Power', 'Morters',
-];
+const ES_KERNEL_OPTIONS = MA_TYPE_OPTIONS;
 
-const ES_CLUSTER_MA_OPTIONS = ['SMA', 'EMA', 'LSMA', 'WMA', 'HMA', 'RMA'];
+const ES_CLUSTER_MA_OPTIONS = MA_TYPE_OPTIONS;
 
 const ES_PAT_MODES = [
   'All Patterns',

@@ -1976,6 +1976,12 @@ export function buildSmoothedChart(candles, options = {}) {
   if (maType === 'None') {
     return buildCandlesticks(candles);
   }
+  if (maType === 'Heikin Ashi') {
+    return buildHeikinAshi(candles);
+  }
+  if (maType === 'Smoothed Heikin Ashi') {
+    return buildSmoothedHeikinAshi(candles, len);
+  }
 
   const opens = candles.map((c) => c.open);
   const highs = candles.map((c) => c.high);
@@ -1983,16 +1989,13 @@ export function buildSmoothedChart(candles, options = {}) {
   const closes = candles.map((c) => c.close);
   const volumes = candles.map((c) => c.volume || 0);
 
-  const needsHa =
-    maType === 'Heikin Ashi' ||
-    maType === 'Linear Regression Heikin Ashi' ||
-    maType === 'Smoothed Heikin Ashi';
+  const needsHa = maType === 'Linear Regression Heikin Ashi';
   const haArrays = needsHa ? computeHeikinAshiArrays(candles) : null;
 
-  const smOpens = kernelRegression(len, maType, opens, volumes, haArrays?.haOpen || null);
-  const smHighs = kernelRegression(len, maType, highs, volumes, haArrays?.haHigh || null);
-  const smLows = kernelRegression(len, maType, lows, volumes, haArrays?.haLow || null);
-  const smCloses = kernelRegression(len, maType, closes, volumes, haArrays?.haClose || null);
+  const smOpens = kernelRegression(len, maType, opens, volumes, haArrays?.haOpen || null, highs, lows);
+  const smHighs = kernelRegression(len, maType, highs, volumes, haArrays?.haHigh || null, highs, lows);
+  const smLows = kernelRegression(len, maType, lows, volumes, haArrays?.haLow || null, highs, lows);
+  const smCloses = kernelRegression(len, maType, closes, volumes, haArrays?.haClose || null, highs, lows);
 
   const realTimeMap = new Map();
   const bars = new Array(candles.length);

@@ -5,20 +5,10 @@
  * with an optional Signal Moving Average line.
  */
 
-import { computeTrueRange, ema, rma, sma, wma } from '../shared/kisMath.js';
+import { MA_TYPE_OPTIONS, computeTrueRange, kernelRegression, sma } from '../shared/kisMath.js';
 
 function applySmoothing(arr, method, len) {
-  switch (method) {
-    case 'SMA':
-      return sma(arr, len);
-    case 'EMA':
-      return ema(arr, len);
-    case 'WMA':
-      return wma(arr, len);
-    case 'RMA':
-    default:
-      return rma(arr, len);
-  }
+  return kernelRegression(len, method || 'RMA', arr);
 }
 
 function getDynamicPrecision(val) {
@@ -62,12 +52,10 @@ export const atrIndicator = {
       key: 'smoothing',
       label: 'Smoothing',
       type: 'select',
-      options: [
-        { value: 'RMA', label: 'RMA (Wilder — Standard)' },
-        { value: 'SMA', label: 'SMA' },
-        { value: 'EMA', label: 'EMA' },
-        { value: 'WMA', label: 'WMA' },
-      ],
+      options: MA_TYPE_OPTIONS.map((v) => ({
+        value: v,
+        label: v === 'RMA' ? 'RMA (Wilder — Standard)' : v,
+      })),
       section: 'ATR Inputs',
       tab: 'Inputs',
     },

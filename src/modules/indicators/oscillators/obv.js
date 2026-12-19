@@ -5,20 +5,10 @@
  * and compact K/M/B number formatting.
  */
 
-import { ema, rma, sma, wma } from '../shared/kisMath.js';
+import { MA_TYPE_OPTIONS, kernelRegression } from '../shared/kisMath.js';
 
 function applyMa(arr, type, len) {
-  switch (type) {
-    case 'SMA':
-      return sma(arr, len);
-    case 'WMA':
-      return wma(arr, len);
-    case 'RMA':
-      return rma(arr, len);
-    case 'EMA':
-    default:
-      return ema(arr, len);
-  }
+  return kernelRegression(len, type || 'EMA', arr);
 }
 
 export function formatCompactObv(v) {
@@ -59,7 +49,7 @@ export const obvIndicator = {
       key: 'maType',
       label: 'MA Type',
       type: 'select',
-      options: ['EMA', 'SMA', 'WMA', 'RMA'].map((v) => ({ value: v, label: v })),
+      options: MA_TYPE_OPTIONS.map((v) => ({ value: v, label: v })),
       section: 'Signal MA',
       tab: 'Inputs',
       showWhen: { key: 'showSignalMa', equals: true },

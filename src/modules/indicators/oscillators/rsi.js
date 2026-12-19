@@ -5,7 +5,7 @@
  * Overbought / Oversold reference levels, and live sub-pane readout.
  */
 
-import { ema, rma, rsi, sma, wma } from '../shared/kisMath.js';
+import { MA_TYPE_OPTIONS, kernelRegression, rsi } from '../shared/kisMath.js';
 
 const SOURCE_OPTIONS = ['Close', 'Open', 'High', 'Low', 'HL2', 'HLC3', 'OHLC4'];
 
@@ -32,17 +32,7 @@ function resolveSourceArray(bars, srcStr) {
 }
 
 function applyMa(arr, type, len) {
-  switch (type) {
-    case 'EMA':
-      return ema(arr, len);
-    case 'WMA':
-      return wma(arr, len);
-    case 'RMA':
-      return rma(arr, len);
-    case 'SMA':
-    default:
-      return sma(arr, len);
-  }
+  return kernelRegression(len, type || 'SMA', arr);
 }
 
 export const rsiIndicator = {
@@ -95,7 +85,7 @@ export const rsiIndicator = {
       key: 'maType',
       label: 'MA Type',
       type: 'select',
-      options: ['SMA', 'EMA', 'WMA', 'RMA'].map((v) => ({ value: v, label: v })),
+      options: MA_TYPE_OPTIONS.map((v) => ({ value: v, label: v })),
       section: 'Signal MA',
       tab: 'Inputs',
       showWhen: { key: 'showMa', equals: true },
